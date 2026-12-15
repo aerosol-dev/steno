@@ -1,0 +1,106 @@
+# steno — session handbook
+
+> Local speech-to-text for dictation and meetings; works in the auto-school
+> ecosystem as **auto-school-recorder v2** (capture + Ingest v2 successor).
+> Go, MIT, all major OSes targeted (Linux first-class ships first).
+> Not committed policy: this file is the living handoff doc — update it when
+> state changes. Design rationale and contracts live in [DESIGN.md](DESIGN.md).
+
+## Status (2026-12-15)
+
+**Docs phase — no code yet.** Grill session produced DESIGN.md; research
+delivered (see `docs/research/`). Next action: scaffold phase 1 (dictation).
+
+## Layout & the contracts that matter
+
+- `cmd/{stenod,steno}` daemon + CLI. `steno.go` root package = **interfaces only**
+  (`Transcriber`, `Engine`). Engines in `engine/<name>/` call bindings only.
+- **All cgo lives in `sys/whispercpp/`. Nothing else may import C.** Pure
+  builds: `CGO_ENABLED=0 go build -tags client`.
+- OS differences (capture, paste, hotkey) live behind **build-tag facades** in
+  `internal/{audio,paste,hotkey}` — one interface, per-OS files
+  (`foo_linux.go`, `foo_windows.go`, `foo_darwin.go`; sherpa-onnx-go pattern).
+- Config: `~/.config/steno/config.json` + shipped schema; **CI test keeps
+  schema and structs in sync** (this test has caught real drift in peer
+  projects — do not delete it). Models in `$XDG_DATA_HOME/steno/`, runtime in
+  `$XDG_RUNTIME_DIR/steno/`. Env override nesting: `STENO__SECTION__KEY`.
+  Secrets (LLM keys, ingest token) resolve from the OS **keyring**; never
+  write secret values into the config file or logs.
+- Tests use the **fake engine** + committed golden audio; tests never touch
+  user config, systemd, network, or keyring.
+
+## Build / run
+
+```
+go build -o bin/stenod ./cmd/stenod        # cgo build (engines)
+CGO_ENABLED=0 go build -o bin/steno ./cmd/steno   # client/control-only
+go test ./...
+```
+
+Run as a **systemd user service**; logs are `slog` → stderr → journald
+(`journalctl --user -u stenod`). `--debug` for verbose. No emojis in logs.
+
+## Commands (daemon control)
+
+Second invocation of the binary toggles panel visibility (single-instance
+unix socket in `$XDG_RUNTIME_DIR/steno.sock`). CLI subcommands talk to the
+daemon over the same socket; the localhost HTTP API (SSE `/v1/events`)
+serves the panel and agents.
+
+## Integration: auto-school Ingest v2
+
+Contract table + idempotency rules in [DESIGN.md](DESIGN.md) — authoritative
+source: `auto-school/docs/planning/recorder-decoupling-plan.md` §3 and
+`auto-school-recorder/README.md` (repo family at `/mnt/dev/Repos/`).
+Non-negotiables: Bearer per-user ingest token; **derived-first** submission
+(`POST /api/ingest/session` with transcript/notes; media optional);
+resumable disk queue (`pending-uploads.jsonl`), replay-on-boot; every server
+op is an idempotent upsert, so at-least-once replay is safe.
+
+**Recorder v1 (`auto-school-recorder`) stays untouched until steno phase 2
+passes acceptance** (lecture captured locally → transcript+notes visible in
+the auto-school web app without media). Teams auto-join is NOT rebuilt in v1.
+
+## AI layer
+
+- BYOK **profiles** (named OpenAI-compatible endpoints) assigned per feature;
+  assigned per feature in config. CF AI Gateway is one possible profile — see
+  `docs/research/cf-ai-gateway-notes.md` before touching it: direct provider
+  calls win for latency-sensitive dictation; gateway earns its keep in the
+  **managed flow** (admin-configured, credit-metered — roadmap persona, must
+  be written into any managed-config work).
+- **Agent mode** spawns `pi -p --no-prompt-templates "<prompt>"` per deep task
+  (cwd = neutral dir; MCP tools available). Do NOT make a resident agent.
+- **Focus mode** = scope (folder/files) constraining quick search and
+  grounding agent answers.
+- STT never routes through Cloudflare or any LLM gateway.
+
+## Reference implementation notes (from meeting-copilot, reusable)
+
+- Panel: Wails v2 + webkit2gtk-4.1 needs build tag `webkit2_41` on Arch.
+  `/mnt/dev/repos/meeting-copilot` — retarget its UI in phase 3.
+- Hyprland: `hl.window_rule` rejects unknown fields (whole rule dropped);
+  valid: `float/pin/size/opacity/immediate`. Always put live binds in
+  `~/.config/hypr/dms/binds-user.lua` — `conf/custom.lua` is not in the
+  require chain.
+- opencode gateway requires `x-opencode-session` header on chat completions;
+  `deepseek-v4.1-flash` answers with `reasoning_tokens: 0` by default.
+- User's `rg` config omits line numbers — never rely on default rg output
+  format; always pass explicit flags.
+- DeepSeek-format models may inline `<think>` blocks — strip defensively.
+
+## Decisions log
+
+See [DESIGN.md § Decisions log](DESIGN.md#decisions-log-grill-2026-12-15) —
+all-OS targets, `steno` name, derived-first ingest, channel speaker labels,
+per-call agent mode, CF-gateway-as-profile/managed-persona, Teams auto-join
+stays on recorder v1, MIT.
+
+## Open items
+
+- Pick phase-1 model serving detail: in-process bindings vs local HTTP engine
+  (go-whisper as server is the fallback if bindings fight back).
+- Engine deps: pin whisper.cpp/parakeet-cpp versions in `third_party/` or
+  sys/ submodules before first cgo commit.
+- Panel port: depends on phase 3; until then meeting-copilot keeps consuming
+  OpenWhisper.
