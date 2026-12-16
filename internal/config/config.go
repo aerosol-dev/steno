@@ -1,0 +1,155 @@
+// Package config loads steno's configuration with layered defaults.
+//
+// Precedence (lowest → highest):
+//  1. built-in defaults
+//  2. ~/.config/steno/config.json (or --config path)
+//  3. environment overrides (STENO__DEBUG=1 style, added in a later step)
+//
+// Secrets are deliberately NOT a config-file concern: the config stores
+// references (e.g. keyring entry names), and resolution happens at use time.
+// For now the LLM key may come from STENO_LLM_KEY; the keyring arrives later.
+package config
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+// LLMProfile is one OpenAI-compatible text endpoint (BYOK).
+// Named profiles let dictation cleanup and meeting notes use different
+// models/providers without code changes.
+type LLMProfile struct {
+	Name string `json:"name"`            // profile key, e.g. "cleanup", "notes"
+	URL  string `json:"url"`             // base URL, e.g. https://api.example.com/v1
+	Model string `json:"model"`          // model id at that endpoint
+	// KeyEnv names an environment variable holding the API key.
+	// (Keyring integration replaces this mechanism later; env is the honest
+	// v0 — at least the key never lands in the config file itself.)
+	KeyEnv string `json:"key_env,omitempty"`
+}
+
+// Config is steno's whole configuration. Every field needs a default so a
+// missing config file still yields a working Load().
+type Config struct {
+	Debug bool `json:"debug"`
+
+	// Model is the filesystem path to the ASR model for the default engine
+	// (phase 1: Parakeet TDT 0.6b v3 in a whisper.cpp/ggml-compatible form;
+	// exact packaging decided when engine/ lands).
+	ModelPath string `json:"model_path"`
+
+	// Hotkey is the compositor-facing description of the record shortcut.
+	// On Hyprland we don't grab keys ourselves: the user (or our installer)
+	// adds a bind that execs `steno record` — same pattern hyprwhspr-rs and
+	// OpenWhisper use, because Wayland denies global grabs to clients.
+	Hotkey string `json:"hotkey"`
+
+	// SampleRate is fixed at 16 kHz for v1 (engines expect it); present in
+	// config only so the value is visible/inspectable.
+	SampleRate int `json:"sample_rate"`
+
+	LLM []LLMProfile `json:"llm"`
+}
+
+// DefaultConfigDir returns $XDG_CONFIG_HOME/steno (falling back to
+// ~/.config/steno). Always use the os helpers — never hardcode ~/.config —
+// because they honor XDG and OS differences.
+func DefaultConfigDir() (string, error) {
+	base, err := os.UserConfigDir()
+	if err != nil {
+		return "", fmt.Errorf("resolve config dir: %w", err)
+	}
+	return filepath.Join(base, "steno"), nil
+}
+
+// DefaultConfigPath is the canonical config file location.
+func DefaultConfigPath() (string, error) {
+	dir, err := DefaultConfigDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "config.json"), nil
+}
+
+// Defaults returns the built-in configuration before any file is applied.
+func Defaults() *Config {
+	return &Config{
+		Debug:      false,
+		Hotkey:     "SUPER + ALT + S",
+		SampleRate: 16000,
+	}
+}
+
+// Load reads config from path ("" = default location). A missing file is
+// NOT an error — defaults apply. A malformed file IS an error: silently
+// ignoring typos in a config file is how settings mysteriously never apply.
+func Load(path string) (*Config, error) {
+	cfg := Defaults()
+
+	if path == "" {
+		p, err := DefaultConfigPath()
+		if err != nil {
+			return nil, err
+		}
+		path = p
+	}
+
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return cfg, nil
+		}
+		return nil, fmt.Errorf("read config: %w", err)
+	}
+
+	// Decoder over a file is preferred to Unmarshal for streaming and for
+	// later adding DisallowUnknownFields (a strictness option we may turn on
+	// with the schema work — typos like "hotkeyy" would fail loudly).
+	dec := json.NewDecoder(strings.NewReader(string(raw)))
+	if err := dec.Decode(cfg); err != nil {
+		return nil, fmt.Errorf("parse config %s: %w", path, err)
+	}
+
+	if err := cfg.Validate(); err != nil {
+		return nil, fmt.Errorf("invalid config %s: %w", path, err)
+	}
+	return cfg, nil
+}
+
+// Validate enforces invariants beyond types. Called after every load path.
+func (c *Config) Validate() error {
+	if c.SampleRate != 16000 {
+		return fmt.Errorf("sample_rate must be 16000 in v1 (engine contract), got %d", c.SampleRate)
+	}
+	seen := map[string]bool{}
+	for i, p := range c.LLM {
+		if p.Name == "" {
+			return fmt.Errorf("llm[%d]: name is required", i)
+		}
+		if seen[p.Name] {
+			return fmt.Errorf("llm[%d]: duplicate profile name %q", i, p.Name)
+		}
+		seen[p.Name] = true
+		if p.URL == "" {
+			return fmt.Errorf("llm[%d] (%s): url is required", i, p.Name)
+		}
+		if !strings.HasSuffix(p.URL, "/v1") && !strings.HasSuffix(p.URL, "/v1/") {
+			return fmt.Errorf("llm[%d] (%s): url should end in /v1 (OpenAI-compatible base)", i, p.Name)
+		}
+	}
+	return nil
+}
+
+// LLMByKey returns the profile with the given name, if configured.
+// The bool is Go's "comma ok" idiom — same shape as map lookups.
+func (c *Config) LLMByKey(name string) (LLMProfile, bool) {
+	for _, p := range c.LLM {
+		if p.Name == name {
+			return p, true
+		}
+	}
+	return LLMProfile{}, false
+}
