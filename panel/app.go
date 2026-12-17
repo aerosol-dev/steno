@@ -278,6 +278,7 @@ func (a *App) startSession(target, device string) {
 	var pendingMu sync.Mutex
 	var pending [][]byte
 	var sess *live.Session
+	var fedBytes atomic.Int64
 	feedDone := make(chan struct{})
 
 	// REAL levels: RMS of each chunk → "level" events (~25Hz) so the UI
@@ -285,19 +286,19 @@ func (a *App) startSession(target, device string) {
 	go func() {
 		defer close(feedDone)
 		chunk := make([]byte, 8192)
-		var s *live.Session
 		var lastLevel time.Time
 		for {
 			n, err := stream.ReadChunk(chunk)
 			if n > 0 {
 				c := bytes.Clone(chunk[:n])
 				pendingMu.Lock()
-				if s != nil {
-					s.Feed(c)
+				if sess != nil {
+					sess.Feed(c)
 				} else {
 					pending = append(pending, c)
 				}
 				pendingMu.Unlock()
+				fedBytes.Add(int64(n))
 				if now := time.Now(); now.Sub(lastLevel) >= 40*time.Millisecond {
 					lastLevel = now
 					a.emit("level", rmsLevel(chunk[:n]))
@@ -367,7 +368,7 @@ func (a *App) startSession(target, device string) {
 		a.endSession()
 		return
 	}
-	liveLog("finish signal, recording lasted %v", time.Since(a.start).Round(time.Millisecond))
+	liveLog("finish signal, recording lasted %v, %d bytes fed", time.Since(a.start).Round(time.Millisecond), fedBytes.Load())
 
 	if _, err = stream.Stop(); err != nil {
 		a.fail("capture stop: " + err.Error())
