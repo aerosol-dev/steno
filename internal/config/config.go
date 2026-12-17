@@ -31,6 +31,18 @@ type LLMProfile struct {
 	KeyEnv string `json:"key_env,omitempty"`
 }
 
+// EngineConfig selects how speech becomes text. Phase 1 uses the "cli"
+// bridge engine (an external transcriber command); in-process engines land
+// in a later phase behind the same steno.Transcriber interface.
+type EngineConfig struct {
+	// Command is the transcription command line. It must contain the
+	// placeholder {{.file}}, which steno replaces with the temp .wav path.
+	// Example: "hyprwhspr transcribe {{.file}}"
+	// NOTE: the command is split on spaces and executed directly — there is
+	// NO shell, so quoting doesn't work (and injection can't happen).
+	Command string `json:"command"`
+}
+
 // Config is steno's whole configuration. Every field needs a default so a
 // missing config file still yields a working Load().
 type Config struct {
@@ -51,7 +63,8 @@ type Config struct {
 	// config only so the value is visible/inspectable.
 	SampleRate int `json:"sample_rate"`
 
-	LLM []LLMProfile `json:"llm"`
+	LLM    []LLMProfile `json:"llm"`
+	Engine EngineConfig `json:"engine"`
 }
 
 // DefaultConfigDir returns $XDG_CONFIG_HOME/steno (falling back to
@@ -80,6 +93,7 @@ func Defaults() *Config {
 		Debug:      false,
 		Hotkey:     "SUPER + ALT + S",
 		SampleRate: 16000,
+		Engine:     EngineConfig{Command: "hyprwhspr transcribe {{.file}}"},
 	}
 }
 
@@ -121,6 +135,9 @@ func Load(path string) (*Config, error) {
 
 // Validate enforces invariants beyond types. Called after every load path.
 func (c *Config) Validate() error {
+	if !strings.Contains(c.Engine.Command, "{{.file}}") {
+		return fmt.Errorf("engine.command must contain the {{.file}} placeholder (got %q)", c.Engine.Command)
+	}
 	if c.SampleRate != 16000 {
 		return fmt.Errorf("sample_rate must be 16000 in v1 (engine contract), got %d", c.SampleRate)
 	}

@@ -19,10 +19,14 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"os/signal"
+	"strings"
 	"time"
 
+	"steno"
+	"steno/engine/cli"
 	"steno/internal/audio"
 	"steno/internal/config"
 )
@@ -67,6 +71,18 @@ func run(args []string) int {
 		dur := fs.Duration("duration", 0, "auto-stop after this long (e.g. 3s); default: run until Enter")
 		fs.Parse(args[1:]) //nolint:errcheck
 		if err := runCapture(*device, *out, *dur); err != nil {
+			fmt.Fprintln(os.Stderr, "steno:", err)
+			return 1
+		}
+		return 0
+
+	case "say":
+		fs := flag.NewFlagSet("say", flag.ExitOnError)
+		device := fs.String("device", "", "capture target (empty = default mic)")
+		dur := fs.Duration("duration", 0, "auto-stop after this long (e.g. 5s); default: run until Enter")
+		copyFlag := fs.Bool("copy", true, "copy the transcript to the clipboard")
+		fs.Parse(args[1:]) //nolint:errcheck
+		if err := runSay(*device, *dur, *copyFlag); err != nil {
 			fmt.Fprintln(os.Stderr, "steno:", err)
 			return 1
 		}
@@ -166,6 +182,84 @@ func runCapture(device, out string, duration time.Duration) error {
 	return nil
 }
 
+// runSay is the full dictation core: capture → transcribe → output.
+// Everything before the hotkey/paste facades — the loop steno exists for.
+func runSay(device string, duration time.Duration, doCopy bool) error {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+
+	cfg, err := config.Load("")
+	if err != nil {
+		return err
+	}
+	engine := &cli.Engine{Command: cfg.Engine.Command}
+
+	opts := audio.Options{Device: device}
+	rec, err := audio.Start(ctx, opts)
+	if err != nil {
+		return err
+	}
+	fmt.Println("recording — speak, then press Enter to stop")
+	enter := make(chan struct{})
+	if duration == 0 {
+		if fi, err := os.Stdin.Stat(); err != nil || fi.Mode()&os.ModeCharDevice == 0 {
+			rec.Cancel()
+			return errors.New("stdin is not a terminal; use -duration for unattended capture")
+		}
+		go func() {
+			bufio.NewReader(os.Stdin).ReadBytes('\n') //nolint:errcheck
+			close(enter)
+		}()
+	} else {
+		fmt.Printf("auto-stop after %s\n", duration)
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, duration)
+		defer cancel()
+	}
+	select {
+	case <-enter:
+	case <-ctx.Done():
+	}
+
+	pcm, err := rec.Stop()
+	if err != nil {
+		return err
+	}
+
+	// Transcription gets its OWN lifetime: the recording deadline above must
+	// not constrain model load + inference (it would already be expired).
+	txCtx, txCancel := context.WithTimeout(context.Background(), 120*time.Second)
+	defer txCancel()
+
+	fmt.Println("transcribing…")
+	result, err := engine.Transcribe(txCtx, pcm, steno.AudioFormat{
+		SampleRate: rec.Options().SampleRate,
+		Channels:   rec.Options().Channels,
+	})
+	if err != nil {
+		return err
+	}
+	fmt.Println("── transcript ──")
+	fmt.Println(result.Text)
+
+	if doCopy {
+		if err := copyText(result.Text); err == nil {
+			fmt.Println("(copied to clipboard)")
+		}
+	}
+	return nil
+}
+
+// copyText pipes text into wl-copy when available; clipboard is best-effort.
+func copyText(text string) error {
+	if _, err := exec.LookPath("wl-copy"); err != nil {
+		return fmt.Errorf("wl-copy not found")
+	}
+	cmd := exec.Command("wl-copy")
+	cmd.Stdin = strings.NewReader(text)
+	return cmd.Run()
+}
+
 func usage() {
 	fmt.Print(`steno — local speech-to-text (dictation + meetings)
 
@@ -177,6 +271,8 @@ Commands:
   config [-config path]          print resolved configuration
   capture [-device d] [-out f] [-duration 3s]
                    record the mic to a .wav (Enter stops; Ctrl+C cancels)
+  say [-device d] [-duration 5s] [-copy=false]
+                   record → transcribe → print + copy (the dictation core)
 
 Flags are per-command: "steno config -h" for command-specific flags.
 `)
