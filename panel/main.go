@@ -40,7 +40,7 @@ func main() {
 			home, _ := os.UserHomeDir()
 			base = filepath.Join(home, ".local", "share")
 		}
-		*model = filepath.Join(base, "steno", "models", "ggml-large-v3-turbo-q5_0.bin")
+		*model = filepath.Join(base, "steno", "models", "ggml-parakeet-tdt-0.6b-v3-q8_0.bin")
 	}
 
 	app := NewApp(AppConfig{

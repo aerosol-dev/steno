@@ -363,13 +363,27 @@ func runRecordToggle(device string) int {
 		if c, a, ferr := paste.FocusedWindow(); ferr == nil {
 			class, addr = c, a
 		}
+
+		// Engine + model must MATCH: each engine eats its own model format.
+		engineName := cfg.Asr.Dictation
+		if engineName == "" {
+			engineName = "parakeet"
+		}
+		model := cfg.ModelPath
+		if engineName == "parakeet" {
+			model = cfg.Asr.ParakeetModelPath
+			if model == "" {
+				model = config.DefaultParakeetModelPath()
+			}
+		}
+
 		spawnBin = liveBin
-		spawnArgs = []string{"-address", addr, "-class", class}
+		spawnArgs = []string{"-address", addr, "-class", class, "-engine", engineName, "-model", model}
 		if device != "" {
 			spawnArgs = append(spawnArgs, "-device", device)
 		}
 		if cfgErr == nil {
-			spawnArgs = append(spawnArgs, "-model", cfg.ModelPath, "-language", cfg.Language, "-engine", cfg.Engine.Command)
+			spawnArgs = append(spawnArgs, "-language", cfg.Language)
 		}
 	} else {
 		// Headless fallback: batch capture, transcribe, paste — same as
