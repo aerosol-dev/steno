@@ -520,6 +520,26 @@ func hyprMonitorFor(targetAddr string) *hyprMonitor {
 	return nil
 }
 
+// Probe: JS-side diagnostics land in live.log — webview console errors are
+// otherwise invisible in production builds.
+func (a *App) Probe(msg string) {
+	liveLog("JS: %s", msg)
+}
+
+// ResizeBar grows/shrinks the overlay as the transcript wraps (the words
+// "open" the window downward). Wayland allows client-side SIZE (only
+// position is compositor-owned). Clamped to the pill height and a
+// readable maximum; the compositor rule only pins the initial map size.
+func (a *App) ResizeBar(h int) {
+	if h < 54 {
+		h = 54
+	}
+	if h > 230 {
+		h = 230
+	}
+	runtime.WindowSetSize(a.ctx, 440, h)
+}
+
 // Quit binding (✕ button): busy → cancel the session; idle → exit.
 func (a *App) Quit() {
 	a.mu.Lock()

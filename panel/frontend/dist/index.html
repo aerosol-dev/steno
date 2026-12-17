@@ -7,18 +7,18 @@
 </head>
 <body>
   <div id="bar">
-    <div id="status">
-      <span id="dot" class="loading"></span>
-      <span id="phase">steno</span>
+    <div id="toprow">
+      <div id="status">
+        <span id="dot" class="loading"></span>
+        <span id="phase">steno</span>
+      </div>
+      <div id="right">
+        <canvas id="wave" width="56" height="26"></canvas>
+        <span id="timer">0:00</span>
+        <button id="quit" title="cancel / close">&#10005;</button>
+      </div>
     </div>
-    <div id="text">
-      <span id="confirmed"></span><span id="partial"></span>
-    </div>
-    <div id="right">
-      <canvas id="wave" width="56" height="26"></canvas>
-      <span id="timer">0:00</span>
-      <button id="quit" title="cancel / close">&#10005;</button>
-    </div>
+    <div id="text"><span id="confirmed"></span><span id="partial"></span></div>
   </div>
   <script src="main.js"></script>
 </body>

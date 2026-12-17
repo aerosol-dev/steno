@@ -1,7 +1,11 @@
 // steno-live overlay UI: one bar, four phases (loading → recording →
-// finalizing → done), driven by backend events. The transcript tail is
-// diffed client-side: everything before the newest change renders as
-// confirmed (solid), the in-flight tail renders dim + italic.
+// finalizing → done), driven by backend events.
+//
+// Transcript rendering: the live snapshot is diffed word-by-word against
+// what is already on screen. Words that survive a re-decode keep their
+// DOM spans (no re-animation); NEW words materialize with a fade/slide
+// ("word-in"); the in-flight tail renders dim + italic. As the transcript
+// wraps to more lines, the bar grows downward (App.ResizeBar binding).
 
 const dotEl = document.getElementById('dot');
 const phaseEl = document.getElementById('phase');
@@ -16,21 +20,52 @@ const barEl = document.getElementById('bar');
 let phase = 'loading';
 let prevSnapshot = '';
 let elapsed = 0;
-let lastStateAt = 0;
 
-// ── transcript diff ──────────────────────────────────────────
-function renderLive(snapshot) {
-  const s = snapshot || '';
-  // longest common prefix, snapped back to a word boundary so words don't
-  // split across the confirmed/partial styles mid-edit
-  let i = 0;
-  const n = Math.min(prevSnapshot.length, s.length);
-  while (i < n && prevSnapshot[i] === s[i]) i++;
-  while (i > 0 && s[i - 1] !== ' ') i--;
-  confirmedEl.textContent = s.slice(0, i);
-  partialEl.textContent = s.slice(i);
-  prevSnapshot = s;
-  textEl.classList.toggle('empty', s.length === 0);
+const HEADER_H = 52;   // #toprow fixed height
+const LINE_H = 18;     // approx transcript line height (12.5px * 1.4)
+const PAD_BOTTOM = 12;
+const MAX_LINES = 6;
+
+// ── word-by-word rendering ───────────────────────────────────
+// confirmedEl / partialEl hold word <span>s. We diff word arrays:
+//   - shared prefix: spans kept as-is (never re-animate)
+//   - new words: appended with class "new" (entrance animation)
+//   - revised tail: rebuilt without animation (they're still in flux)
+function renderWords(snapshot) {
+  const words = snapshot.split(/\s+/).filter(Boolean);
+  const old = [...confirmedEl.children, ...partialEl.children].map(el => el.textContent);
+  // word-level common prefix
+  let pfx = 0;
+  while (pfx < old.length && pfx < words.length && old[pfx] === words[pfx]) pfx++;
+
+  // keep the shared prefix in confirmed; the rest becomes partial (tail)
+  confirmedEl.innerHTML = '';
+  partialEl.innerHTML = '';
+  for (let i = 0; i < words.length; i++) {
+    const sp = document.createElement('span');
+    sp.className = 'w';
+    sp.textContent = words[i];
+    if (i >= pfx) {
+      sp.classList.add(i >= old.length ? 'new' : 'tail');
+    }
+    (i < pfx ? confirmedEl : partialEl).appendChild(sp);
+  }
+  prevSnapshot = snapshot;
+  updateSize();
+}
+
+function updateSize() {
+  try {
+    // measure the transcript BLOCK (spans are inline — their scrollHeight is 0)
+    textEl.classList.add('open');
+    textEl.style.maxHeight = 'none';
+    const lines = Math.min(MAX_LINES, Math.max(1, Math.ceil(textEl.scrollHeight / LINE_H)));
+    textEl.style.maxHeight = (lines * LINE_H) + 'px';
+    const h = HEADER_H + lines * LINE_H + PAD_BOTTOM + 2;
+    window.go.main.App.ResizeBar(h);
+  } catch (e) {
+    window.go.main.App.Probe('updateSize fail: ' + e);
+  }
 }
 
 // ── waveform ─────────────────────────────────────────────────
@@ -68,7 +103,6 @@ function drawWave() {
     const bh = Math.max(3, b * (h - 4));
     const a = phase === 'recording' ? 0.35 + b * 0.65 : 0.28;
     wctx.fillStyle = `rgba(78, 222, 163, ${a})`;
-    // rounded bars
     const x = i * (bw + gap), y = (h - bh) / 2;
     wctx.beginPath();
     if (wctx.roundRect) wctx.roundRect(x, y, bw, bh, 2);
@@ -97,14 +131,17 @@ function setPhase(p) {
     void barEl.offsetWidth;
     barEl.classList.add('enter');
     prevSnapshot = '';
-    confirmedEl.textContent = '';
-    partialEl.textContent = '';
+    confirmedEl.innerHTML = '';
+    partialEl.innerHTML = '';
     textEl.classList.add('empty');
+    textEl.classList.remove('open');
     elapsed = 0;
     timerEl.textContent = '0:00';
+    window.go.main.App.ResizeBar(54);
   }
   if (p === 'done') {
     textEl.classList.remove('empty');
+    textEl.classList.add('open');
   }
 }
 
@@ -114,10 +151,23 @@ const fmtTime = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}
 window.runtime.EventsOn('state', (s) => setPhase((s && s.phase) || 'loading'));
 window.runtime.EventsOn('live', (d) => {
   // real sessions send a snapshot string; preview sends {confirmed, partial}
-  if (typeof d === 'string') renderLive(d);
+  if (typeof d === 'string') renderWords(d);
   else {
-    confirmedEl.textContent = d.confirmed || '';
-    partialEl.textContent = d.partial || '';
+    confirmedEl.innerHTML = '';
+    partialEl.innerHTML = '';
+    for (const w of (d.confirmed || '').split(/\s+/).filter(Boolean)) {
+      const sp = document.createElement('span');
+      sp.className = 'w';
+      sp.textContent = w;
+      confirmedEl.appendChild(sp);
+    }
+    for (const w of (d.partial || '').split(/\s+/).filter(Boolean)) {
+      const sp = document.createElement('span');
+      sp.className = 'w new';
+      sp.textContent = w;
+      partialEl.appendChild(sp);
+    }
+    updateSize();
   }
 });
 window.runtime.EventsOn('elapsed', (s) => {
@@ -128,12 +178,22 @@ window.runtime.EventsOn('done', (d) => {
   setPhase('done');
   phaseEl.textContent = d.error ? 'error' : 'delivered';
   dotEl.className = d.error ? 'error' : 'done';
-  confirmedEl.textContent = d.error ? d.error : (d.text || '(nothing heard)');
-  partialEl.textContent = '';
+  confirmedEl.innerHTML = '';
+  partialEl.innerHTML = '';
+  if (d.text) {
+    const sp = document.createElement('span');
+    sp.className = 'w';
+    sp.textContent = d.text;
+    confirmedEl.appendChild(sp);
+  } else {
+    confirmedEl.textContent = d.error || '(nothing heard)';
+  }
+  updateSize();
 });
 window.runtime.EventsOn('final', (d) => {
   setPhase('done');
   confirmedEl.textContent = d.text || '';
+  updateSize();
 });
 
 // ✕ = cancel the running session, or close when idle (binding decides)
