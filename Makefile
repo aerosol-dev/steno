@@ -17,7 +17,7 @@ build:
 
 # live overlay binary — the toggle expects it next to the steno binary
 panel:
-	cd panel && go build -tags "desktop,production,webkit2_41" -o ../bin/steno-live .
+	cd panel && CGO_CFLAGS="-I$(TOOLCHAIN)/include" CGO_LDFLAGS="-L$(TOOLCHAIN)/lib -lwhisper -lparakeet -Wl,-rpath,$(TOOLCHAIN)/lib" go build -tags "desktop,production,webkit2_41" -o ../bin/steno-live .
 
 test:
 	go test ./...
