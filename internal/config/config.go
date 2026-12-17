@@ -91,7 +91,7 @@ func DefaultConfigPath() (string, error) {
 func Defaults() *Config {
 	return &Config{
 		Debug:      false,
-		Hotkey:     "SUPER + ALT + S",
+		Hotkey:     "SUPER + SHIFT + D",
 		SampleRate: 16000,
 		Engine:     EngineConfig{Command: "hyprwhspr transcribe {{.file}}"},
 	}

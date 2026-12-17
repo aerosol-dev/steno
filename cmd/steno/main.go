@@ -22,13 +22,17 @@ import (
 	"os/exec"
 	"path/filepath"
 	"os/signal"
+	"runtime"
 	"strings"
 	"time"
 
 	"steno"
+	"steno/internal/hotkey"
 	"steno/engine/cli"
 	"steno/internal/audio"
 	"steno/internal/config"
+	"steno/internal/paste"
+	"steno/internal/record"
 )
 
 // version is set at build time via ldflags:
@@ -83,6 +87,26 @@ func run(args []string) int {
 		copyFlag := fs.Bool("copy", true, "copy the transcript to the clipboard")
 		fs.Parse(args[1:]) //nolint:errcheck
 		if err := runSay(*device, *dur, *copyFlag); err != nil {
+			fmt.Fprintln(os.Stderr, "steno:", err)
+			return 1
+		}
+		return 0
+
+	case "record":
+		fs := flag.NewFlagSet("record", flag.ExitOnError)
+		device := fs.String("device", "", "capture target (empty = default mic)")
+		child := fs.Bool("child", false, "internal: run as the detached recording child")
+		fs.Parse(args[1:]) //nolint:errcheck
+		if *child {
+			return runRecordChild(*device)
+		}
+		return runRecordToggle()
+
+	case "hotkey":
+		fs := flag.NewFlagSet("hotkey", flag.ExitOnError)
+		install := fs.Bool("install", false, "write/update the compositor bind from config")
+		fs.Parse(args[1:]) //nolint:errcheck
+		if err := runHotkey(*install); err != nil {
 			fmt.Fprintln(os.Stderr, "steno:", err)
 			return 1
 		}
@@ -182,6 +206,129 @@ func runCapture(device, out string, duration time.Duration) error {
 	return nil
 }
 
+// runHotkey prints the configured bind; --install writes it into the
+// compositor config and reloads.
+func runHotkey(install bool) error {
+	cfg, err := config.Load("")
+	if err != nil {
+		return err
+	}
+	parsed, err := hotkey.Parse(cfg.Hotkey)
+	if err != nil {
+		return err
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+
+	fmt.Printf("hotkey: %s → `%s record`\n", parsed.String(), exe)
+	if !install {
+		if runtime.GOOS != "linux" {
+			fmt.Println("(install is Linux/Hyprland-only right now)")
+		} else {
+			fmt.Println("run `steno hotkey --install` to write this bind into Hyprland")
+		}
+		return nil
+	}
+	if runtime.GOOS != "linux" {
+		return fmt.Errorf("hotkey install is Linux/Hyprland-only right now")
+	}
+	block, err := hotkey.Install(hotkey.DefaultBindsFile(), exe, parsed)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("installed in %s:\n%s\n", hotkey.DefaultBindsFile(), block)
+	if out, err := exec.Command("hyprctl", "reload").CombinedOutput(); err != nil || strings.TrimSpace(string(out)) != "ok" {
+		fmt.Fprintf(os.Stderr, "note: hyprctl reload: %v %s (reload manually if binds are stale)\n", err, strings.TrimSpace(string(out)))
+	}
+	return nil
+}
+
+// runRecordToggle: press 1 spawns the child, press 2 stops it.
+func runRecordToggle() int {
+	pid, alive, err := record.ReadLock()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "steno:", err)
+		return 1
+	}
+	if alive {
+		if err := record.StopChild(pid); err != nil {
+			fmt.Fprintln(os.Stderr, "steno: stop child:", err)
+			return 1
+		}
+		return 0
+	}
+	childArgs := []string{"record", "--child"}
+	pid, err = record.SpawnChild(childArgs)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "steno: spawn child:", err)
+		return 1
+	}
+	if err := record.WriteLock(pid); err != nil {
+		fmt.Fprintln(os.Stderr, "steno: lock:", err)
+		return 1
+	}
+	return 0
+}
+
+// runRecordChild IS the recording session (detached by the toggle parent).
+// SIGINT (from StopChild or Ctrl+C) ends capture; a hard cap prevents a
+// forgotten recording from running forever.
+func runRecordChild(device string) int {
+	if err := record.WriteLock(os.Getpid()); err != nil {
+		fmt.Fprintln(os.Stderr, "steno:", err)
+		return 1
+	}
+	defer record.RemoveLock()
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	// Hard cap: a recording abandoned for 5 minutes stops itself and still
+	// delivers the transcript — losing it entirely would be worse.
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+	defer cancel()
+
+	cfg, err := config.Load("")
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "steno:", err)
+		return 1
+	}
+	engine := &cli.Engine{Command: cfg.Engine.Command}
+
+	rec, err := audio.Start(ctx, audio.Options{Device: device})
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "steno:", err)
+		return 1
+	}
+	<-ctx.Done() // SIGINT or hard cap
+
+	pcm, err := rec.Stop()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "steno:", err)
+		return 1
+	}
+
+	txCtx, txCancel := context.WithTimeout(context.Background(), 120*time.Second)
+	defer txCancel()
+	result, err := engine.Transcribe(txCtx, pcm, steno.AudioFormat{
+		SampleRate: rec.Options().SampleRate,
+		Channels:   rec.Options().Channels,
+	})
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "steno:", err)
+		return 1
+	}
+
+	if err := paste.Paste(txCtx, result.Text); err != nil {
+		fmt.Fprintln(os.Stderr, "steno: paste:", err)
+		fmt.Fprintln(os.Stderr, "transcript was:", result.Text)
+		return 1
+	}
+	fmt.Fprintln(os.Stderr, "steno: pasted:", result.Text)
+	return 0
+}
+
 // runSay is the full dictation core: capture → transcribe → output.
 // Everything before the hotkey/paste facades — the loop steno exists for.
 func runSay(device string, duration time.Duration, doCopy bool) error {
@@ -273,6 +420,11 @@ Commands:
                    record the mic to a .wav (Enter stops; Ctrl+C cancels)
   say [-device d] [-duration 5s] [-copy=false]
                    record → transcribe → print + copy (the dictation core)
+  record [--child] [-device d]
+                   hotkey toggle: press = start, press again = transcribe+paste.
+                   Exec this from a compositor bind.
+  hotkey [--install]
+                   print (or install) the compositor bind from config.hotkey
 
 Flags are per-command: "steno config -h" for command-specific flags.
 `)
