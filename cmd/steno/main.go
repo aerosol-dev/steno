@@ -35,6 +35,7 @@ import (
 	"steno/internal/hotkey"
 	"steno/internal/record"
 	"steno/live"
+	"steno/livecontrol"
 	"steno/paste"
 	"steno/uinput"
 )
@@ -333,16 +334,20 @@ func runRecordToggle(device string) int {
 		return 1
 	}
 	if alive {
-		// Overlay sessions finish via SIGUSR1 (Wails hooks SIGINT/SIGTERM
-		// and would kill the panel mid-decode); batch children use SIGINT.
-		stop := record.StopChild
-		if cfgErr == nil && cfg.Asr.Overlay {
-			stop = record.StopOverlayChild
-		}
-		if err := stop(pid); err != nil {
-			record.NotifyError(err)
-			fmt.Fprintln(os.Stderr, "steno: stop child:", err)
-			return 1
+		// Primary: control socket — environment-independent handoff.
+		if err := livecontrol.SendFinish(); err != nil {
+			// Fallback: direct signal (see StopOverlayChild for why the
+			// signal is a last resort, and why overlay != batch signal).
+			stop := record.StopChild
+			if cfgErr == nil && cfg.Asr.Overlay {
+				stop = record.StopOverlayChild
+			}
+			if serr := stop(pid); serr != nil {
+				record.NotifyError(serr)
+				fmt.Fprintln(os.Stderr, "steno: stop child:", serr)
+				return 1
+			}
+			fmt.Fprintln(os.Stderr, "steno: socket finish failed, signaled:", err)
 		}
 		return 0
 	}

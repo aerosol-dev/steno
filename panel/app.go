@@ -22,6 +22,7 @@ import (
 	"steno/audio"
 	parakeet "steno/engine/parakeet"
 	"steno/live"
+	"steno/livecontrol"
 	"steno/paste"
 	"steno/uinput"
 )
@@ -194,6 +195,20 @@ func (a *App) run() {
 	sigCtx, stopSig := signal.NotifyContext(context.Background(), finishSig)
 	defer stopSig()
 
+	// Control socket: the toggle's second press sends {"cmd":"finish"}
+	// here — environment-independent, no signal-mask games. The direct
+	// signal (36) stays registered as a fallback.
+	finishCh := make(chan struct{}, 1)
+	stopCtl := livecontrol.ListenLive(func(cmd string) {
+		if cmd == "finish" {
+			select {
+			case finishCh <- struct{}{}:
+			default:
+			}
+		}
+	})
+	defer stopCtl()
+
 	// 1. CAPTURE FIRST — instant.
 	liveLog("session start: model=%s device=%q target=%q",
 		filepath.Base(a.cfg.ModelPath), a.cfg.Device, a.cfg.TargetAddr)
@@ -312,8 +327,12 @@ func (a *App) run() {
 		}
 	}()
 
-	// Recording until: SIGINT (toggle press 2) or overlay window closed.
-	<-sigCtx.Done()
+	// Recording until: control socket finish (toggle press 2, primary) or
+	// the direct-signal fallback.
+	select {
+	case <-finishCh:
+	case <-sigCtx.Done():
+	}
 	liveLog("finish signal, recording lasted %v", time.Since(a.start).Round(time.Millisecond))
 
 	if _, err = stream.Stop(); err != nil {
