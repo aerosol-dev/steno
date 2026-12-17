@@ -45,12 +45,11 @@ func main() {
 	}
 
 	app := NewApp(Options{
+		Preview:    *preview,
 		TargetAddr: *address,
 		Device:     *device,
-		Engine:     "parakeet",
-		Model:      *model,
+		ModelPath:  *model,
 		Language:   *language,
-		Preview:    *preview,
 	})
 
 	err := wails.Run(&options.App{
