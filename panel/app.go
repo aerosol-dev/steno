@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"math/rand"
@@ -142,32 +143,15 @@ func flatBars() []float64 {
 
 // ── real session ──────────────────────────────────────────────────────────
 
-// run is the real dictation session: engine → focus hand-back → capture →
-// live ticks → finalize (SIGINT from the toggle's second press, or Finish).
+// run is the real dictation session. ORDER MATTERS: capture starts
+// IMMEDIATELY (the first words after the hotkey must be captured), and the
+// engine loads in parallel — buffered audio is fed to the live session as
+// soon as the model is ready.
 func (a *App) run() {
 	sigCtx, stopSig := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stopSig()
 
-	a.eng = parakeet.New(a.cfg.ModelPath, a.cfg.Language)
-	tx, err := a.eng.Load(sigCtx)
-	if err != nil {
-		a.fail("engine: " + err.Error())
-		return
-	}
-	a.mu.Lock()
-	a.tx = tx
-	a.mu.Unlock()
-
-	// Hand focus BACK to the destination: this overlay mapped with focus
-	// (GTK), which would steal keystrokes while dictating and break the
-	// typed delivery later. From here the overlay is view-only.
-	if a.cfg.TargetAddr != "" {
-		if err := paste.FocusWindow(a.cfg.TargetAddr); err != nil {
-			a.fail("refocus destination: " + err.Error())
-			return
-		}
-	}
-
+	// 1. CAPTURE FIRST — instant.
 	stream, err := audio.StartStream(sigCtx, audio.Options{Device: a.cfg.Device})
 	if err != nil {
 		a.fail("capture: " + err.Error())
@@ -177,13 +161,78 @@ func (a *App) run() {
 	a.stream = stream
 	a.mu.Unlock()
 
-	sess, err := a.eng.StartLive(live.Callbacks{
+	// 2. Focus hand-back (overlay mapped with focus; give it back so
+	// keystrokes later land in the destination).
+	if a.cfg.TargetAddr != "" {
+		if err := paste.FocusWindow(a.cfg.TargetAddr); err != nil {
+			a.fail("refocus destination: " + err.Error())
+			return
+		}
+	}
+
+	// 3. Engine loads in parallel with capture.
+	a.eng = parakeet.New(a.cfg.ModelPath, a.cfg.Language)
+	loaded := make(chan steno.Transcriber, 1)
+	loadErr := make(chan error, 1)
+	go func() {
+		tx, err := a.eng.Load(sigCtx)
+		if err != nil {
+			loadErr <- err
+			return
+		}
+		loaded <- tx
+	}()
+
+	// 4. Feed loop: buffers chunks until the live session exists, then
+	// feeds it directly. Never blocks capture.
+	var pendingMu sync.Mutex
+	var pending [][]byte
+	var sess *live.Session
+	feedDone := make(chan struct{})
+	go func() {
+		defer close(feedDone)
+		chunk := make([]byte, 8192)
+		for {
+			n, err := stream.ReadChunk(chunk)
+			if n > 0 {
+				c := bytes.Clone(chunk[:n])
+				pendingMu.Lock()
+				if sess != nil {
+					sess.Feed(c)
+				} else {
+					pending = append(pending, c)
+				}
+				pendingMu.Unlock()
+			}
+			if err != nil {
+				return
+			}
+		}
+	}()
+
+	// 5. Model ready → create the live session, drain buffered audio.
+	select {
+	case <-loaded:
+	case lerr := <-loadErr:
+		a.fail("engine: " + lerr.Error())
+		return
+	}
+	liveSess, err := a.eng.StartLive(live.Callbacks{
 		OnUpdate: func(snapshot string) { a.emit("live", snapshot) },
 	})
 	if err != nil {
-		a.fail(err.Error())
+		a.fail("live: " + err.Error())
 		return
 	}
+
+	pendingMu.Lock()
+	for _, c := range pending {
+		liveSess.Feed(c)
+	}
+	pending = nil
+	sess = liveSess
+	pendingMu.Unlock()
+
 	a.mu.Lock()
 	a.sess = sess
 	a.start = time.Now()
@@ -205,33 +254,16 @@ func (a *App) run() {
 		}
 	}()
 
-	// Feed loop: capture → live session, until the stream stops.
-	feedDone := make(chan struct{})
-	go func() {
-		defer close(feedDone)
-		chunk := make([]byte, 8192)
-		for {
-			n, err := stream.ReadChunk(chunk)
-			if n > 0 {
-				sess.Feed(chunk[:n])
-			}
-			if err != nil {
-				return
-			}
-		}
-	}()
-
 	// Recording until: SIGINT (toggle press 2) or overlay window closed.
 	<-sigCtx.Done()
 
-	pcm, err := stream.Stop()
-	if err != nil {
+	if _, err = stream.Stop(); err != nil {
 		a.fail("capture stop: " + err.Error())
 		return
 	}
 	<-feedDone // live session has every byte
 
-	a.finalize(pcm)
+	a.finalize(sess.PCM())
 }
 
 // finalize: full-accuracy decode of the whole recording, deliver by typing
@@ -249,7 +281,11 @@ func (a *App) finalize(pcm []byte) {
 	txCtx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	defer cancel()
 
-	result, err := a.tx.Transcribe(txCtx, pcm, steno.AudioFormat{
+	usePcm := a.sess.PCM()
+	if len(usePcm) == 0 {
+		usePcm = pcm
+	}
+	result, err := a.tx.Transcribe(txCtx, usePcm, steno.AudioFormat{
 		SampleRate: 16000,
 		Channels:   1,
 	})
