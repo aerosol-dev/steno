@@ -265,11 +265,11 @@ func runHotkey(install bool) error {
 	if runtime.GOOS != "linux" {
 		return fmt.Errorf("hotkey install is Linux/Hyprland-only right now")
 	}
-	block, err := hotkey.Install(hotkey.DefaultBindsFile(), exe, parsed)
+	block, err := hotkey.Install(hotkey.DefaultBindsFile(), hotkey.DefaultAutostartFile(), exe, parsed)
 	if err != nil {
 		return err
 	}
-	fmt.Printf("installed in %s:\n%s\n", hotkey.DefaultBindsFile(), block)
+	fmt.Printf("installed in %s (+autostart):\n%s\n", hotkey.DefaultBindsFile(), block)
 	if out, err := exec.Command("hyprctl", "reload").CombinedOutput(); err != nil || strings.TrimSpace(string(out)) != "ok" {
 		fmt.Fprintf(os.Stderr, "note: hyprctl reload: %v %s (reload manually if binds are stale)\n", err, strings.TrimSpace(string(out)))
 	}
@@ -336,6 +336,16 @@ func runRecordToggle(device string) int {
 	if alive {
 		// Primary: control socket — environment-independent handoff.
 		if err := livecontrol.SendFinish(); err != nil {
+			if strings.Contains(err.Error(), "not recording") {
+				// Idle resident: this press is a START, not a finish.
+				addr := ""
+				if _, a, ferr := paste.FocusedWindow(); ferr == nil {
+					addr = a
+				}
+				if serr := livecontrol.SendStart(addr, device); serr == nil {
+					return 0
+				}
+			}
 			// Fallback: direct signal (see StopOverlayChild for why the
 			// signal is a last resort, and why overlay != batch signal).
 			stop := record.StopChild
@@ -387,8 +397,7 @@ func runRecordToggle(device string) int {
 			return 0
 		}
 	}
-	// Daemon down: proven headless batch fallback.
-	fmt.Fprintln(os.Stderr, "steno: daemon down — batch fallback")
+	// Resident overlay (if enabled) first; batch child as the last resort.
 	var spawnBin string
 	var spawnArgs []string
 	exe, err := os.Executable()
@@ -404,41 +413,45 @@ func runRecordToggle(device string) int {
 	}
 	if useOverlay {
 		// Live overlay path: remember the paste target BEFORE the overlay
-		// exists (its own window would otherwise capture focus).
+		// shows (its window would otherwise capture focus).
 		addr := ""
 		if _, a, ferr := paste.FocusedWindow(); ferr == nil {
 			addr = a
 		}
 
-		// Engine + model must MATCH: each engine eats its own model format.
-		engineName := cfg.Asr.Dictation
-		if engineName == "" {
-			engineName = "parakeet"
-		}
-		model := cfg.ModelPath
-		if engineName == "parakeet" {
-			model = cfg.Asr.ParakeetModelPath
-			if model == "" {
-				model = config.DefaultParakeetModelPath()
+		// RESIDENT FIRST: the overlay usually already runs (warm model,
+		// hidden). Attempt 0 talks to it over the socket; attempt 1 spawns
+		// a fresh resident process first, then talks to it.
+		for attempt := 0; attempt < 2; attempt++ {
+			if attempt == 1 {
+				model := cfg.Asr.ParakeetModelPath
+				if model == "" {
+					model = config.DefaultParakeetModelPath()
+				}
+				if _, serr := record.SpawnChild(liveBin, []string{"-model", model}); serr != nil {
+					break
+				}
+			}
+			answered := false
+			for i := 0; i < 30; i++ {
+				time.Sleep(100 * time.Millisecond)
+				if livecontrol.SendStart(addr, device) == nil {
+					answered = true
+					break
+				}
+			}
+			if answered {
+				return 0
 			}
 		}
-
-		spawnBin = liveBin
-		spawnArgs = []string{"-address", addr, "-model", model}
-		if device != "" {
-			spawnArgs = append(spawnArgs, "-device", device)
-		}
-		if cfgErr == nil {
-			spawnArgs = append(spawnArgs, "-language", cfg.Language)
-		}
-	} else {
-		// Headless fallback: batch capture, transcribe, paste — same as
-		// `record --child` but spawned detached.
-		spawnBin = exe
-		spawnArgs = []string{"record", "--child"}
-		if device != "" {
-			spawnArgs = append(spawnArgs, "-device", device)
-		}
+		record.NotifyError(errors.New("overlay unreachable — falling back to headless"))
+		fmt.Fprintln(os.Stderr, "steno: overlay unreachable — headless fallback")
+	}
+	// Headless batch: capture → transcribe → paste, spawned detached.
+	spawnBin = exe
+	spawnArgs = []string{"record", "--child"}
+	if device != "" {
+		spawnArgs = append(spawnArgs, "-device", device)
 	}
 	pid, err = record.SpawnChild(spawnBin, spawnArgs)
 	if err != nil {

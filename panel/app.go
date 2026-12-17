@@ -1,10 +1,22 @@
 package main
 
+// steno-live, resident mode: ONE process, started with the session like
+// any other app (exec-once / systemd user service). Between dictations it
+// is hidden and idle — model warm, control socket up, zero window. The
+// hotkey toggle talks to it over $XDG_RUNTIME_DIR/steno/live.sock:
+//   start(target) → show window, hand focus back, capture-first, live ticks
+//   finish        → stop capture, one full decode, type into destination
+//   cancel        → discard, hide
+// Signals (36) stay registered as a fallback finish path only.
+
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"math/rand"
 	"os"
 	"os/exec"
@@ -21,52 +33,518 @@ import (
 	"steno"
 	"steno/audio"
 	parakeet "steno/engine/parakeet"
+	"steno/internal/record"
 	"steno/live"
 	"steno/livecontrol"
 	"steno/paste"
 	"steno/uinput"
 )
 
-// Options configure the overlay. Preview mode fakes an entire session so
-// the design can be judged with zero recording involved.
+// Options configure the overlay. Preview mode fakes a session for design
+// review; resident mode is the normal path.
 type Options struct {
-	Preview    bool
-	TargetAddr string // destination window address, captured at hotkey press
-	Device     string
-	ModelPath  string
-	Language   string
+	Preview   bool
+	Device    string
+	ModelPath string
+	Language  string
 }
 
-// App is the Wails-bound overlay controller. Real mode: this process owns
-// capture + the live engine + final delivery (typed via virtual keyboard).
-type App struct {
-	ctx      context.Context
-	cfg      Options
-	quitting atomic.Bool
+type phase string
 
-	mu         sync.Mutex
-	eng        *parakeet.Engine
-	tx         steno.Transcriber
-	stream     *audio.Stream
-	sess       *live.Session
-	start      time.Time
+const (
+	phaseIdle       phase = "idle" // hidden
+	phaseLoading    phase = "loading"
+	phaseRecording  phase = "recording"
+	phaseFinalizing phase = "finalizing"
+	phaseDone       phase = "done"
+)
+
+// App is the Wails-bound overlay controller. One process, many sessions.
+type App struct {
+	ctx        context.Context
+	cfg        Options
 	finalizing atomic.Bool
+
+	mu    sync.Mutex // guards busy/phase/tx/eng + session handles below
+	busy  bool
+	phase phase
+	eng   *parakeet.Engine
+	tx    steno.Transcriber
+
+	stream *audio.Stream
+	sess   *live.Session
+	start  time.Time
+
+	finishCh chan struct{}
+	cancelCh chan struct{}
 }
 
 func NewApp(opts Options) *App { return &App{cfg: opts} }
 
-// Startup implements wails OnStartup.
+// Startup implements wails OnStartup. The window starts HIDDEN (main.go
+// sets StartHidden); everything below runs headless until the first
+// `start` command.
 func (a *App) Startup(ctx context.Context) {
 	a.ctx = ctx
+	a.phase = phaseIdle
+	a.finishCh = make(chan struct{}, 1)
+	a.cancelCh = make(chan struct{}, 4)
 
 	if a.cfg.Preview {
-		go a.previewSession()
+		go func() {
+			time.Sleep(900 * time.Millisecond) // early WindowShow is dropped by GTK
+			runtime.WindowShow(a.ctx)
+			time.Sleep(160 * time.Millisecond)
+			a.positionTopCenter("")
+			a.previewSession()
+		}()
 		return
 	}
-	go a.run()
+
+	// Finish-gesture fallback: direct signal 36 (see livecontrol for why
+	// the socket is primary and this is belt-and-braces).
+	sigCtx, stopSig := signal.NotifyContext(context.Background(), syscall.Signal(36))
+	defer stopSig()
+	go func() {
+		<-sigCtx.Done()
+		liveLog("finish via direct signal")
+		a.signalFinish()
+	}()
+
+	// Warm the model NOW — session start latency drops to the engine's
+	// init cost (~0.2s cold), not a 670MB model load.
+	go a.preloadEngine()
+
+	// Register as THE recording child (press 2 looks this pid up to
+	// signal the fallback finish path).
+	if err := record.WriteLock(os.Getpid()); err != nil {
+		liveLog("lock write failed: %v", err)
+	}
+
+	// Control socket: serves until process exit. Losing the socket race
+	// means another resident overlay is already running — this duplicate
+	// exits instead of stealing its socket.
+	go func() {
+		stop, owner := livecontrol.ListenLive(a.handleCommand)
+		if !owner {
+			liveLog("another resident overlay owns %s — exiting", livecontrol.LiveSocketPath())
+			gracefulExit()
+			return
+		}
+		liveLog("resident overlay up, serving %s", livecontrol.LiveSocketPath())
+		_ = stop // socket lives as long as the process
+		select {}
+	}()
 }
 
-// Shutdown implements wails OnShutdown.
+// preloadEngine loads the model once; sessions reuse it.
+func (a *App) preloadEngine() {
+	a.eng = parakeet.New(a.cfg.ModelPath, a.cfg.Language)
+	tx, err := a.eng.Load(context.Background())
+	if err != nil {
+		liveLog("engine preload failed (sessions will retry): %v", err)
+		return
+	}
+	a.mu.Lock()
+	a.tx = tx
+	a.mu.Unlock()
+	liveLog("engine preloaded, idle and hidden")
+}
+
+// handleCommand dispatches socket commands. Runs on socket goroutines —
+// only channel sends and state flips here; GTK happens in session/goroutines
+// via wails runtime calls, which dispatch to the main thread themselves.
+func (a *App) handleCommand(c livecontrol.Cmd) map[string]any {
+	switch c.Cmd {
+	case "start":
+		a.mu.Lock()
+		busy := a.busy
+		a.mu.Unlock()
+		if busy {
+			return map[string]any{"ok": false, "error": "already recording"}
+		}
+		go a.startSession(c.Target, c.Device)
+		return nil
+	case "finish":
+		a.mu.Lock()
+		busy := a.busy
+		a.mu.Unlock()
+		if !busy {
+			return map[string]any{"ok": false, "error": "not recording"}
+		}
+		a.signalFinish()
+		return nil
+	case "cancel":
+		select {
+		case a.cancelCh <- struct{}{}:
+		default:
+		}
+		return nil
+	case "status":
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		return map[string]any{"busy": a.busy, "phase": string(a.phase)}
+	case "quit":
+		gracefulExit()
+		return nil
+	}
+	return map[string]any{"ok": false, "error": "unknown command " + c.Cmd}
+}
+
+func (a *App) signalFinish() {
+	select {
+	case a.finishCh <- struct{}{}:
+	default:
+	}
+}
+
+// setPhase records state and pushes it to the UI.
+func (a *App) setPhase(p phase) {
+	a.mu.Lock()
+	a.phase = p
+	a.mu.Unlock()
+	a.emit("state", map[string]string{"phase": string(p)})
+}
+
+// startSession runs one full dictation lifecycle on its own goroutine.
+// ORDER MATTERS inside: capture starts IMMEDIATELY (the first words after
+// the hotkey must be captured); the model is already warm from preload.
+func (a *App) startSession(target, device string) {
+	a.mu.Lock()
+	if a.busy {
+		a.mu.Unlock()
+		return
+	}
+	a.busy = true
+	// drain stale signals from any previous session
+	select {
+	case <-a.finishCh:
+	default:
+	}
+	a.mu.Unlock()
+
+	a.setPhase(phaseLoading)
+	runtime.WindowShow(a.ctx)
+	// GTK ignores move/resize on unmapped windows and races pre-map calls,
+	// so geometry lands AFTER the map, anchored to the target's monitor.
+	time.Sleep(160 * time.Millisecond)
+	a.positionTopCenter(target)
+
+	// Warm transcriber, or load inline if the preload failed.
+	a.mu.Lock()
+	tx := a.tx
+	a.mu.Unlock()
+	if tx == nil {
+		liveLog("preloaded engine missing — loading inline")
+		if a.eng == nil {
+			a.eng = parakeet.New(a.cfg.ModelPath, a.cfg.Language)
+		}
+		loaded, err := a.eng.Load(context.Background())
+		if err != nil {
+			a.fail("engine: " + err.Error())
+			return
+		}
+		a.mu.Lock()
+		a.tx = loaded
+		a.mu.Unlock()
+		tx = loaded
+	}
+
+	// 1. CAPTURE FIRST — instant.
+	device2 := device
+	if device2 == "" {
+		device2 = a.cfg.Device
+	}
+	stream, err := audio.StartStream(context.Background(), audio.Options{Device: device2})
+	if err != nil {
+		liveLog("FAIL capture: %v", err)
+		a.fail("capture: " + err.Error())
+		return
+	}
+	liveLog("capture started, target=%q", target)
+
+	// 2. Focus hand-back: showing the window stole focus; give it to the
+	// destination so keystrokes later land there.
+	if target != "" {
+		if err := paste.FocusWindow(target); err != nil {
+			a.fail("refocus destination: " + err.Error())
+			return
+		}
+		liveLog("focus handed to destination")
+	}
+
+	// 3. Live session over the warm transcriber; feed loop buffers chunks
+	// until the session exists so not a byte is lost.
+	var pendingMu sync.Mutex
+	var pending [][]byte
+	var sess *live.Session
+	feedDone := make(chan struct{})
+
+	// REAL levels: RMS of each chunk → "level" events (~25Hz) so the UI
+	// visualizer moves with your actual voice, not a placeholder animation.
+	go func() {
+		defer close(feedDone)
+		chunk := make([]byte, 8192)
+		var s *live.Session
+		var lastLevel time.Time
+		for {
+			n, err := stream.ReadChunk(chunk)
+			if n > 0 {
+				c := bytes.Clone(chunk[:n])
+				pendingMu.Lock()
+				if s != nil {
+					s.Feed(c)
+				} else {
+					pending = append(pending, c)
+				}
+				pendingMu.Unlock()
+				if now := time.Now(); now.Sub(lastLevel) >= 40*time.Millisecond {
+					lastLevel = now
+					a.emit("level", rmsLevel(chunk[:n]))
+				}
+			}
+			if err != nil {
+				return
+			}
+		}
+	}()
+	// Build the live session directly (engine is warm).
+	liveSess, err := a.eng.StartLive(live.Callbacks{
+		OnUpdate: func(snapshot string) {
+			a.emit("live", snapshot)
+		},
+	})
+	if err != nil {
+		a.fail("live: " + err.Error())
+		return
+	}
+	pendingMu.Lock()
+	drained := 0
+	for _, c := range pending {
+		liveSess.Feed(c)
+		drained += len(c)
+	}
+	pending = nil
+	sess = liveSess
+	pendingMu.Unlock()
+
+	a.mu.Lock()
+	a.sess = sess
+	a.stream = stream
+	a.start = time.Now()
+	a.mu.Unlock()
+	a.setPhase(phaseRecording)
+	liveLog("live session ready, drained %d buffered bytes", drained)
+
+	// Elapsed timer for the UI.
+	go func() {
+		t := time.NewTicker(400 * time.Millisecond)
+		defer t.Stop()
+		for range t.C {
+			a.mu.Lock()
+			busy := a.busy && a.phase == phaseRecording
+			st := a.start
+			a.mu.Unlock()
+			if !busy {
+				return
+			}
+			a.emit("elapsed", int(time.Since(st).Seconds()))
+		}
+	}()
+
+	// Recording until: control-socket finish/cancel (primary) or the
+	// direct-signal fallback.
+	var cancelled bool
+	select {
+	case <-a.finishCh:
+	case <-a.cancelCh:
+		cancelled = true
+	}
+
+	if cancelled {
+		liveLog("cancelled — discarding")
+		_, _ = stream.Stop()
+		a.endSession()
+		return
+	}
+	liveLog("finish signal, recording lasted %v", time.Since(a.start).Round(time.Millisecond))
+
+	if _, err = stream.Stop(); err != nil {
+		a.fail("capture stop: " + err.Error())
+		return
+	}
+	<-feedDone
+
+	// ONE full-accuracy decode, inside the session: Stop halts the tick
+	// loop and WAITS for any in-flight tick before decoding. The model
+	// context is never used concurrently.
+	text := sess.Stop()
+	a.setPhase(phaseFinalizing)
+	a.finalText(text)
+}
+
+// finalText delivers the transcript (type into the focused destination,
+// clipboard backup), shows done, hides the bar, returns to idle.
+func (a *App) finalText(text string) {
+	if !a.finalizing.CompareAndSwap(false, true) {
+		return
+	}
+	defer a.finalizing.Store(false)
+
+	text = strings.TrimSpace(text)
+	liveLog("final transcript: %d chars: %q", len(text), text)
+	a.setPhase(phaseDone)
+	if text == "" {
+		a.notifyError("nothing heard — recording discarded")
+		time.Sleep(1200 * time.Millisecond)
+		a.endSession()
+		return
+	}
+	_ = setClipboard(text)
+	if err := typeIntoFocus(text); err != nil {
+		a.fail("deliver: " + err.Error() + " — transcript is on your clipboard")
+		return
+	}
+	a.emit("done", map[string]string{"text": text, "pasted": "typed"})
+	liveLog("delivered ok")
+	time.Sleep(1100 * time.Millisecond)
+	a.endSession()
+}
+
+// endSession: hide the bar, drop session state, back to idle. The process
+// stays up, warm, for the next hotkey press.
+func (a *App) endSession() {
+	a.mu.Lock()
+	a.stream = nil
+	a.sess = nil
+	a.busy = false
+	a.phase = phaseIdle
+	a.mu.Unlock()
+	runtime.WindowHide(a.ctx)
+	liveLog("session ended, idle (hidden)")
+}
+
+// fail: report, surface, hide, idle.
+func (a *App) fail(msg string) {
+	liveLog("FAIL: %s", msg)
+	a.emit("done", map[string]string{"text": "", "pasted": "false", "error": msg})
+	a.notifyError(msg)
+	time.Sleep(2 * time.Second)
+	a.endSession()
+}
+
+// positionTopCenter sizes the bar and centers it near the top of the
+// monitor the DESTINATION window lives on (the bar follows your work).
+// targetAddr "" falls back to the monitor Hyprland considers current.
+// All hyprctl reads are one-shot JSON; socket1 quirks don't apply here.
+func (a *App) positionTopCenter(targetAddr string) {
+	const barW, barH, margin = 440, 54, 10
+	runtime.WindowSetSize(a.ctx, barW, barH)
+
+	mon := hyprMonitorFor(targetAddr)
+	if mon == nil {
+		// fallback: wails' idea of the current screen
+		screens, _ := runtime.ScreenGetAll(a.ctx)
+		for _, s := range screens {
+			if s.IsCurrent {
+				runtime.WindowSetPosition(a.ctx, (s.Size.Width-barW)/2, margin)
+				return
+			}
+		}
+		runtime.WindowSetPosition(a.ctx, 100, margin)
+		return
+	}
+	runtime.WindowSetPosition(a.ctx, mon.X+(mon.Width-barW)/2, mon.Y+margin)
+}
+
+type hyprMonitor struct {
+	X, Y, Width, Height int
+}
+
+// hyprMonitorFor finds the monitor containing the target window; nil when
+// hyprctl or the lookup fails (headless tests, wayland mismatch).
+func hyprMonitorFor(targetAddr string) *hyprMonitor {
+	monitorsJSON, err := exec.Command("hyprctl", "-j", "monitors").Output()
+	if err != nil {
+		return nil
+	}
+	type m struct {
+		X      int `json:"x"`
+		Y      int `json:"y"`
+		Width  int `json:"width"`
+		Height int `json:"height"`
+	}
+	var mons []m
+	if json.Unmarshal(monitorsJSON, &mons) != nil || len(mons) == 0 {
+		return nil
+	}
+	// No target: middle monitor.
+	if targetAddr == "" {
+		mid := mons[len(mons)/2]
+		return &hyprMonitor{mid.X, mid.Y, mid.Width, mid.Height}
+	}
+	clientsJSON, err := exec.Command("hyprctl", "-j", "clients").Output()
+	if err != nil {
+		return nil
+	}
+	type cl struct {
+		Address string `json:"address"`
+		At      [2]int `json:"at"`
+		Size    [2]int `json:"size"`
+	}
+	var cls []cl
+	if json.Unmarshal(clientsJSON, &cls) != nil {
+		return nil
+	}
+	var wx, wy, ww, wh int
+	found := false
+	for _, c := range cls {
+		if c.Address == targetAddr {
+			wx, wy, ww, wh = c.At[0], c.At[1], c.Size[0], c.Size[1]
+			found = true
+			break
+		}
+	}
+	if !found {
+		mid := mons[len(mons)/2]
+		return &hyprMonitor{mid.X, mid.Y, mid.Width, mid.Height}
+	}
+	cx, cy := wx+ww/2, wy+wh/2
+	for i := range mons {
+		m := &mons[i]
+		if cx >= m.X && cx < m.X+m.Width && cy >= m.Y && cy < m.Y+m.Height {
+			return &hyprMonitor{m.X, m.Y, m.Width, m.Height}
+		}
+	}
+	return nil
+}
+
+// Quit binding (✕ button): busy → cancel the session; idle → exit.
+func (a *App) Quit() {
+	a.mu.Lock()
+	busy := a.busy
+	a.mu.Unlock()
+	if busy {
+		select {
+		case a.cancelCh <- struct{}{}:
+		default:
+		}
+		return
+	}
+	gracefulExit()
+}
+
+// gracefulExit ends the process the ONLY safe way in a Wails app: hand
+// control to Wails' own SIGINT handler — it shuts GTK down on the main
+// thread. Calling runtime.Quit from a background goroutine runs
+// gtk_main_quit off-thread (GTK is main-thread-only) and segfaults.
+func gracefulExit() {
+	liveLog("graceful exit")
+	_ = syscall.Kill(os.Getpid(), syscall.SIGINT)
+	time.Sleep(2 * time.Second) // Wails shutdown should beat this
+	os.Exit(0)
+}
+
 func (a *App) Shutdown(context.Context) {}
 
 func (a *App) emit(event string, payload any) {
@@ -75,31 +553,11 @@ func (a *App) emit(event string, payload any) {
 	}
 }
 
-// Quit closes the overlay (✕ button).
-func (a *App) Quit() {
-	a.quitting.Store(true)
-	gracefulExit()
-}
-
-// gracefulExit ends the process the ONLY safe way in a Wails app: hand
-// control to Wails' own SIGINT handler — it shuts GTK down on the main
-// thread. Calling runtime.Quit from a background goroutine runs
-// gtk_main_quit off-thread (GTK is main-thread-only) and segfaults — that
-// was the finish-crash. Call this ONLY after all session work is done.
-func gracefulExit() {
-	liveLog("graceful exit")
-	_ = syscall.Kill(os.Getpid(), syscall.SIGINT)
-	time.Sleep(2 * time.Second) // Wails shutdown should beat this
-	os.Exit(0)
-}
-
 func (a *App) notifyError(msg string) {
 	_ = exec.Command("notify-send", "-u", "critical", "steno", msg).Start()
 }
 
 // liveLog appends a diagnostic line to $XDG_RUNTIME_DIR/steno/live.log.
-// The panel's stderr goes nowhere when spawned by the toggle, so the
-// pipeline logs its own trail — every failed dictation is diagnosable.
 func liveLog(format string, args ...any) {
 	dir := os.Getenv("XDG_RUNTIME_DIR")
 	if dir == "" {
@@ -115,9 +573,10 @@ func liveLog(format string, args ...any) {
 	fmt.Fprintf(f, time.Now().Format("15:04:05.000")+" "+format+"\n", args...)
 }
 
-// previewSession replays a scripted fake session: loading → recording
-// (growing live text + animated waveform) → finalizing → done. Holds at
-// done so the design can be inspected; the ✕ button quits.
+// ── preview (design review only) ──────────────────────────────────────────
+
+// previewSession replays a scripted fake session for eyeballing the design
+// with -preview; never touches capture or the engine.
 func (a *App) previewSession() {
 	emit := a.emit
 
@@ -153,8 +612,7 @@ func (a *App) previewSession() {
 		"text":   strings.Join(sentence, " "),
 		"pasted": true,
 	})
-	// Preview holds at the final state for inspection; ✕ quits.
-	select {}
+	select {} // hold for inspection; ✕ quits
 }
 
 func fakeBars() []float64 {
@@ -173,229 +631,11 @@ func flatBars() []float64 {
 	return bars
 }
 
-// ── real session ──────────────────────────────────────────────────────────
-
-// run is the real dictation session. ORDER MATTERS: capture starts
-// IMMEDIATELY (the first words after the hotkey must be captured), and the
-// engine loads in parallel — buffered audio is fed to the live session as
-// soon as the model is ready.
-func (a *App) run() {
-	// SIGRTMIN+2 is the finish gesture. Not SIGINT/SIGTERM — the Wails
-	// runtime hooks those and shuts the process down, racing our finalize.
-	// Not SIGUSR1 — WebKit's JavaScriptCore claims it for GC ("Overriding
-	// existing handler for signal 10" at startup; firing it crashes GTK).
-	// Not SIGRTMIN/SIGRTMIN+1 — glibc reserves those (NPTL cancellation,
-	// setxid); os/signal cannot catch them. SIGRTMIN+2 is claimed by
-	// nobody else in this process.
-	// Go's stdlib syscall has NO SIGRTMIN constant on Linux (glibc computes
-	// it at runtime; stdlib can't). glibc reserves 34/35 for NPTL, so the
-	// first safe real-time signal is hardcoded 36.
-	finishSig := syscall.Signal(36)
-	liveLog("finish gesture registered as signal %d", int(finishSig))
-	sigCtx, stopSig := signal.NotifyContext(context.Background(), finishSig)
-	defer stopSig()
-
-	// Control socket: the toggle's second press sends {"cmd":"finish"}
-	// here — environment-independent, no signal-mask games. The direct
-	// signal (36) stays registered as a fallback.
-	finishCh := make(chan struct{}, 1)
-	stopCtl := livecontrol.ListenLive(func(cmd string) {
-		if cmd == "finish" {
-			select {
-			case finishCh <- struct{}{}:
-			default:
-			}
-		}
-	})
-	defer stopCtl()
-
-	// 1. CAPTURE FIRST — instant.
-	liveLog("session start: model=%s device=%q target=%q",
-		filepath.Base(a.cfg.ModelPath), a.cfg.Device, a.cfg.TargetAddr)
-	stream, err := audio.StartStream(sigCtx, audio.Options{Device: a.cfg.Device})
-	if err != nil {
-		liveLog("FAIL capture: %v", err)
-		a.fail("capture: " + err.Error())
-		return
-	}
-	liveLog("capture started")
-	a.mu.Lock()
-	a.stream = stream
-	a.mu.Unlock()
-
-	// 2. Focus hand-back (overlay mapped with focus; give it back so
-	// keystrokes later land in the destination).
-	if a.cfg.TargetAddr != "" {
-		if err := paste.FocusWindow(a.cfg.TargetAddr); err != nil {
-			liveLog("FAIL refocus: %v", err)
-			a.fail("refocus destination: " + err.Error())
-			return
-		}
-		liveLog("focus handed to destination")
-	}
-
-	// 3. Engine loads in parallel with capture.
-	a.eng = parakeet.New(a.cfg.ModelPath, a.cfg.Language)
-	loaded := make(chan steno.Transcriber, 1)
-	loadErr := make(chan error, 1)
-	go func() {
-		start := time.Now()
-		tx, err := a.eng.Load(sigCtx)
-		if err != nil {
-			liveLog("FAIL engine load: %v", err)
-			loadErr <- err
-			return
-		}
-		liveLog("engine loaded in %v", time.Since(start).Round(time.Millisecond))
-		loaded <- tx
-	}()
-
-	// 4. Feed loop: buffers chunks until the live session exists, then
-	// feeds it directly. Never blocks capture.
-	var pendingMu sync.Mutex
-	var pending [][]byte
-	var sess *live.Session
-	feedDone := make(chan struct{})
-	go func() {
-		defer close(feedDone)
-		chunk := make([]byte, 8192)
-		for {
-			n, err := stream.ReadChunk(chunk)
-			if n > 0 {
-				c := bytes.Clone(chunk[:n])
-				pendingMu.Lock()
-				if sess != nil {
-					sess.Feed(c)
-				} else {
-					pending = append(pending, c)
-				}
-				pendingMu.Unlock()
-			}
-			if err != nil {
-				return
-			}
-		}
-	}()
-
-	// 5. Model ready → create the live session, drain buffered audio.
-	select {
-	case <-loaded:
-	case lerr := <-loadErr:
-		a.fail("engine: " + lerr.Error())
-		return
-	}
-	liveSess, err := a.eng.StartLive(live.Callbacks{
-		OnUpdate: func(snapshot string) {
-			liveLog("tick: %q", snapshot)
-			a.emit("live", snapshot)
-		},
-	})
-	if err != nil {
-		a.fail("live: " + err.Error())
-		return
-	}
-
-	pendingMu.Lock()
-	drained := 0
-	for _, c := range pending {
-		liveSess.Feed(c)
-		drained += len(c)
-	}
-	pending = nil
-	sess = liveSess
-	pendingMu.Unlock()
-	liveLog("live session ready, drained %d buffered bytes", drained)
-
-	a.mu.Lock()
-	a.sess = sess
-	a.start = time.Now()
-	a.mu.Unlock()
-
-	a.emit("state", map[string]string{"phase": "recording"})
-
-	// Timer for UIs.
-	go func() {
-		t := time.NewTicker(400 * time.Millisecond)
-		defer t.Stop()
-		for {
-			select {
-			case <-t.C:
-				a.emit("elapsed", int(time.Since(a.start).Seconds()))
-			case <-a.ctx.Done():
-				return
-			}
-		}
-	}()
-
-	// Recording until: control socket finish (toggle press 2, primary) or
-	// the direct-signal fallback.
-	select {
-	case <-finishCh:
-	case <-sigCtx.Done():
-	}
-	liveLog("finish signal, recording lasted %v", time.Since(a.start).Round(time.Millisecond))
-
-	if _, err = stream.Stop(); err != nil {
-		liveLog("FAIL capture stop: %v", err)
-		a.fail("capture stop: " + err.Error())
-		return
-	}
-	<-feedDone // live session has every byte
-
-	// ONE full-accuracy decode, inside the session: Stop halts the tick
-	// loop and WAITS for any in-flight tick before decoding. The model
-	// context is never used concurrently — parakeet_full on the same C
-	// context races, and that race was the empty-transcript bug.
-	text := sess.Stop()
-	a.finalize(text)
-}
-
-// finalize delivers the final transcript (decoded by sess.Stop): type into
-// the focused destination (focus was handed back at startup), show done,
-// quit.
-func (a *App) finalize(text string) {
-	if !a.finalizing.CompareAndSwap(false, true) {
-		return
-	}
-	a.emit("state", map[string]string{"phase": "finalizing"})
-	a.emit("live", "")
-	liveLog("final transcript: %d chars: %q", len(text), text)
-	if text == "" {
-		a.emit("done", map[string]string{"text": "", "pasted": "false"})
-		a.notifyError("nothing heard — recording discarded")
-		time.Sleep(1500 * time.Millisecond)
-		gracefulExit()
-		return
-	}
-
-	// Deliver by TYPING into the focused window (the destination holds
-	// focus — handed back at startup). Clipboard backup first so the
-	// transcript is never lost even if typing is interrupted.
-	_ = setClipboard(text)
-	if err := typeIntoFocus(text); err != nil {
-		liveLog("FAIL deliver: %v", err)
-		a.fail("deliver: " + err.Error() + " — transcript is on your clipboard")
-		return
-	}
-	a.emit("done", map[string]string{"text": text, "pasted": "typed"})
-	liveLog("delivered ok")
-
-	// Let the user read the confirmation, then quit.
-	time.Sleep(1200 * time.Millisecond)
-	gracefulExit()
-}
-
-func (a *App) fail(msg string) {
-	liveLog("FAIL: %s", msg)
-	a.emit("done", map[string]string{"text": "", "pasted": "false", "error": msg})
-	a.notifyError(msg)
-	time.Sleep(2500 * time.Millisecond)
-	gracefulExit()
-}
+// ── delivery helpers ──────────────────────────────────────────────────────
 
 // typeIntoFocus opens the virtual keyboard and types text into the window
 // that currently has focus (the destination — focus was handed back at
-// startup). Fallback: clipboard (wl-copy) so the transcript is never lost.
+// session start). Fallback: clipboard.
 func typeIntoFocus(text string) error {
 	t, err := uinput.Open()
 	if err != nil {
@@ -406,6 +646,21 @@ func typeIntoFocus(text string) error {
 	}
 	defer t.Close()
 	return t.Type(text, 0)
+}
+
+// rmsLevel converts an s16le PCM chunk into a 0..1 loudness level.
+func rmsLevel(pcm []byte) float64 {
+	n := len(pcm) / 2
+	if n == 0 {
+		return 0
+	}
+	var sum float64
+	for i := 0; i < n; i++ {
+		v := float64(int16(binary.LittleEndian.Uint16(pcm[i*2:i*2+2]))) / 32768
+		sum += v * v
+	}
+	lvl := math.Sqrt(sum / float64(n))
+	return math.Min(1, lvl*4) // perceptual gain: speech sits ~0.05-0.4
 }
 
 // setClipboard best-effort copies text (wl-copy on Linux).

@@ -11,10 +11,10 @@ func TestParse(t *testing.T) {
 		{"SUPER + SHIFT + D", Parsed{"SUPER", "SHIFT", "D"}, false},
 		{"super+shift+d", Parsed{"SUPER", "SHIFT", "D"}, false}, // normalization
 		{"ctrl + alt + return", Parsed{"CTRL", "ALT", "RETURN"}, false},
-		{"D", nil, true},                    // key without modifier
-		{"SUPER +", nil, true},              // empty key
-		{"SUPER + MOUSE + D", nil, true},    // MOUSE is not a modifier we accept
-		{"", nil, true},                     // empty
+		{"D", nil, true},                 // key without modifier
+		{"SUPER +", nil, true},           // empty key
+		{"SUPER + MOUSE + D", nil, true}, // MOUSE is not a modifier we accept
+		{"", nil, true},                  // empty
 		{"SUPER + SHIFT + 9", Parsed{"SUPER", "SHIFT", "9"}, false},
 	}
 	for _, tc := range tests {

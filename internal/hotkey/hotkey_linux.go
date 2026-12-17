@@ -1,7 +1,8 @@
 //go:build linux
 
-// Hyprland bind installation: write/update the steno managed block in the
-// user's binds file.
+// Hyprland bind installation: write/update the steno managed blocks in the
+// user's binds file (hotkey + window rule) and autostart file (resident
+// overlay).
 //
 // Managed-block pattern: marker comments delimit everything steno owns.
 // Install replaces the block between markers (or appends it), so running
@@ -20,6 +21,9 @@ import (
 const (
 	beginMarker = "-- [steno:begin] managed by `steno hotkey --install`"
 	endMarker   = "-- [steno:end]"
+
+	autoBeginMarker = "-- [steno:autostart:begin] managed by `steno hotkey --install`"
+	autoEndMarker   = "-- [steno:autostart:end]"
 )
 
 // DefaultBindsFile is the live Hyprland user-binds file on this machine
@@ -30,9 +34,19 @@ func DefaultBindsFile() string {
 	return filepath.Join(home, ".config", "hypr", "dms", "binds-user.lua")
 }
 
-// Install writes (or replaces) the steno managed block in bindsPath and
-// returns the updated file contents' diff-relevant block.
-func Install(bindsPath, exe string, p Parsed) (string, error) {
+// DefaultAutostartFile is the verified autostart hook on this setup:
+// conf/autostart.lua registers hl.on("hyprland.start") handlers, and
+// hl.exec_cmd spawns detached (hypridle/nm-applet pattern). It IS in the
+// require chain (hyprland.lua requires conf/autostart).
+func DefaultAutostartFile() string {
+	home, _ := os.UserHomeDir()
+	return filepath.Join(home, ".config", "hypr", "conf", "autostart.lua")
+}
+
+// Install writes (or replaces) the steno managed blocks: the bind + window
+// rule in bindsPath, and the resident-overlay autostart in autostartPath.
+// Returns the binds block for display.
+func Install(bindsPath, autostartPath, exe string, p Parsed) (string, error) {
 	if exe == "" {
 		return "", fmt.Errorf("hotkey: executable path is empty")
 	}
@@ -40,32 +54,51 @@ func Install(bindsPath, exe string, p Parsed) (string, error) {
 		return "", fmt.Errorf("hotkey: executable %s: %w", exe, err)
 	}
 
-	liveDir := filepath.Dir(exe)
-	liveBin := filepath.Join(liveDir, "steno-live")
+	liveBin := filepath.Join(filepath.Dir(exe), "steno-live")
 	block := beginMarker + "\n" +
 		"hl.unbind(" + quote(p.String()) + ")\n" +
 		BindLine(p, exe) + "\n" +
-		"hl.window_rule({ match = { class = \"steno-live\" }, float = true, pin = true, size = { 400, 200 } })\n" +
+		"hl.window_rule({ match = { class = \"steno-live\" }, float = true, pin = true, size = { 440, 54 } })\n" +
 		endMarker + "\n"
-	_ = liveBin
 
 	raw, err := os.ReadFile(bindsPath)
 	if err != nil && !os.IsNotExist(err) {
 		return "", err
 	}
-	updated := replaceBlock(string(raw), block)
-
+	updated := replaceBlock(string(raw), block, beginMarker, endMarker)
 	if err := os.MkdirAll(filepath.Dir(bindsPath), 0o755); err != nil {
 		return "", err
 	}
 	if err := os.WriteFile(bindsPath, []byte(updated), 0o644); err != nil {
 		return "", err
 	}
+
+	// Resident overlay autostart: hidden + warm from session start, so the
+	// FIRST hotkey press is instant. The overlay refuses to double-start
+	// (socket ownership), so re-running this on Hyprland reload is safe.
+	autoBlock := autoBeginMarker + "\n" +
+		"hl.on(\"hyprland.start\", function()\n" +
+		"    hl.exec_cmd(" + quote("setsid "+liveBin+" >/dev/null 2>&1") + ")\n" +
+		"end)\n" +
+		autoEndMarker + "\n"
+
+	rawAuto, err := os.ReadFile(autostartPath)
+	if err != nil && !os.IsNotExist(err) {
+		return "", err
+	}
+	updatedAuto := replaceBlock(string(rawAuto), autoBlock, autoBeginMarker, autoEndMarker)
+	if err := os.MkdirAll(filepath.Dir(autostartPath), 0o755); err != nil {
+		return "", err
+	}
+	if err := os.WriteFile(autostartPath, []byte(updatedAuto), 0o644); err != nil {
+		return "", err
+	}
+
 	return block, nil
 }
 
 // replaceBlock swaps the managed block (markers included) or appends it.
-func replaceBlock(content, block string) string {
+func replaceBlock(content, block, beginMarker, endMarker string) string {
 	bi := strings.Index(content, beginMarker)
 	ei := strings.Index(content, endMarker)
 	if bi >= 0 && ei >= 0 && ei > bi {

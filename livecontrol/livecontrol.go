@@ -13,11 +13,13 @@
 //
 // Commands (client → overlay), one JSON object per line:
 //
-//	{"cmd":"finish"}   stop capture, transcribe, deliver, exit
-//	{"cmd":"cancel"}   discard the recording and exit (reserved)
-//	{"cmd":"status"}   (reserved)
+//	{"cmd":"start","target":"0x...","device":""}   begin a dictation session
+//	{"cmd":"finish"}                               stop, transcribe, deliver
+//	{"cmd":"cancel"}                               discard the recording
+//	{"cmd":"quit"}                                 exit the overlay process
+//	{"cmd":"status"}
 //
-// Replies: {"ok":true} / {"ok":false,"error":"..."}
+// Replies: {"ok":true} / {"ok":false,"error":"..."} (+ payload fields).
 //
 // The handler runs on a socket goroutine and must NOT touch GTK; it only
 // signals app goroutines via channels.
@@ -47,20 +49,37 @@ func LiveSocketPath() string {
 	return filepath.Join(runtimeDir, "steno", "live.sock")
 }
 
+// Cmd is one client request.
+type Cmd struct {
+	Cmd    string `json:"cmd"`
+	Target string `json:"target,omitempty"` // start: destination window address
+	Device string `json:"device,omitempty"` // start: capture device override
+}
+
 // ListenLive serves the overlay control socket, dispatching each parsed
-// command to handler. The returned stop func closes the listener and
-// removes the socket file. If the socket cannot be opened (e.g. a stale
-// bind conflict), ListenLive returns a no-op stop and clients fall back
-// to the signal path.
-func ListenLive(handler func(cmd string)) (stop func()) {
+// command to handler; the handler's return value (nil allowed) is merged
+// into the {"ok":true} reply. ok=false means another live overlay already
+// owns the socket — the caller (a duplicate resident) should exit, NOT
+// steal the socket. A stale socket file from a crashed overlay is detected
+// (connect test) and reclaimed.
+func ListenLive(handler func(c Cmd) map[string]any) (stop func(), ok bool) {
 	path := LiveSocketPath()
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return func() {}
+		return func() {}, false
 	}
-	_ = os.Remove(path) // stale socket from a crashed overlay
 	ln, err := net.Listen("unix", path)
 	if err != nil {
-		return func() {}
+		// Socket file exists. Someone alive on the other end?
+		if conn, derr := net.DialTimeout("unix", path, 300*time.Millisecond); derr == nil {
+			_ = conn.Close()
+			return func() {}, false // owned by a live overlay — do not steal
+		}
+		// Stale file from a crashed overlay: reclaim.
+		_ = os.Remove(path)
+		ln, err = net.Listen("unix", path)
+		if err != nil {
+			return func() {}, false
+		}
 	}
 	done := make(chan struct{})
 	go func() {
@@ -79,10 +98,10 @@ func ListenLive(handler func(cmd string)) (stop func()) {
 	return func() {
 		close(done)
 		_ = os.Remove(path)
-	}
+	}, true
 }
 
-func handleLiveConn(conn net.Conn, handler func(cmd string)) {
+func handleLiveConn(conn net.Conn, handler func(Cmd) map[string]any) {
 	defer conn.Close()
 	sc := bufio.NewScanner(conn)
 	sc.Buffer(make([]byte, 4096), 4096)
@@ -91,15 +110,16 @@ func handleLiveConn(conn net.Conn, handler func(cmd string)) {
 		if line == "" {
 			continue
 		}
-		var req struct {
-			Cmd string `json:"cmd"`
-		}
-		if err := json.Unmarshal([]byte(line), &req); err != nil || req.Cmd == "" {
+		var c Cmd
+		if err := json.Unmarshal([]byte(line), &c); err != nil || c.Cmd == "" {
 			writeLiveLine(conn, map[string]any{"ok": false, "error": "bad command"})
 			continue
 		}
-		handler(req.Cmd)
-		writeLiveLine(conn, map[string]any{"ok": true})
+		rep := map[string]any{"ok": true}
+		for k, v := range handler(c) {
+			rep[k] = v
+		}
+		writeLiveLine(conn, rep)
 	}
 }
 
@@ -108,21 +128,24 @@ func writeLiveLine(conn net.Conn, v any) {
 	_, _ = conn.Write(append(b, '\n'))
 }
 
-// SendFinish tells a running overlay to finalize and deliver, waiting
-// briefly for its ack so the toggle knows the handoff succeeded.
-func SendFinish() error {
+// sendCommand writes one command and waits (bounded) for the reply.
+func sendCommand(c Cmd) error {
 	conn, err := net.DialTimeout("unix", LiveSocketPath(), time.Second)
 	if err != nil {
 		return err
 	}
 	defer conn.Close()
 	_ = conn.SetDeadline(time.Now().Add(3 * time.Second))
-	if _, err := conn.Write([]byte(`{"cmd":"finish"}` + "\n")); err != nil {
+	b, err := json.Marshal(c)
+	if err != nil {
+		return err
+	}
+	if _, err := conn.Write(append(b, '\n')); err != nil {
 		return err
 	}
 	sc := bufio.NewScanner(conn)
 	if !sc.Scan() {
-		return errors.New("no ack from overlay")
+		return errors.New("no reply from overlay")
 	}
 	var rep struct {
 		Ok    bool   `json:"ok"`
@@ -135,4 +158,26 @@ func SendFinish() error {
 		return errors.New(rep.Error)
 	}
 	return nil
+}
+
+// SendStart tells a resident overlay to begin a dictation session against
+// the given destination window address.
+func SendStart(target, device string) error {
+	return sendCommand(Cmd{Cmd: "start", Target: target, Device: device})
+}
+
+// SendFinish tells a running overlay to finalize and deliver, waiting
+// briefly for its ack so the toggle knows the handoff succeeded.
+func SendFinish() error {
+	return sendCommand(Cmd{Cmd: "finish"})
+}
+
+// SendCancel discards the running recording and hides the overlay.
+func SendCancel() error {
+	return sendCommand(Cmd{Cmd: "cancel"})
+}
+
+// SendQuit exits the overlay process entirely.
+func SendQuit() error {
+	return sendCommand(Cmd{Cmd: "quit"})
 }

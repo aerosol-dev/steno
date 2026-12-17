@@ -1,12 +1,9 @@
-// steno-live is the dictation overlay: a translucent bar that shows your
-// words as you speak, then types the finished transcript into the window
-// you were working in.
-//
-// Lifecycle: spawned detached by `steno record` (the toggle parent), which
-// captured the paste destination BEFORE this window existed and passes it
-// as flags. This process owns capture + the live engine + final delivery.
-// SIGINT (second hotkey press) = finish: final decode → typed into target
-// → exit.
+// steno-live is the resident dictation overlay: started with the session
+// like any other app (exec-once / systemd --user). It sits hidden and warm
+// — model loaded, control socket served — and only SHOWS when the hotkey
+// toggle sends {"cmd":"start"} over $XDG_RUNTIME_DIR/steno/live.sock. The
+// finished transcript is typed into the window you were working in, the
+// bar hides, and the process stays up for the next press.
 package main
 
 import (
@@ -26,7 +23,6 @@ import (
 var assets embed.FS
 
 func main() {
-	address := flag.String("address", "", "paste destination window address (captured at hotkey press)")
 	device := flag.String("device", "", "capture target (empty = default mic)")
 	model := flag.String("model", "", "parakeet model path (default: $XDG_DATA_HOME/steno/models/ggml-parakeet-tdt-0.6b-v3-q8_0.bin)")
 	language := flag.String("language", "en", "transcription language")
@@ -45,22 +41,22 @@ func main() {
 	}
 
 	app := NewApp(Options{
-		Preview:    *preview,
-		TargetAddr: *address,
-		Device:     *device,
-		ModelPath:  *model,
-		Language:   *language,
+		Preview:   *preview,
+		Device:    *device,
+		ModelPath: *model,
+		Language:  *language,
 	})
 
 	err := wails.Run(&options.App{
-		Title:     "steno-live",
-		Width:     460,
-		Height:    96,
-		Frameless: true,
+		Title:       "steno-live",
+		Width:       440,
+		Height:      54,
+		Frameless:   true,
+		StartHidden: true, // resident: hidden until the hotkey's start command
 		AssetServer: &assetserver.Options{
 			Assets: assets,
 		},
-		BackgroundColour: &options.RGBA{R: 13, G: 15, B: 19, A: 255},
+		BackgroundColour: &options.RGBA{R: 13, G: 15, B: 19, A: 0}, // A=0: CSS glass shows through — 255 painted an opaque slab
 		OnStartup:        app.Startup,
 		OnShutdown:       app.Shutdown,
 		Bind: []interface{}{

@@ -7,16 +7,18 @@
 </head>
 <body>
   <div id="bar">
-    <header id="dragbar">
-      <canvas id="wave" width="64" height="26"></canvas>
-      <span id="timer" class="dim">0:00</span>
-      <span class="spacer"></span>
-      <span id="dot" class="dot load"></span>
-      <button id="finish" title="finish &amp; paste">⏎</button>
-    </header>
-    <main id="textrow">
+    <div id="status">
+      <span id="dot" class="loading"></span>
+      <span id="phase">steno</span>
+    </div>
+    <div id="text">
       <span id="confirmed"></span><span id="partial"></span>
-    </main>
+    </div>
+    <div id="right">
+      <canvas id="wave" width="56" height="26"></canvas>
+      <span id="timer">0:00</span>
+      <button id="quit" title="cancel / close">&#10005;</button>
+    </div>
   </div>
   <script src="main.js"></script>
 </body>
