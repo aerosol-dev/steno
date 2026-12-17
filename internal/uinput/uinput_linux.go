@@ -17,14 +17,18 @@ import (
 	"os"
 	"syscall"
 	"time"
+	"unsafe"
 )
 
-// ioctl numbers from <linux/uinput.h> (64-bit encodings).
+// ioctl numbers from /usr/include/linux/uinput.h — READ THE SYSTEM HEADER,
+// never trust memorized constants (UI_DEV_CREATE moved from 101 to 1 in the
+// modern sysfs-era API; the old numbers give EINVAL, the exact bug we hit).
 const (
 	uiSetEvbit   = (1 << 30) | (4 << 16) | (0x55 << 8) | 100 // _IOW('U', 100, int)
 	uiSetKeybit  = (1 << 30) | (4 << 16) | (0x55 << 8) | 101
-	uiDevCreate  = 0x5501 // _IO('U', 101)
-	uiDevDestroy = 0x5502 // _IO('U', 102)
+	uiDevSetup   = (1 << 30) | (92 << 16) | (0x55 << 8) | 3 // _IOW('U', 3, struct uinput_setup) — 92-byte struct
+	uiDevCreate  = (0x55 << 8) | 1                          // _IO('U', 1)
+	uiDevDestroy = (0x55 << 8) | 2                          // _IO('U', 2)
 
 	evSyn = 0x00
 	evKey = 0x01
@@ -75,6 +79,19 @@ func openDevice() (keyDevice, error) {
 		}
 	}
 	if err := dev.ioctlInt(uiSetKeybit, int(keyLeftShift)); err != nil {
+		f.Close()
+		return nil, err
+	}
+
+	// UI_DEV_SETUP: struct uinput_setup { input_id(8B); name[80]; ff_effects_max u32 }
+	// — identity so the compositor sees a named device instead of an anonymous one.
+	var setup [92]byte
+	setup[0] = 0x06 // bustype = BUS_VIRTUAL
+	setup[2] = 0x01 // vendor
+	setup[4] = 0x01 // product
+	setup[6] = 0x01 // version
+	copy(setup[8:88], []byte("steno virtual keyboard"))
+	if err := dev.ioctlBuf(uiDevSetup, setup[:]); err != nil {
 		f.Close()
 		return nil, err
 	}
@@ -131,6 +148,14 @@ func (d *uinputDev) emit(typ, code uint16, value int32) error {
 
 func (d *uinputDev) ioctlInt(req uintptr, value int) error {
 	_, _, errno := syscall.Syscall(syscall.SYS_IOCTL, d.f.Fd(), req, uintptr(value))
+	if errno != 0 {
+		return fmt.Errorf("uinput: ioctl: %w", errno)
+	}
+	return nil
+}
+
+func (d *uinputDev) ioctlBuf(req uintptr, buf []byte) error {
+	_, _, errno := syscall.Syscall(syscall.SYS_IOCTL, d.f.Fd(), req, uintptr(unsafe.Pointer(&buf[0])))
 	if errno != 0 {
 		return fmt.Errorf("uinput: ioctl: %w", errno)
 	}
