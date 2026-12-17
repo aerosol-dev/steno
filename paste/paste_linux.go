@@ -65,6 +65,23 @@ func activeWindow() (class, addr string, err error) {
 	return win.Class, win.Address, nil
 }
 
+// sendChord fires the paste keystroke at the focused window (which the
+// caller has verified is the target).
+func sendChord(ctx context.Context, mods, addr string) error {
+	if _, err := exec.LookPath("hyprctl"); err != nil {
+		return fmt.Errorf("paste: hyprctl not found (is this a Hyprland session?)")
+	}
+	code := fmt.Sprintf(
+		`hl.dispatch(hl.dsp.send_shortcut({mods=%q, key=%q, window=%q}))`,
+		mods, "v", "address:"+addr,
+	)
+	out, err := exec.CommandContext(ctx, "hyprctl", "eval", code).CombinedOutput()
+	if err != nil || strings.TrimSpace(string(out)) != "ok" {
+		return fmt.Errorf("paste: keystroke: %s", strings.TrimSpace(string(out)))
+	}
+	return nil
+}
+
 // sendKeystroke sends the paste chord to a specific window via hyprctl eval
 // (the current Hyprland API).
 //
@@ -77,14 +94,22 @@ func sendKeystroke(ctx context.Context, mods, addr string) error {
 		return fmt.Errorf("paste: hyprctl not found (is this a Hyprland session?)")
 	}
 
-	// Focus the target window; paste only reaches the focused window.
+	// Paste only reaches the FOCUSED window — and the send_shortcut window
+	// argument is a match FILTER, not a router. So: the target must be
+	// focused before the chord, verified by polling.
+	//
+	// FAST PATH: if the target is ALREADY focused (the normal case — the
+	// headless recorder never steals focus), do nothing. Dispatching focus
+	// at an already-focused window makes Hyprland flicker focus, and a
+	// verify loop polling that flicker fails forever (a real bug we hit).
+	if cur, _, err := activeWindow(); err == nil && cur == addr {
+		return sendChord(ctx, mods, addr)
+	}
+
+	// SLOW PATH: focus the target, then verify before firing.
 	// NOTE the invocation form: the Lua expression goes as a SINGLE quoted
 	// argument to `hyprctl dispatch` (verified working). `hyprctl eval`
 	// accepts it but silently no-ops for focus changes.
-	//
-	// Then VERIFY before firing: a fixed sleep raced the compositor (focus
-	// not yet applied → chord dropped silently, zero error surface). Poll
-	// activewindow until it reports the target, up to ~800ms.
 	focus := fmt.Sprintf(`hl.dsp.focus({ window = %q })`, "address:"+addr)
 	deadline := time.Now().Add(800 * time.Millisecond)
 	for {
@@ -92,18 +117,16 @@ func sendKeystroke(ctx context.Context, mods, addr string) error {
 			strings.TrimSpace(string(out)) != "ok" {
 			return fmt.Errorf("paste: focus target: %s", strings.TrimSpace(string(out)))
 		}
-		time.Sleep(50 * time.Millisecond)
+		time.Sleep(60 * time.Millisecond)
 		if cur, _, err := activeWindow(); err == nil && cur == addr {
 			break
 		}
 		if time.Now().After(deadline) {
 			return fmt.Errorf("paste: could not focus target %s in time", addr)
 		}
-		time.Sleep(40 * time.Millisecond)
+		time.Sleep(50 * time.Millisecond)
 	}
-	// One settle beat after confirmed focus — apps register keyboard input
-	// context asynchronously.
-	time.Sleep(60 * time.Millisecond)
+	time.Sleep(60 * time.Millisecond) // apps register input context async
 
 	code := fmt.Sprintf(
 		`hl.dispatch(hl.dsp.send_shortcut({mods=%q, key=%q, window=%q}))`,
