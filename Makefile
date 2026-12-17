@@ -11,9 +11,13 @@ TOOLCHAIN := $(CURDIR)/third_party/toolchain
 export CGO_CFLAGS := -I$(TOOLCHAIN)/include
 export CGO_LDFLAGS := -L$(TOOLCHAIN)/lib -lwhisper -Wl,-rpath,$(TOOLCHAIN)/lib
 
-.PHONY: build test vet
+.PHONY: build panel test vet
 build:
 	go build -o bin/steno ./cmd/steno
+
+# live overlay binary — the toggle expects it next to the steno binary
+panel:
+	cd panel && go build -tags "desktop,production,webkit2_41" -o ../bin/steno-live .
 
 test:
 	go test ./...
