@@ -27,3 +27,8 @@ vet:
 
 run:
 	go run ./cmd/steno
+
+daemon:
+	go build -o bin/stenod ./cmd/stenod
+
+panel-daemon: build panel daemon

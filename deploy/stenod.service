@@ -1,0 +1,13 @@
+[Unit]
+Description=steno resident speech daemon (warm ASR engine)
+PartOf=graphical-session.target
+After=graphical-session.target pipewire.service wireplumber.service
+
+[Service]
+ExecStart=/mnt/dev/Repos/steno/bin/stenod
+Restart=on-failure
+RestartSec=2
+# stderr → journald: journalctl --user -u stenod -f
+
+[Install]
+WantedBy=graphical-session.target

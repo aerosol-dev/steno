@@ -115,6 +115,9 @@ func SpawnChild(bin string, childArgs []string) (int, error) {
 	}
 	defer logFile.Close()
 
+	if childArgs == nil {
+		childArgs = []string{}
+	}
 	cmd := exec.Command(bin, childArgs...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	cmd.Stdin = nil

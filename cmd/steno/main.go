@@ -27,11 +27,11 @@ import (
 	"time"
 
 	"steno"
-	parakeetengine "steno/engine/parakeet"
 	"steno/live"
-	whispercpp "steno/engine/whispercpp"
 	"steno/audio"
+	"steno/daemonclient"
 	"steno/internal/config"
+	"steno/internal/engines"
 	"steno/internal/hotkey"
 	"steno/paste"
 	"steno/internal/record"
@@ -272,24 +272,8 @@ func runHotkey(install bool) error {
 // dictation for hotkey flows, meetings for Meeting Mode later). "cloud"
 // arrives with phase 2 — a steno.Transcriber over an auto-school/
 // CF-gateway endpoint, behind this same switch.
-func buildEngine(cfg *config.Config, name string) (steno.Engine, error) {
-	switch name {
-	case "parakeet":
-		path := cfg.Asr.ParakeetModelPath
-		if path == "" {
-			path = config.DefaultParakeetModelPath()
-		}
-		return parakeetengine.New(path, cfg.Language), nil
-	case "whispercpp":
-		path := cfg.ModelPath
-		if path == "" {
-			path = config.DefaultModelPath()
-		}
-		return whispercpp.New(path, cfg.Language), nil
-	case "cloud":
-		return nil, errors.New("cloud ASR arrives with phase 2 (Ingest v2)")
-	}
-	return nil, fmt.Errorf("unknown engine %q", name)
+func buildEngine(cfg *config.Config) (steno.Engine, error) {
+	return engines.BuildDictation(cfg)
 }
 
 // runASRCheck proves the cgo boundary: load the real model through
@@ -314,7 +298,7 @@ func runASRCheck(modelPath string) error {
 
 	fmt.Printf("loading %s …\n", modelPath)
 	start := time.Now()
-	eng, err := buildEngine(cfg, cfg.Asr.Dictation)
+	eng, err := buildEngine(cfg)
 	if err != nil {
 		return err
 	}
@@ -348,9 +332,45 @@ func runRecordToggle(device string) int {
 		}
 		return 0
 	}
+	// Daemon-first: if stenod is up, this press either starts or stops a
+	// session (model is warm — capture begins immediately).
+	rec, derr := daemonclient.Recording()
+	if derr == nil {
+		if rec {
+			if err := daemonclient.Stop(); err != nil {
+				record.NotifyError(err)
+				fmt.Fprintln(os.Stderr, "steno: stop:", err)
+				return 1
+			}
+			return 0
+		}
+		// Capture the paste target BEFORE anything steals focus.
+		class, addr := "", ""
+		if c, a, ferr := paste.FocusedWindow(); ferr == nil {
+			class, addr = c, a
+		}
+		if err := daemonclient.Start(daemonclient.Target{Class: class, Addr: addr}, ""); err != nil {
+			record.NotifyError(err)
+			fmt.Fprintln(os.Stderr, "steno: start:", err)
+			return 1
+		}
+		// Spawn the overlay view if built (it renders daemon events).
+		exe, exeErr := os.Executable()
+		if exeErr == nil {
+			liveBin := filepath.Join(filepath.Dir(exe), "steno-live")
+			if _, statErr := os.Stat(liveBin); statErr == nil {
+				if _, serr := record.SpawnChild(liveBin, nil); serr != nil {
+					fmt.Fprintln(os.Stderr, "steno: overlay spawn:", serr)
+				}
+			}
+		}
+		return 0
+	}
+	// Daemon down: proven headless batch fallback.
+	fmt.Fprintln(os.Stderr, "steno: daemon down — batch fallback")
+	cfg, cfgErr := config.Load("")
 	var spawnBin string
 	var spawnArgs []string
-	cfg, cfgErr := config.Load("")
 	exe, err := os.Executable()
 	if err != nil {
 		exe = "steno"
@@ -436,7 +456,7 @@ func runRecordChild(device string) int {
 		fmt.Fprintln(os.Stderr, "steno:", err)
 		return 1
 	}
-	eng, err := buildEngine(cfg, cfg.Asr.Dictation)
+	eng, err := buildEngine(cfg)
 	if err != nil {
 		record.NotifyError(err)
 		fmt.Fprintln(os.Stderr, "steno:", err)
@@ -499,7 +519,7 @@ func runSay(device string, duration time.Duration, doCopy bool) error {
 	if err != nil {
 		return err
 	}
-	eng, err := buildEngine(cfg, cfg.Asr.Dictation)
+	eng, err := buildEngine(cfg)
 	if err != nil {
 		return err
 	}
@@ -586,7 +606,7 @@ func runLiveDemo(device string, duration time.Duration) error {
 	if err != nil {
 		return err
 	}
-	eng, err := buildEngine(cfg, cfg.Asr.Dictation)
+	eng, err := buildEngine(cfg)
 	if err != nil {
 		return err
 	}
