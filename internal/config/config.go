@@ -73,7 +73,16 @@ type Config struct {
 // in-process (GPU via Vulkan). "cloud" arrives with phase 2 (audio ships to
 // auto-school via Ingest v2; core transcribes) — not implemented in v1.
 type AsrConfig struct {
-	Mode string `json:"mode"` // "local" (default) | "cloud"
+	Mode string `json:"mode"` // "local" (default) | "cloud" (phase 2)
+
+	// Per-feature engine selection. Valid: "parakeet" | "whispercpp"
+	// ("cloud" for meetings arrives with phase 2).
+	Dictation string `json:"dictation"`
+	Meetings  string `json:"meetings"`
+
+	// ParakeetModelPath: dictation model (ggml parakeet tdt bin).
+	// The whisper model stays in ModelPath (top level).
+	ParakeetModelPath string `json:"parakeet_model_path"`
 }
 
 // DefaultConfigDir returns $XDG_CONFIG_HOME/steno (falling back to
@@ -100,13 +109,22 @@ func DefaultDataDir() (string, error) {
 	return filepath.Join(base, "steno"), nil
 }
 
-// DefaultModelPath is where the vendored-engine model is expected.
+// DefaultModelPath is where the whisper model is expected.
 func DefaultModelPath() string {
 	data, err := DefaultDataDir()
 	if err != nil {
 		return ""
 	}
 	return filepath.Join(data, "models", "ggml-large-v3-turbo-q5_0.bin")
+}
+
+// DefaultParakeetModelPath is where the parakeet dictation model is expected.
+func DefaultParakeetModelPath() string {
+	data, err := DefaultDataDir()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(data, "models", "ggml-parakeet-tdt-0.6b-v3-q8_0.bin")
 }
 
 // DefaultConfigPath is the canonical config file location.
@@ -127,7 +145,7 @@ func Defaults() *Config {
 		SampleRate: 16000,
 		Language:   "en",
 		Engine:     EngineConfig{Command: "hyprwhspr transcribe {{.file}}"}, // deprecated: unused when asr.mode == "local"
-		Asr:        AsrConfig{Mode: "local"},
+		Asr:        AsrConfig{Mode: "local", Dictation: "parakeet", Meetings: "whispercpp", ParakeetModelPath: DefaultParakeetModelPath()},
 	}
 }
 
@@ -178,6 +196,18 @@ func (c *Config) Validate() error {
 	case "local", "cloud":
 	default:
 		return fmt.Errorf("asr.mode must be local or cloud, got %q", c.Asr.Mode)
+	}
+	validEngines := map[string]bool{"parakeet": true, "whispercpp": true, "cloud": true}
+	for _, pair := range []struct{ label, name string }{
+		{"asr.dictation", c.Asr.Dictation},
+		{"asr.meetings", c.Asr.Meetings},
+	} {
+		if pair.name == "" {
+			continue
+		}
+		if !validEngines[pair.name] {
+			return fmt.Errorf("%s must be parakeet, whispercpp or cloud, got %q", pair.label, pair.name)
+		}
 	}
 	if c.Asr.Mode == "cloud" {
 		return fmt.Errorf("asr.mode=cloud arrives with phase 2 (Ingest v2) — use local for now")

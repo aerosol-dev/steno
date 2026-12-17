@@ -14,7 +14,9 @@ import (
 
 	"steno"
 	"steno/audio"
-	"steno/engine/whispercpp"
+	parakeet "steno/engine/parakeet"
+	whispercpp "steno/engine/whispercpp"
+	"steno/live"
 	"steno/paste"
 )
 
@@ -25,7 +27,7 @@ type AppConfig struct {
 	Device      string
 	ModelPath   string
 	Language    string
-	BridgeCmd   string // {{.file}} command for the fast final decode (optional)
+	EngineName  string // "parakeet" | "whispercpp"
 }
 
 // App is the Wails-bound overlay application.
@@ -34,10 +36,10 @@ type App struct {
 	cfg AppConfig
 
 	mu         sync.Mutex
-	eng        *whispercpp.Engine
+	eng        steno.Engine
 	tx         steno.Transcriber
 	stream     *audio.Stream
-	sess       *whispercpp.LiveSession
+	sess       *live.Session
 	start      time.Time
 	finalizing atomic.Bool
 }
@@ -74,7 +76,12 @@ func (a *App) run() {
 		a.Finish()
 	}()
 
-	a.eng = whispercpp.New(a.cfg.ModelPath, a.cfg.Language)
+	switch a.cfg.EngineName {
+	case "whispercpp":
+		a.eng = whispercpp.New(a.cfg.ModelPath, a.cfg.Language)
+	default:
+		a.eng = parakeet.New(a.cfg.ModelPath, a.cfg.Language)
+	}
 	tx, err := a.eng.Load(sigCtx)
 	if err != nil {
 		a.fail("engine: " + err.Error())
@@ -93,7 +100,15 @@ func (a *App) run() {
 	a.stream = stream
 	a.mu.Unlock()
 
-	sess, err := a.eng.StartLive(whispercpp.LiveCallbacks{
+	// Capability interface: live streaming is engine-optional.
+	liveEng, ok := a.eng.(interface {
+		StartLive(live.Callbacks) (*live.Session, error)
+	})
+	if !ok {
+		a.fail("engine does not support live dictation")
+		return
+	}
+	sess, err := liveEng.StartLive(live.Callbacks{
 		OnUpdate: func(snapshot string) { a.emit("live", snapshot) },
 	})
 	if err != nil {
@@ -177,31 +192,17 @@ func (a *App) finalize() {
 		usePcm = pcm
 	}
 
-	// Final decode preference: the bridge command (parakeet-cli, ~90ms)
-	// when configured; the whisper engine as fallback.
-	var text string
-	if a.cfg.BridgeCmd != "" {
-		bridge := &bridgeTranscriber{command: a.cfg.BridgeCmd}
-		result, err := bridge.Transcribe(txCtx, usePcm, steno.AudioFormat{
-			SampleRate: stream.Options().SampleRate,
-			Channels:   stream.Options().Channels,
-		})
-		if err != nil {
-			a.fail("transcribe: " + err.Error())
-			return
-		}
-		text = result.Text
-	} else {
-		result, err := tx.Transcribe(txCtx, usePcm, steno.AudioFormat{
-			SampleRate: stream.Options().SampleRate,
-			Channels:   stream.Options().Channels,
-		})
-		if err != nil {
-			a.fail("transcribe: " + err.Error())
-			return
-		}
-		text = result.Text
+	// Final decode: the SAME loaded engine that produced the live preview
+	// (warm model — no reload, no subprocess). With parakeet this is ~90ms.
+	result, err := tx.Transcribe(txCtx, usePcm, steno.AudioFormat{
+		SampleRate: stream.Options().SampleRate,
+		Channels:   stream.Options().Channels,
+	})
+	if err != nil {
+		a.fail("transcribe: " + err.Error())
+		return
 	}
+	text := result.Text
 	text = strings.TrimSpace(text)
 	if text == "" {
 		a.emit("done", map[string]string{"text": "", "pasted": "false"})

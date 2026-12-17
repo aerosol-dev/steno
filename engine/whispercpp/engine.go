@@ -1,15 +1,15 @@
 // Package whispercpp implements steno.Engine on top of sys/whispercpp —
 // local, in-process, GPU-accelerated transcription.
 //
-// This is the FIRST real engine (the phase-1 target). The cli bridge engine
-// (engine/cli) remains as a testing artifact only.
-//
 // Lifecycle contract (steno.Engine):
 //
 //	New(modelPath, language) → Engine (inert)
 //	Load()                   → model into VRAM, Transcriber ready
 //	Transcriber.Transcribe() → inference (sequential; contexts are stateful)
 //	Unload()                 → free VRAM (idle-unload timer's job later)
+//
+// Live dictation: StartLive wraps the loaded transcriber in the shared
+// live.Session loop (chunked re-decode — see package live).
 package whispercpp
 
 import (
@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"steno"
+	"steno/live"
 	sys "steno/sys/whispercpp"
 )
 
@@ -80,6 +81,19 @@ func (e *Engine) Loaded() bool {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	return e.model != nil
+}
+
+// StartLive begins the shared live loop over this engine's transcriber.
+func (e *Engine) StartLive(cbs live.Callbacks) (*live.Session, error) {
+	tx, err := e.Load(context.Background())
+	if err != nil {
+		return nil, err
+	}
+	sess, err := live.Start(tx, 16000, cbs)
+	if err != nil {
+		return nil, err
+	}
+	return sess, nil
 }
 
 // transcriber adapts sys.Model to steno.Transcriber.

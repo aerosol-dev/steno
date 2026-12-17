@@ -27,6 +27,8 @@ import (
 	"time"
 
 	"steno"
+	parakeetengine "steno/engine/parakeet"
+	"steno/live"
 	whispercpp "steno/engine/whispercpp"
 	"steno/audio"
 	"steno/internal/config"
@@ -266,15 +268,28 @@ func runHotkey(install bool) error {
 	return nil
 }
 
-// buildEngine constructs the Transcriber source from asr.mode.
-func buildEngine(cfg *config.Config) (steno.Engine, error) {
-	switch cfg.Asr.Mode {
-	case "local":
-		return whispercpp.New(cfg.ModelPath, cfg.Language), nil
+// buildEngine constructs an Engine by NAME (per-feature selection:
+// dictation for hotkey flows, meetings for Meeting Mode later). "cloud"
+// arrives with phase 2 — a steno.Transcriber over an auto-school/
+// CF-gateway endpoint, behind this same switch.
+func buildEngine(cfg *config.Config, name string) (steno.Engine, error) {
+	switch name {
+	case "parakeet":
+		path := cfg.Asr.ParakeetModelPath
+		if path == "" {
+			path = config.DefaultParakeetModelPath()
+		}
+		return parakeetengine.New(path, cfg.Language), nil
+	case "whispercpp":
+		path := cfg.ModelPath
+		if path == "" {
+			path = config.DefaultModelPath()
+		}
+		return whispercpp.New(path, cfg.Language), nil
 	case "cloud":
-		return nil, errors.New("asr.mode=cloud arrives with phase 2 (Ingest v2)")
+		return nil, errors.New("cloud ASR arrives with phase 2 (Ingest v2)")
 	}
-	return nil, fmt.Errorf("unknown asr.mode %q", cfg.Asr.Mode)
+	return nil, fmt.Errorf("unknown engine %q", name)
 }
 
 // runASRCheck proves the cgo boundary: load the real model through
@@ -299,16 +314,18 @@ func runASRCheck(modelPath string) error {
 
 	fmt.Printf("loading %s …\n", modelPath)
 	start := time.Now()
-	eng := whispercpp.New(modelPath, cfg.Language)
+	eng, err := buildEngine(cfg, cfg.Asr.Dictation)
+	if err != nil {
+		return err
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	defer cancel()
 	if _, err := eng.Load(ctx); err != nil {
 		return err
 	}
 	defer eng.Unload()
-	fmt.Printf("loaded in %s\n", time.Since(start).Round(time.Millisecond))
-	fmt.Printf("engine: whisper.cpp %s | backend: vulkan | threads: %d | language: %s\n",
-		"v1.9.5", runtime.NumCPU(), cfg.Language)
+	fmt.Printf("loaded in %s — engine: %s | threads: %d | language: %s\n",
+		time.Since(start).Round(time.Millisecond), eng.Name(), runtime.NumCPU(), cfg.Language)
 	return nil
 }
 
@@ -399,7 +416,7 @@ func runRecordChild(device string) int {
 		fmt.Fprintln(os.Stderr, "steno:", err)
 		return 1
 	}
-	eng, err := buildEngine(cfg)
+	eng, err := buildEngine(cfg, cfg.Asr.Dictation)
 	if err != nil {
 		record.NotifyError(err)
 		fmt.Fprintln(os.Stderr, "steno:", err)
@@ -462,7 +479,7 @@ func runSay(device string, duration time.Duration, doCopy bool) error {
 	if err != nil {
 		return err
 	}
-	eng, err := buildEngine(cfg)
+	eng, err := buildEngine(cfg, cfg.Asr.Dictation)
 	if err != nil {
 		return err
 	}
@@ -549,7 +566,7 @@ func runLiveDemo(device string, duration time.Duration) error {
 	if err != nil {
 		return err
 	}
-	eng, err := buildEngine(cfg)
+	eng, err := buildEngine(cfg, cfg.Asr.Dictation)
 	if err != nil {
 		return err
 	}
@@ -561,7 +578,7 @@ func runLiveDemo(device string, duration time.Duration) error {
 	// Capability interface: not every engine can live-stream. Assert rather
 	// than assume — the interface stays honest, engines stay optional.
 	liveEng, ok := eng.(interface {
-		StartLive(whispercpp.LiveCallbacks) (*whispercpp.LiveSession, error)
+		StartLive(live.Callbacks) (*live.Session, error)
 	})
 	if !ok {
 		return errors.New("this engine does not support live dictation")
@@ -572,7 +589,7 @@ func runLiveDemo(device string, duration time.Duration) error {
 		return err
 	}
 
-	sess, err := liveEng.StartLive(whispercpp.LiveCallbacks{
+	sess, err := liveEng.StartLive(live.Callbacks{
 		OnUpdate: func(snapshot string) {
 			fmt.Printf("\r\033[K│ live: %s", snapshot)
 		},

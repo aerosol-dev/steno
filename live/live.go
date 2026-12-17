@@ -17,15 +17,18 @@
 // sentence genuinely repeated twice in a row can merge; sub-word commits
 // can duplicate a word at the overlap edge. Tune after listening to real
 // sessions — do not add ML here.
-package whispercpp
+package live
 
 import (
 	"bytes"
 	"context"
+	"errors"
 	"strings"
 	"sync"
 	"time"
 	"unicode/utf8"
+
+	"steno"
 )
 
 // Live tuning knobs. Seconds of audio, not samples — humans reason in time.
@@ -37,17 +40,17 @@ const (
 	liveStableN  = 2                      // identical consecutive ticks commit the tail
 )
 
-// LiveCallbacks receives live updates. OnUpdate always carries the FULL
+// Callbacks receives live updates. OnUpdate always carries the FULL
 // snapshot (confirmed prefix + in-flight tail) — the UI renders one string.
-type LiveCallbacks struct {
+type Callbacks struct {
 	OnUpdate func(snapshot string)
 }
 
 // LiveSession is one in-progress live dictation.
-type LiveSession struct {
-	e    *Engine
-	cbs  LiveCallbacks
+type Session struct {
+	t    steno.Transcriber // model MUST be loaded before Start
 	rate int
+	cbs  Callbacks
 
 	mu              sync.Mutex
 	pcm             []byte
@@ -61,16 +64,17 @@ type LiveSession struct {
 	done            chan struct{}
 }
 
-// StartLive loads the model (if needed) and starts the live tick loop.
-// The caller feeds audio via Feed and finishes with Stop.
-func (e *Engine) StartLive(cbs LiveCallbacks) (*LiveSession, error) {
-	if _, err := e.Load(context.Background()); err != nil {
-		return nil, err
+// Start begins the live tick loop over a LOADED transcriber. The caller
+// (an engine) is responsible for model lifecycle; the caller (app) feeds
+// audio via Feed and finishes with Stop.
+func Start(t steno.Transcriber, rate int, cbs Callbacks) (*Session, error) {
+	if t == nil {
+		return nil, errors.New("live: nil transcriber")
 	}
-	s := &LiveSession{
-		e:       e,
+	s := &Session{
+		t:       t,
+		rate:    rate,
 		cbs:     cbs,
-		rate:    16000,
 		stop:    make(chan struct{}),
 		done:    make(chan struct{}),
 		running: true,
@@ -80,7 +84,7 @@ func (e *Engine) StartLive(cbs LiveCallbacks) (*LiveSession, error) {
 }
 
 // Feed appends a chunk of captured s16le PCM.
-func (s *LiveSession) Feed(pcm []byte) {
+func (s *Session) Feed(pcm []byte) {
 	s.mu.Lock()
 	s.pcm = append(s.pcm, pcm...)
 	s.mu.Unlock()
@@ -88,7 +92,7 @@ func (s *LiveSession) Feed(pcm []byte) {
 
 // PCM returns a copy of all audio fed so far — for the final full-accuracy
 // decode, which belongs to the caller.
-func (s *LiveSession) PCM() []byte {
+func (s *Session) PCM() []byte {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return bytes.Clone(s.pcm)
@@ -97,7 +101,7 @@ func (s *LiveSession) PCM() []byte {
 // Stop ends the live loop and returns the final, full-accuracy transcript.
 // Blocks while the full decode runs (a few seconds for typical dictations
 // on a GPU).
-func (s *LiveSession) Stop() string {
+func (s *Session) Stop() string {
 	s.stopOnce.Do(func() { close(s.stop) })
 	<-s.done
 
@@ -110,7 +114,14 @@ func (s *LiveSession) Stop() string {
 	if len(all) == 0 {
 		return fallback
 	}
-	segs, err := s.e.model.Transcribe(context.Background(), all, s.rate)
+	result, err := s.t.Transcribe(context.Background(), all, steno.AudioFormat{
+		SampleRate: s.rate,
+		Channels:   1,
+	})
+	if err != nil || len(result.Segments) == 0 {
+		return fallback
+	}
+	segs := result.Segments
 	if err != nil || len(segs) == 0 {
 		return fallback // preview text is better than nothing
 	}
@@ -123,7 +134,7 @@ func (s *LiveSession) Stop() string {
 }
 
 // loop is the live tick goroutine.
-func (s *LiveSession) loop() {
+func (s *Session) loop() {
 	defer close(s.done)
 	ticker := time.NewTicker(liveTick)
 	defer ticker.Stop()
@@ -138,7 +149,7 @@ func (s *LiveSession) loop() {
 }
 
 // tick re-decodes the recent window and updates confirmed/partial state.
-func (s *LiveSession) tick() {
+func (s *Session) tick() {
 	s.mu.Lock()
 	total := len(s.pcm)
 	bps := s.rate * 2 // bytes per second (s16 mono)
@@ -153,7 +164,15 @@ func (s *LiveSession) tick() {
 	window := bytes.Clone(s.pcm[start:])
 	s.mu.Unlock()
 
-	segs, err := s.e.model.Transcribe(context.Background(), window, s.rate)
+	result, err := s.t.Transcribe(context.Background(), window, steno.AudioFormat{
+		SampleRate: s.rate,
+		Channels:   1,
+	})
+	if err != nil {
+		s.mu.Unlock()
+		return
+	}
+	segs := result.Segments
 	if err != nil || len(segs) == 0 {
 		return // decode hiccups are skipped; next tick tries again
 	}

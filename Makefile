@@ -9,7 +9,7 @@
 TOOLCHAIN := $(CURDIR)/third_party/toolchain
 
 export CGO_CFLAGS := -I$(TOOLCHAIN)/include
-export CGO_LDFLAGS := -L$(TOOLCHAIN)/lib -lwhisper -Wl,-rpath,$(TOOLCHAIN)/lib
+export CGO_LDFLAGS := -L$(TOOLCHAIN)/lib -lwhisper -lparakeet -Wl,-rpath,$(TOOLCHAIN)/lib
 
 .PHONY: build panel test vet
 build:
