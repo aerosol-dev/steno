@@ -49,6 +49,17 @@ Downloaded to `$XDG_DATA_HOME/steno/models/` (~/.local/share/steno/models/),
 NOT packaged. Current: `ggml-large-v3-turbo-q5_0.bin` (~574 MB) from
 https://huggingface.co/ggerganov/whisper.cpp.
 
+## Parakeet models (dictation engine)
+
+Upstream v1.9.5 ships Parakeet: `libparakeet.so` + `parakeet-cli`. Models
+(NOT vendored, user-downloaded): https://huggingface.co/ggml-org/parakeet-GGUF
+— `.bin` GGML format (q8_0 v3 = 637 MB; ~34x realtime on the 4080).
+
+⚠ hyprwhspr's old `tdt-0.6b-v3-q8_0.gguf` is GGUF-format — **bad magic**
+for upstream's GGML loader; not reusable. Download the `.bin` instead.
+Bridge engine command (until sys/parakeet cgo lands):
+`parakeet-cli -m <model.bin> {{.file}}`
+
 ## Note on upstream Parakeet
 
 v1.9.5 ships native Parakeet (`libparakeet.a`, `parakeet-cli`) but the
