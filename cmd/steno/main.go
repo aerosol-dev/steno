@@ -27,13 +27,12 @@ import (
 	"time"
 
 	"steno"
-	"steno/engine/cli"
+	whispercpp "steno/engine/whispercpp"
 	"steno/internal/audio"
 	"steno/internal/config"
 	"steno/internal/hotkey"
 	"steno/internal/paste"
 	"steno/internal/record"
-	"steno/sys/whispercpp"
 )
 
 // version is set at build time via ldflags:
@@ -256,6 +255,17 @@ func runHotkey(install bool) error {
 	return nil
 }
 
+// buildEngine constructs the Transcriber source from asr.mode.
+func buildEngine(cfg *config.Config) (steno.Engine, error) {
+	switch cfg.Asr.Mode {
+	case "local":
+		return whispercpp.New(cfg.ModelPath, cfg.Language), nil
+	case "cloud":
+		return nil, errors.New("asr.mode=cloud arrives with phase 2 (Ingest v2)")
+	}
+	return nil, fmt.Errorf("unknown asr.mode %q", cfg.Asr.Mode)
+}
+
 // runASRCheck proves the cgo boundary: load the real model through
 // sys/whispercpp and report engine diagnostics. This is the phase-1
 // "did the link work" command.
@@ -278,11 +288,13 @@ func runASRCheck(modelPath string) error {
 
 	fmt.Printf("loading %s …\n", modelPath)
 	start := time.Now()
-	m, err := whispercpp.Load(modelPath, whispercpp.Options{Language: cfg.Language})
-	if err != nil {
+	eng := whispercpp.New(modelPath, cfg.Language)
+	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
+	defer cancel()
+	if _, err := eng.Load(ctx); err != nil {
 		return err
 	}
-	defer m.Close()
+	defer eng.Unload()
 	fmt.Printf("loaded in %s\n", time.Since(start).Round(time.Millisecond))
 	fmt.Printf("engine: whisper.cpp %s | backend: vulkan | threads: %d | language: %s\n",
 		"v1.9.5", runtime.NumCPU(), cfg.Language)
@@ -342,7 +354,18 @@ func runRecordChild(device string) int {
 		fmt.Fprintln(os.Stderr, "steno:", err)
 		return 1
 	}
-	engine := &cli.Engine{Command: cfg.Engine.Command}
+	eng, err := buildEngine(cfg)
+	if err != nil {
+		record.NotifyError(err)
+		fmt.Fprintln(os.Stderr, "steno:", err)
+		return 1
+	}
+	tx, err := eng.Load(ctx)
+	if err != nil {
+		record.NotifyError(err)
+		fmt.Fprintln(os.Stderr, "steno: engine load:", err)
+		return 1
+	}
 
 	rec, err := audio.Start(ctx, audio.Options{Device: device})
 	if err != nil {
@@ -361,7 +384,7 @@ func runRecordChild(device string) int {
 
 	txCtx, txCancel := context.WithTimeout(context.Background(), 120*time.Second)
 	defer txCancel()
-	result, err := engine.Transcribe(txCtx, pcm, steno.AudioFormat{
+	result, err := tx.Transcribe(txCtx, pcm, steno.AudioFormat{
 		SampleRate: rec.Options().SampleRate,
 		Channels:   rec.Options().Channels,
 	})
@@ -371,6 +394,10 @@ func runRecordChild(device string) int {
 		return 1
 	}
 
+	if strings.TrimSpace(result.Text) == "" {
+		record.NotifyError(errors.New("nothing heard — recording discarded"))
+		return 0
+	}
 	if err := paste.Paste(txCtx, result.Text); err != nil {
 		record.NotifyError(err)
 		fmt.Fprintln(os.Stderr, "steno: paste:", err, "| transcript was:", result.Text)
@@ -390,7 +417,14 @@ func runSay(device string, duration time.Duration, doCopy bool) error {
 	if err != nil {
 		return err
 	}
-	engine := &cli.Engine{Command: cfg.Engine.Command}
+	eng, err := buildEngine(cfg)
+	if err != nil {
+		return err
+	}
+	tx, err := eng.Load(ctx)
+	if err != nil {
+		return fmt.Errorf("engine load: %w", err)
+	}
 
 	opts := audio.Options{Device: device}
 	rec, err := audio.Start(ctx, opts)
@@ -430,7 +464,7 @@ func runSay(device string, duration time.Duration, doCopy bool) error {
 	defer txCancel()
 
 	fmt.Println("transcribing…")
-	result, err := engine.Transcribe(txCtx, pcm, steno.AudioFormat{
+	result, err := tx.Transcribe(txCtx, pcm, steno.AudioFormat{
 		SampleRate: rec.Options().SampleRate,
 		Channels:   rec.Options().Channels,
 	})

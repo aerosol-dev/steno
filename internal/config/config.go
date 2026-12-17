@@ -66,6 +66,14 @@ type Config struct {
 
 	LLM    []LLMProfile `json:"llm"`
 	Engine EngineConfig `json:"engine"`
+	Asr    AsrConfig    `json:"asr"`
+}
+
+// AsrConfig selects where transcription runs. "local" = whisper.cpp
+// in-process (GPU via Vulkan). "cloud" arrives with phase 2 (audio ships to
+// auto-school via Ingest v2; core transcribes) — not implemented in v1.
+type AsrConfig struct {
+	Mode string `json:"mode"` // "local" (default) | "cloud"
 }
 
 // DefaultConfigDir returns $XDG_CONFIG_HOME/steno (falling back to
@@ -118,7 +126,8 @@ func Defaults() *Config {
 		ModelPath:  DefaultModelPath(),
 		SampleRate: 16000,
 		Language:   "en",
-		Engine:     EngineConfig{Command: "hyprwhspr transcribe {{.file}}"},
+		Engine:     EngineConfig{Command: "hyprwhspr transcribe {{.file}}"}, // deprecated: unused when asr.mode == "local"
+		Asr:        AsrConfig{Mode: "local"},
 	}
 }
 
@@ -160,8 +169,18 @@ func Load(path string) (*Config, error) {
 
 // Validate enforces invariants beyond types. Called after every load path.
 func (c *Config) Validate() error {
-	if !strings.Contains(c.Engine.Command, "{{.file}}") {
+	if c.Engine.Command != "" && !strings.Contains(c.Engine.Command, "{{.file}}") {
 		return fmt.Errorf("engine.command must contain the {{.file}} placeholder (got %q)", c.Engine.Command)
+	}
+	switch c.Asr.Mode {
+	case "":
+		c.Asr.Mode = "local"
+	case "local", "cloud":
+	default:
+		return fmt.Errorf("asr.mode must be local or cloud, got %q", c.Asr.Mode)
+	}
+	if c.Asr.Mode == "cloud" {
+		return fmt.Errorf("asr.mode=cloud arrives with phase 2 (Ingest v2) — use local for now")
 	}
 	if c.Language == "" {
 		c.Language = "en"

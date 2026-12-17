@@ -104,9 +104,13 @@ stays on recorder v1, MIT.
 
 ## Open items
 
-- Phase 1 engine: sys/whispercpp cgo over vendored whisper.cpp v1.9.5
-  (Vulkan build ready); model ggml-large-v3-turbo-q5_0 downloaded to
-  $XDG_DATA_HOME/steno/models/.
+- Phase 1 engine DONE: sys/whispercpp cgo (first-party bindings, replace ->
+  vendored submodule v1.9.5) + engine/whispercpp; model
+  ggml-large-v3-turbo-q5_0 at $XDG_DATA_HOME/steno/models/. GPU via Vulkan
+  (4080 SUPER verified). whisper.cpp built SHARED so the vulkan backend
+  registers; static --whole-archive fails (duplicate shader objects).
+- `make build|vet|test` are the ONLY entries — they export the cgo flags;
+  bare `go build` fails at link (that failure is the lesson, keep it).
 - CPU-only fallback build flag if Vulkan toolchain absent
   (-DGGML_VULKAN=OFF) — document in bootstrap/doctor once exists.
 - Panel port: depends on phase 3; until then meeting-copilot keeps consuming

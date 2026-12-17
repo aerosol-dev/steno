@@ -11,12 +11,15 @@ TOOLCHAIN := $(CURDIR)/third_party/toolchain
 export CGO_CFLAGS := -I$(TOOLCHAIN)/include
 export CGO_LDFLAGS := -L$(TOOLCHAIN)/lib -lwhisper -Wl,-rpath,$(TOOLCHAIN)/lib
 
-.PHONY: build test
+.PHONY: build test vet
 build:
 	go build -o bin/steno ./cmd/steno
 
 test:
 	go test ./...
+
+vet:
+	go vet ./...
 
 run:
 	go run ./cmd/steno
