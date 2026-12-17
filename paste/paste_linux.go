@@ -53,12 +53,26 @@ func activeWindow() (class, addr string, err error) {
 }
 
 // sendKeystroke sends the paste chord to a specific window via hyprctl eval
-// (the current Hyprland API). Classic-dispatcher fallback is intentionally
-// absent until we meet a Hyprland older than 0.55 in practice.
+// (the current Hyprland API).
+//
+// CRITICAL Hyprland semantic: send_shortcut's `window` argument is a FILTER,
+// not a router — the chord is only delivered if that window IS focused.
+// For an unfocused target we must focus it first (focusWindow dispatch),
+// yield briefly, then paste. This is why PasteTo takes the address.
 func sendKeystroke(ctx context.Context, mods, addr string) error {
 	if _, err := exec.LookPath("hyprctl"); err != nil {
 		return fmt.Errorf("paste: hyprctl not found (is this a Hyprland session?)")
 	}
+
+	// Focus the target window; paste only reaches the focused window.
+	focus := fmt.Sprintf(`hl.dispatch(hl.dsp.focus({ window = %q }))`, "address:"+addr)
+	if out, err := exec.CommandContext(ctx, "hyprctl", "eval", focus).CombinedOutput(); err != nil ||
+		strings.TrimSpace(string(out)) != "ok" {
+		return fmt.Errorf("paste: focus target: %s", strings.TrimSpace(string(out)))
+	}
+	// Compositor focus switch propagates before synthetic input lands.
+	time.Sleep(80 * time.Millisecond)
+
 	code := fmt.Sprintf(
 		`hl.dispatch(hl.dsp.send_shortcut({mods=%q, key=%q, window=%q}))`,
 		mods, "v", "address:"+addr,
