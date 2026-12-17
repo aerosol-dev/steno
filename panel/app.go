@@ -120,6 +120,17 @@ func (a *App) run() {
 	a.mu.Unlock()
 
 	a.start = time.Now()
+
+	// Hand focus BACK to the destination window: the overlay maps with
+	// focus (GTK), which breaks paste delivery later (send_shortcut is a
+	// filter on the focused window) and steals keystrokes while dictating.
+	if a.cfg.TargetAddr != "" {
+		if err := paste.FocusWindow(a.cfg.TargetAddr); err != nil {
+			a.fail("refocus destination: " + err.Error())
+			return
+		}
+	}
+
 	a.emit("state", map[string]string{"phase": "recording"})
 
 	go func() {

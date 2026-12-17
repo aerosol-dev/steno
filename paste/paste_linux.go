@@ -32,6 +32,19 @@ func setClipboard(text string) error {
 	return cmd.Run()
 }
 
+// FocusWindow switches compositor focus to a window address. Used by the
+// live overlay to hand focus BACK to the destination after its own window
+// maps (the overlay must not hold focus while dictating).
+func FocusWindow(addr string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "hyprctl", "dispatch", fmt.Sprintf(`hl.dsp.focus({ window = %q })`, "address:"+addr)).CombinedOutput()
+	if err != nil || strings.TrimSpace(string(out)) != "ok" {
+		return fmt.Errorf("paste: focus %s: %s", addr, strings.TrimSpace(string(out)))
+	}
+	return nil
+}
+
 // FocusedWindow exposes the compositor's focused window (class + address)
 // for callers that need to remember it (the live overlay's paste target).
 func FocusedWindow() (class, addr string, err error) { return activeWindow() }

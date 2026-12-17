@@ -356,7 +356,13 @@ func runRecordToggle(device string) int {
 		exe = "steno"
 	}
 	liveBin := filepath.Join(filepath.Dir(exe), "steno-live")
-	if _, statErr := os.Stat(liveBin); statErr == nil {
+	useOverlay := cfgErr == nil && cfg.Asr.Overlay
+	if useOverlay {
+		if _, statErr := os.Stat(liveBin); statErr != nil {
+			useOverlay = false // binary missing: batch fallback
+		}
+	}
+	if useOverlay {
 		// Live overlay path: remember the paste target BEFORE the overlay
 		// exists (its own window would otherwise capture focus).
 		class, addr := "", ""

@@ -83,6 +83,11 @@ type AsrConfig struct {
 	// ParakeetModelPath: dictation model (ggml parakeet tdt bin).
 	// The whisper model stays in ModelPath (top level).
 	ParakeetModelPath string `json:"parakeet_model_path"`
+
+	// Overlay: hotkey spawns the steno-live Wails overlay (live preview,
+	// focus-stealing — WIP: paste delivery unreliable, see checkpoint/
+	// live-overlay-wip). false = proven headless batch flow.
+	Overlay bool `json:"overlay"`
 }
 
 // DefaultConfigDir returns $XDG_CONFIG_HOME/steno (falling back to
