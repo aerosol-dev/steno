@@ -40,10 +40,14 @@ func Install(bindsPath, exe string, p Parsed) (string, error) {
 		return "", fmt.Errorf("hotkey: executable %s: %w", exe, err)
 	}
 
+	liveDir := filepath.Dir(exe)
+	liveBin := filepath.Join(liveDir, "steno-live")
 	block := beginMarker + "\n" +
 		"hl.unbind(" + quote(p.String()) + ")\n" +
 		BindLine(p, exe) + "\n" +
+		"hl.window_rule({ match = { class = \"steno-live\" }, float = true, pin = true, size = { 400, 200 } })\n" +
 		endMarker + "\n"
+	_ = liveBin
 
 	raw, err := os.ReadFile(bindsPath)
 	if err != nil && !os.IsNotExist(err) {

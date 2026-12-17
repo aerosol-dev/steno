@@ -24,7 +24,7 @@ import (
 	"time"
 
 	"steno"
-	"steno/internal/audio"
+	"steno/audio"
 )
 
 // Engine transcribes via an external command containing a {{.file}}

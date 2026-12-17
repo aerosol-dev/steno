@@ -28,10 +28,10 @@ import (
 
 	"steno"
 	whispercpp "steno/engine/whispercpp"
-	"steno/internal/audio"
+	"steno/audio"
 	"steno/internal/config"
 	"steno/internal/hotkey"
-	"steno/internal/paste"
+	"steno/paste"
 	"steno/internal/record"
 )
 
@@ -100,7 +100,7 @@ func run(args []string) int {
 		if *child {
 			return runRecordChild(*device)
 		}
-		return runRecordToggle()
+		return runRecordToggle(*device)
 
 	case "hotkey":
 		fs := flag.NewFlagSet("hotkey", flag.ExitOnError)
@@ -312,8 +312,11 @@ func runASRCheck(modelPath string) error {
 	return nil
 }
 
-// runRecordToggle: press 1 spawns the child, press 2 stops it.
-func runRecordToggle() int {
+// runRecordToggle: press 1 spawns the live overlay (steno-live — capture +
+// live preview + paste, into the window focused at press time); press 2
+// stops it. Falls back to the headless batch child when steno-live is not
+// built.
+func runRecordToggle(device string) int {
 	pid, alive, err := record.ReadLock()
 	if err != nil {
 		record.NotifyError(err)
@@ -328,8 +331,39 @@ func runRecordToggle() int {
 		}
 		return 0
 	}
-	childArgs := []string{"record", "--child"}
-	pid, err = record.SpawnChild(childArgs)
+	var spawnBin string
+	var spawnArgs []string
+	cfg, cfgErr := config.Load("")
+	exe, err := os.Executable()
+	if err != nil {
+		exe = "steno"
+	}
+	liveBin := filepath.Join(filepath.Dir(exe), "steno-live")
+	if _, statErr := os.Stat(liveBin); statErr == nil {
+		// Live overlay path: remember the paste target BEFORE the overlay
+		// exists (its own window would otherwise capture focus).
+		class, addr := "", ""
+		if c, a, ferr := paste.FocusedWindow(); ferr == nil {
+			class, addr = c, a
+		}
+		spawnBin = liveBin
+		spawnArgs = []string{"-address", addr, "-class", class}
+		if device != "" {
+			spawnArgs = append(spawnArgs, "-device", device)
+		}
+		if cfgErr == nil {
+			spawnArgs = append(spawnArgs, "-model", cfg.ModelPath, "-language", cfg.Language)
+		}
+	} else {
+		// Headless fallback: batch capture, transcribe, paste — same as
+		// `record --child` but spawned detached.
+		spawnBin = exe
+		spawnArgs = []string{"record", "--child"}
+		if device != "" {
+			spawnArgs = append(spawnArgs, "-device", device)
+		}
+	}
+	pid, err = record.SpawnChild(spawnBin, spawnArgs)
 	if err != nil {
 		record.NotifyError(err)
 		fmt.Fprintln(os.Stderr, "steno: spawn child:", err)

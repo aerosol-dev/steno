@@ -18,7 +18,6 @@
 package record
 
 import (
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -95,17 +94,13 @@ func processAlive(pid int) bool {
 	return syscall.Kill(pid, 0) == nil
 }
 
-// SpawnChild starts the detached recording child and returns its pid.
+// SpawnChild starts a detached child binary (steno-live overlay or the
+// batch recorder) and returns its pid.
 // Detached = own session (Setsid) so the child survives the parent's exit
 // and is not killed when the compositor cleans up the bind's process group.
 // The child's stdout/stderr go to a log file — a detached process has no
 // terminal, and journal-free debugging beats silence.
-func SpawnChild(childArgs []string) (int, error) {
-	exe, err := os.Executable()
-	if err != nil {
-		return 0, fmt.Errorf("record: resolve self: %w", err)
-	}
-
+func SpawnChild(bin string, childArgs []string) (int, error) {
 	logDir := filepath.Dir(LockfilePath())
 	// The lockfile dir may not exist on first-ever run (WriteLock creates it
 	// only AFTER SpawnChild). A desktop bind discards stderr, so an error
@@ -120,7 +115,7 @@ func SpawnChild(childArgs []string) (int, error) {
 	}
 	defer logFile.Close()
 
-	cmd := exec.Command(exe, childArgs...)
+	cmd := exec.Command(bin, childArgs...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	cmd.Stdin = nil
 	cmd.Stdout = logFile

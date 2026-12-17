@@ -12,9 +12,39 @@
 package paste
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"strings"
 )
+
+// Paste delivers text to the currently focused window.
+func Paste(ctx context.Context, text string) error {
+	class, addr, err := activeWindow()
+	if err != nil {
+		return err
+	}
+	if class == "" || addr == "" {
+		return ErrNoFocusedWindow
+	}
+	if strings.ToLower(class) == "meeting-copilot" || strings.ToLower(class) == "steno" || strings.ToLower(class) == "steno-live" {
+		return ErrOwnWindow
+	}
+	return PasteTo(ctx, class, addr, text)
+}
+
+// PasteTo delivers text to a SPECIFIC window (by address) using the right
+// modifier chord for its class. Used by the live overlay, which captured
+// the real paste target BEFORE its own window existed.
+func PasteTo(ctx context.Context, class, addr, text string) error {
+	if err := setClipboard(text); err != nil {
+		return fmt.Errorf("paste: clipboard: %w", err)
+	}
+	if addr == "" {
+		return ErrNoFocusedWindow
+	}
+	return sendKeystroke(ctx, modsFor(class), addr)
+}
 
 // ErrUnsupportedOS is returned on platforms without a paste implementation.
 var ErrUnsupportedOS = errors.New("paste: not implemented on this OS yet")

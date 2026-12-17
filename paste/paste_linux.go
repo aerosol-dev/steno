@@ -20,24 +20,6 @@ import (
 	"time"
 )
 
-// Paste puts text on the clipboard and pastes it into the focused window.
-func Paste(ctx context.Context, text string) error {
-	if err := setClipboard(text); err != nil {
-		return fmt.Errorf("paste: clipboard: %w", err)
-	}
-	class, addr, err := activeWindow()
-	if err != nil {
-		return err
-	}
-	if class == "" || addr == "" {
-		return ErrNoFocusedWindow
-	}
-	if strings.ToLower(class) == "meeting-copilot" || strings.ToLower(class) == "steno" {
-		return ErrOwnWindow
-	}
-	return sendKeystroke(ctx, modsFor(class), addr)
-}
-
 // setClipboard pipes text into wl-copy. exec.Command with Stdin as a
 // strings.Reader: the child reads our text from the pipe — no shell, no
 // argument size limits.
@@ -49,6 +31,10 @@ func setClipboard(text string) error {
 	cmd.Stdin = strings.NewReader(text)
 	return cmd.Run()
 }
+
+// FocusedWindow exposes the compositor's focused window (class + address)
+// for callers that need to remember it (the live overlay's paste target).
+func FocusedWindow() (class, addr string, err error) { return activeWindow() }
 
 // activeWindow asks Hyprland for the focused window's class and address.
 func activeWindow() (class, addr string, err error) {
