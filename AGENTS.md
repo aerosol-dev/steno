@@ -31,6 +31,12 @@ delivered (see `docs/research/`). Next action: scaffold phase 1 (dictation).
 
 ## Build / run
 
+Build-time deps for the Vulkan engine path (Arch): `cmake`, `vulkan-headers`,
+`spirv-headers`, `shaderc` (glslc). Runtime needs only `vulkan-icd-loader` +
+GPU driver. Full matrix + rebuild commands: [third_party/PIN.md](third_party/PIN.md).
+End users of release binaries need none of the build-time list (packaging
+encodes it later via goreleaser/AUR makedepends).
+
 ```
 go build -o bin/stenod ./cmd/stenod        # cgo build (engines)
 CGO_ENABLED=0 go build -o bin/steno ./cmd/steno   # client/control-only
@@ -98,9 +104,10 @@ stays on recorder v1, MIT.
 
 ## Open items
 
-- Pick phase-1 model serving detail: in-process bindings vs local HTTP engine
-  (go-whisper as server is the fallback if bindings fight back).
-- Engine deps: pin whisper.cpp/parakeet-cpp versions in `third_party/` or
-  sys/ submodules before first cgo commit.
+- Phase 1 engine: sys/whispercpp cgo over vendored whisper.cpp v1.9.5
+  (Vulkan build ready); model ggml-large-v3-turbo-q5_0 downloaded to
+  $XDG_DATA_HOME/steno/models/.
+- CPU-only fallback build flag if Vulkan toolchain absent
+  (-DGGML_VULKAN=OFF) — document in bootstrap/doctor once exists.
 - Panel port: depends on phase 3; until then meeting-copilot keeps consuming
   OpenWhisper.
