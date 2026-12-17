@@ -68,13 +68,29 @@ func sendKeystroke(ctx context.Context, mods, addr string) error {
 	// NOTE the invocation form: the Lua expression goes as a SINGLE quoted
 	// argument to `hyprctl dispatch` (verified working). `hyprctl eval`
 	// accepts it but silently no-ops for focus changes.
+	//
+	// Then VERIFY before firing: a fixed sleep raced the compositor (focus
+	// not yet applied → chord dropped silently, zero error surface). Poll
+	// activewindow until it reports the target, up to ~800ms.
 	focus := fmt.Sprintf(`hl.dsp.focus({ window = %q })`, "address:"+addr)
-	if out, err := exec.CommandContext(ctx, "hyprctl", "dispatch", focus).CombinedOutput(); err != nil ||
-		strings.TrimSpace(string(out)) != "ok" {
-		return fmt.Errorf("paste: focus target: %s", strings.TrimSpace(string(out)))
+	deadline := time.Now().Add(800 * time.Millisecond)
+	for {
+		if out, err := exec.CommandContext(ctx, "hyprctl", "dispatch", focus).CombinedOutput(); err != nil ||
+			strings.TrimSpace(string(out)) != "ok" {
+			return fmt.Errorf("paste: focus target: %s", strings.TrimSpace(string(out)))
+		}
+		time.Sleep(50 * time.Millisecond)
+		if cur, _, err := activeWindow(); err == nil && cur == addr {
+			break
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("paste: could not focus target %s in time", addr)
+		}
+		time.Sleep(40 * time.Millisecond)
 	}
-	// Compositor focus switch propagates before synthetic input lands.
-	time.Sleep(80 * time.Millisecond)
+	// One settle beat after confirmed focus — apps register keyboard input
+	// context asynchronously.
+	time.Sleep(60 * time.Millisecond)
 
 	code := fmt.Sprintf(
 		`hl.dispatch(hl.dsp.send_shortcut({mods=%q, key=%q, window=%q}))`,
