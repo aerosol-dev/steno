@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Commit-time checks only (fast). Rebuilds belong to `make dev`.
+set -e
+cd "$(git rev-parse --show-toplevel)"
+export CGO_CFLAGS="-I$PWD/third_party/toolchain/include"
+export CGO_LDFLAGS="-L$PWD/third_party/toolchain/lib -lwhisper -lparakeet -Wl,-rpath,$PWD/third_party/toolchain/lib"
+go vet ./...
+go test ./internal/... ./engine/... ./live/... ./uinput/... ./paste/...
+echo "pre-commit ✓"

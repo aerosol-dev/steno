@@ -45,7 +45,10 @@ import (
 //
 // (release engineering step wires this up properly later; the var must
 // exist now or the linker flag has nothing to target).
-var version = "dev"
+var (
+	version   = "dev"
+	buildTime = "unknown"
+)
 
 func main() {
 	os.Exit(run(os.Args[1:]))
@@ -61,7 +64,7 @@ func run(args []string) int {
 
 	switch args[0] {
 	case "version":
-		fmt.Println(version)
+		fmt.Printf("steno %s (built %s)\n", version, buildTime)
 		return 0
 
 	case "config":

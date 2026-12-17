@@ -110,3 +110,19 @@ Source of truth for every child run: `/run/user/1000/steno/record.log`
 Read [AGENTS.md](AGENTS.md) before touching code: cgo quarantine rules,
 the verify-after-build discipline, and reusable findings from debugging
 this stack (hyprctl quirks, ABI encoding, kernel input events).
+
+## Dev loop (rebuild guarantees)
+
+```bash
+make dev          # terminal watcher: rebuilds all binaries ~1s after any .go save
+make hooks        # one-time: pre-commit hook (vet + tests on every commit)
+```
+
+- The watcher means you never test stale binaries — save, wait for the
+  "rebuilding" line, test. Install `entr` (`sudo pacman -S entr`) and the
+  watcher upgrades to instant rebuilds automatically.
+- Every recording child stamps its version into `record.log`, and
+  `./bin/steno version` prints the build stamp — "which binary produced
+  this" is always one command away.
+- Pre-commit runs vet + tests only (fast). Rebuilds live in `make dev`,
+  not in hooks. Release packaging (goreleaser + CI) comes with phase 2.
