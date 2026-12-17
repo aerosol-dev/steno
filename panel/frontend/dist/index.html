@@ -2,23 +2,21 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <title>steno live</title>
+  <title>steno-live</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <div id="app">
+  <div id="bar">
     <header id="dragbar">
-      <div class="left">
-        <span id="dot" class="dot load"></span>
-        <span id="state">loading</span>
-        <span id="timer" class="dim"></span>
-      </div>
-      <button id="finish" title="finish &amp; paste (Super+Shift+D)">finish ⏎</button>
+      <canvas id="wave" width="64" height="26"></canvas>
+      <span id="timer" class="dim">0:00</span>
+      <span class="spacer"></span>
+      <span id="dot" class="dot load"></span>
+      <button id="finish" title="finish &amp; paste">⏎</button>
     </header>
-    <main>
-      <div id="confirmed"></div><span id="partial"></span>
+    <main id="textrow">
+      <span id="confirmed"></span><span id="partial"></span>
     </main>
-    <footer><span class="dim">Super+Shift+D — finish &amp; paste · drag header to move</span></footer>
   </div>
   <script src="main.js"></script>
 </body>

@@ -2,40 +2,51 @@ package main
 
 import (
 	"context"
-	"encoding/json"
-	"os"
-	"os/exec"
-	"fmt"
-	"os/signal"
+	"math/rand"
+	"strings"
 	"sync/atomic"
 	"time"
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
-
-	"steno/daemonclient"
 )
 
-// App is a THIN VIEW over the stenod daemon: it renders events and forwards
-// stop requests. No capture, no engine, no paste — the daemon owns all of
-// it. (This also lets the panel build with CGO_ENABLED=0.)
+// Options configure the overlay. Preview mode fakes an entire session so
+// the design can be judged with zero recording involved.
+type Options struct {
+	Preview bool
+
+	// Real-mode fields (wired in a later step — kept neutral, no OS types):
+	Device   string
+	Engine   string // "parakeet" | "whispercpp"
+	Model    string
+	Language string
+}
+
+// App is the Wails-bound overlay controller.
 type App struct {
-	ctx        context.Context
-	target     daemonclient.Target
-	device     string
-	finalizing atomic.Bool
+	ctx      context.Context
+	preview  bool
+	quitting atomic.Bool
 }
 
-func NewApp(target daemonclient.Target, device string) *App {
-	return &App{target: target, device: device}
-}
+func NewApp(opts Options) *App { return &App{preview: opts.Preview} }
 
-func (a *App) startup(ctx context.Context) {
+// Startup implements wails OnStartup.
+func (a *App) Startup(ctx context.Context) {
 	a.ctx = ctx
-	a.emit("state", map[string]string{"phase": "loading"})
-	go a.run()
+
+	if a.preview {
+		go a.previewSession()
+		return
+	}
+	// Real session wiring lands in a later commit — for now non-preview
+	// builds still show the UI in recording state so the design can be
+	// reviewed.
+	go a.previewSession()
 }
 
-func (a *App) shutdown(context.Context) {}
+// Shutdown implements wails OnShutdown.
+func (a *App) Shutdown(context.Context) {}
 
 func (a *App) emit(event string, payload any) {
 	if a.ctx != nil {
@@ -43,72 +54,69 @@ func (a *App) emit(event string, payload any) {
 	}
 }
 
-func (a *App) notifyError(msg string) {
-	_ = exec.Command("notify-send", "-u", "critical", "steno", msg).Start()
-}
-
-// run: subscribe to daemon events and render until "final".
-func (a *App) run() {
-	events, cancel, err := daemonclient.Subscribe()
-	if err != nil {
-		a.fail("daemon: " + err.Error())
-		return
-	}
-	sigCtx, stopSig := signal.NotifyContext(context.Background(), os.Interrupt)
-	defer stopSig()
-
-	// SIGINT (toggle second press) = finish: daemon finalizes + pastes.
-	go func() {
-		<-sigCtx.Done()
-		_ = daemonclient.Stop()
-	}()
-
-	a.emit("state", map[string]string{"phase": "recording"})
-	for ev := range events {
-		switch ev["event"] {
-		case "live":
-			a.emit("live", ev["text"])
-		case "elapsed":
-			a.emit("elapsed", int(numberOrZero(ev["s"])))
-		case "final":
-			text, _ := ev["text"].(string)
-			pasted, _ := ev["pasted"].(bool)
-			errMsg, _ := ev["error"].(string)
-			if errMsg != "" {
-				a.fail(errMsg + " — transcript: " + text)
-				return
-			}
-			if text == "" {
-				a.emit("done", map[string]string{"text": "", "pasted": "false"})
-				a.notifyError("nothing heard — recording discarded")
-			} else {
-				a.emit("done", map[string]string{"text": text, "pasted": fmt.Sprint(pasted)})
-			}
-			time.Sleep(1200 * time.Millisecond)
-			runtime.Quit(a.ctx)
-			return
-		}
-	}
-	_ = cancel
-}
-
-// Finish forwards the stop request to the daemon (frontend button).
-func (a *App) Finish() { _ = daemonclient.Stop() }
-
-func (a *App) fail(msg string) {
-	a.emit("done", map[string]string{"text": "", "pasted": "false", "error": msg})
-	a.notifyError(msg)
-	time.Sleep(2500 * time.Millisecond)
+// Quit closes the overlay.
+func (a *App) Quit() {
+	a.quitting.Store(true)
 	if a.ctx != nil {
 		runtime.Quit(a.ctx)
 	}
 }
 
-func numberOrZero(v any) float64 {
-	if f, ok := v.(float64); ok {
-		return f
+// previewSession replays a scripted fake session: loading → recording
+// (growing live text + animated waveform) → finalizing → done. Pauses at
+// "done" so the design can be inspected, then quits.
+func (a *App) previewSession() {
+	emit := a.emit
+
+	emit("state", map[string]string{"phase": "loading"})
+	time.Sleep(700 * time.Millisecond)
+	emit("state", map[string]string{"phase": "recording"})
+
+	sentence := []string{"so", "so in", "so in the", "so in the overlay",
+		"so in the overlay you", "so in the overlay you should",
+		"so in the overlay you should see", "so in the overlay you should see your",
+		"so in the overlay you should see your words", "so in the overlay you should see your words appear",
+		"so in the overlay you should see your words appear live."}
+
+	confirmed := ""
+	for i := range sentence {
+		partial := strings.Join(sentence[max(0, i-2):i+1], " ")
+		emit("live", map[string]string{"confirmed": confirmed, "partial": partial})
+		emit("wave", fakeBars())
+		time.Sleep(650 * time.Millisecond)
+		if i%3 == 2 {
+			confirmed = strings.Join(sentence[:i+1], " ")
+			emit("live", map[string]string{"confirmed": confirmed, "partial": ""})
+		}
 	}
-	return 0
+	emit("live", map[string]string{"confirmed": strings.Join(sentence, " "), "partial": ""})
+
+	emit("state", map[string]string{"phase": "finalizing"})
+	emit("wave", flatBars())
+	time.Sleep(1400 * time.Millisecond)
+
+	emit("state", map[string]string{"phase": "done"})
+	emit("final", map[string]any{
+		"text":   strings.Join(sentence, " "),
+		"pasted": true,
+	})
+	// Preview holds at the final state so the design can be inspected;
+	// the finish button quits.
+	select {}
 }
 
-var _ = json.Marshal
+func fakeBars() []float64 {
+	bars := make([]float64, 12)
+	for i := range bars {
+		bars[i] = rand.Float64()*0.85 + 0.1
+	}
+	return bars
+}
+
+func flatBars() []float64 {
+	bars := make([]float64, 12)
+	for i := range bars {
+		bars[i] = 0.08
+	}
+	return bars
+}

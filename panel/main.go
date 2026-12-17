@@ -1,3 +1,11 @@
+// steno-live is the dictation overlay: a translucent bar that shows your
+// words as you speak, then delivers the finished transcript into the
+// window you were working in.
+//
+// PLATFORM RULE (hard): this package is cross-platform. It imports only
+// platform-neutral facades — no hyprctl, no uinput ioctls, no Wayland
+// calls. OS-specific delivery/focus lives behind interfaces in the steno
+// module (paste/, uinput/, audio/ build-tag facades).
 package main
 
 import (
@@ -11,37 +19,38 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
 	"github.com/wailsapp/wails/v2/pkg/options/linux"
 
-	"steno/daemonclient"
 )
 
 //go:embed all:frontend/dist
 var assets embed.FS
 
 func main() {
-	device := flag.String("device", "", "capture target (empty = default mic)")
+	preview := flag.Bool("preview", false, "design preview: fake session, no capture (for eyeballing the look)")
 	flag.Parse()
 
-	// The toggle already captured the paste target and started the daemon
-	// session — this binary is only the VIEW. It forwards the target on
-	// startup just in case it was launched standalone.
-	app := NewApp(daemonclient.Target{}, *device)
+	app := NewApp(Options{Preview: *preview})
 
 	err := wails.Run(&options.App{
 		Title:     "steno-live",
-		Width:     400,
-		Height:    200,
+		Width:     460,
+		Height:    96,
+		MinWidth:  380,
+		MinHeight: 80,
 		Frameless: true,
 		AssetServer: &assetserver.Options{
 			Assets: assets,
 		},
 		BackgroundColour: &options.RGBA{R: 13, G: 15, B: 19, A: 255},
-		OnStartup:        app.startup,
-		OnShutdown:       app.shutdown,
+		OnStartup:        app.Startup,
+		OnShutdown:       app.Shutdown,
 		Bind: []interface{}{
 			app,
 		},
 		Linux: &linux.Options{
-			WindowIsTranslucent: false,
+			// Translucent: Hyprland blurs what's behind the bar if blur
+			// is enabled — the glass look works on every compositor that
+			// honors per-pixel alpha.
+			WindowIsTranslucent: true,
 		},
 	})
 	if err != nil {

@@ -34,7 +34,7 @@ import (
 	"steno/internal/engines"
 	"steno/internal/hotkey"
 	"steno/internal/record"
-	"steno/internal/uinput"
+	"steno/uinput"
 	"steno/live"
 	"steno/paste"
 )
