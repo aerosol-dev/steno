@@ -122,6 +122,17 @@ func run(args []string) int {
 		}
 		return 0
 
+	case "live-demo":
+		fs := flag.NewFlagSet("live-demo", flag.ExitOnError)
+		device := fs.String("device", "", "capture target (empty = default mic)")
+		dur := fs.Duration("duration", 8*time.Second, "record this long (live preview prints as it goes)")
+		fs.Parse(args[1:]) //nolint:errcheck
+		if err := runLiveDemo(*device, *dur); err != nil {
+			fmt.Fprintln(os.Stderr, "steno:", err)
+			return 1
+		}
+		return 0
+
 	case "help", "-h", "--help":
 		usage()
 		return 0
@@ -492,6 +503,99 @@ func copyText(text string) error {
 	return cmd.Run()
 }
 
+// runLiveDemo proves the live engine: capture streams into a
+// LiveSession whose snapshot prints in the terminal each tick; on stop a
+// full-accuracy decode replaces the preview. The phase-3 panel will render
+// exactly these updates in an overlay instead of stdout.
+func runLiveDemo(device string, duration time.Duration) error {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+
+	cfg, err := config.Load("")
+	if err != nil {
+		return err
+	}
+	eng, err := buildEngine(cfg)
+	if err != nil {
+		return err
+	}
+	tx, err := eng.Load(ctx)
+	if err != nil {
+		return fmt.Errorf("engine load: %w", err)
+	}
+
+	// Capability interface: not every engine can live-stream. Assert rather
+	// than assume — the interface stays honest, engines stay optional.
+	liveEng, ok := eng.(interface {
+		StartLive(whispercpp.LiveCallbacks) (*whispercpp.LiveSession, error)
+	})
+	if !ok {
+		return errors.New("this engine does not support live dictation")
+	}
+
+	stream, err := audio.StartStream(ctx, audio.Options{Device: device})
+	if err != nil {
+		return err
+	}
+
+	sess, err := liveEng.StartLive(whispercpp.LiveCallbacks{
+		OnUpdate: func(snapshot string) {
+			fmt.Printf("\r\033[K│ live: %s", snapshot)
+		},
+	})
+	if err != nil {
+		return err
+	}
+	fmt.Println("live dictation — speak continuously; auto-stop after", duration)
+
+	// Feed loop: capture → session, until EOF (after Stop flushes).
+	feedDone := make(chan struct{})
+	go func() {
+		defer close(feedDone)
+		chunk := make([]byte, 8192)
+		for {
+			n, err := stream.ReadChunk(chunk)
+			if n > 0 {
+				sess.Feed(chunk[:n])
+			}
+			if err != nil {
+				return
+			}
+		}
+	}()
+
+	var cancel context.CancelFunc
+	ctx, cancel = context.WithTimeout(ctx, duration)
+	defer cancel()
+	<-ctx.Done()
+
+	fmt.Println()
+	if _, err := stream.Stop(); err != nil {
+		return err
+	}
+	<-feedDone // session has every byte now
+
+	// Final pass: full-accuracy decode of the whole recording from the
+	// session's own accumulated audio.
+	result, err := tx.Transcribe(ctx, sess.PCM(), steno.AudioFormat{
+		SampleRate: stream.Options().SampleRate,
+		Channels:   stream.Options().Channels,
+	})
+	if err != nil {
+		return err
+	}
+	final := sess.Stop() // ends the live loop; returns its own fallback
+	_ = final
+
+	fmt.Println("── final ──")
+	if result.Text == "" {
+		fmt.Println("(nothing heard)")
+		return nil
+	}
+	fmt.Println(result.Text)
+	return copyText(result.Text)
+}
+
 func usage() {
 	fmt.Print(`steno — local speech-to-text (dictation + meetings)
 
@@ -503,6 +607,8 @@ Commands:
   config [-config path]          print resolved configuration
   capture [-device d] [-out f] [-duration 3s]
                    record the mic to a .wav (Enter stops; Ctrl+C cancels)
+  live-demo [-device d] [-duration 8s]
+                   record with LIVE streaming preview printed in the terminal
   say [-device d] [-duration 5s] [-copy=false]
                    record → transcribe → print + copy (the dictation core)
   record [--child] [-device d]
