@@ -27,12 +27,13 @@ import (
 	"time"
 
 	"steno"
-	"steno/internal/hotkey"
 	"steno/engine/cli"
 	"steno/internal/audio"
 	"steno/internal/config"
+	"steno/internal/hotkey"
 	"steno/internal/paste"
 	"steno/internal/record"
+	"steno/sys/whispercpp"
 )
 
 // version is set at build time via ldflags:
@@ -107,6 +108,16 @@ func run(args []string) int {
 		install := fs.Bool("install", false, "write/update the compositor bind from config")
 		fs.Parse(args[1:]) //nolint:errcheck
 		if err := runHotkey(*install); err != nil {
+			fmt.Fprintln(os.Stderr, "steno:", err)
+			return 1
+		}
+		return 0
+
+	case "asr-check":
+		fs := flag.NewFlagSet("asr-check", flag.ExitOnError)
+		model := fs.String("model", "", "model file (default: config model_path)")
+		fs.Parse(args[1:]) //nolint:errcheck
+		if err := runASRCheck(*model); err != nil {
 			fmt.Fprintln(os.Stderr, "steno:", err)
 			return 1
 		}
@@ -242,6 +253,39 @@ func runHotkey(install bool) error {
 	if out, err := exec.Command("hyprctl", "reload").CombinedOutput(); err != nil || strings.TrimSpace(string(out)) != "ok" {
 		fmt.Fprintf(os.Stderr, "note: hyprctl reload: %v %s (reload manually if binds are stale)\n", err, strings.TrimSpace(string(out)))
 	}
+	return nil
+}
+
+// runASRCheck proves the cgo boundary: load the real model through
+// sys/whispercpp and report engine diagnostics. This is the phase-1
+// "did the link work" command.
+func runASRCheck(modelPath string) error {
+	cfg, err := config.Load("")
+	if err != nil {
+		return err
+	}
+	if modelPath == "" {
+		modelPath = cfg.ModelPath
+	}
+	if modelPath == "" {
+		return errors.New("no model path (config model_path is empty)")
+	}
+	if fi, err := os.Stat(modelPath); err != nil {
+		return fmt.Errorf("model file missing: %w (download per third_party/PIN.md)", err)
+	} else if fi.Size() < 1<<20 {
+		return fmt.Errorf("model file %s looks wrong (%d bytes)", modelPath, fi.Size())
+	}
+
+	fmt.Printf("loading %s …\n", modelPath)
+	start := time.Now()
+	m, err := whispercpp.Load(modelPath, whispercpp.Options{Language: cfg.Language})
+	if err != nil {
+		return err
+	}
+	defer m.Close()
+	fmt.Printf("loaded in %s\n", time.Since(start).Round(time.Millisecond))
+	fmt.Printf("engine: whisper.cpp %s | backend: vulkan | threads: %d | language: %s\n",
+		"v1.9.5", runtime.NumCPU(), cfg.Language)
 	return nil
 }
 
@@ -430,8 +474,8 @@ Commands:
   record [--child] [-device d]
                    hotkey toggle: press = start, press again = transcribe+paste.
                    Exec this from a compositor bind.
-  hotkey [--install]
-                   print (or install) the compositor bind from config.hotkey
+  asr-check [-model path]
+                   load the local whisper.cpp engine and report diagnostics
 
 Flags are per-command: "steno config -h" for command-specific flags.
 `)

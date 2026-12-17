@@ -61,7 +61,8 @@ type Config struct {
 
 	// SampleRate is fixed at 16 kHz for v1 (engines expect it); present in
 	// config only so the value is visible/inspectable.
-	SampleRate int `json:"sample_rate"`
+	SampleRate int    `json:"sample_rate"`
+	Language   string `json:"language"`
 
 	LLM    []LLMProfile `json:"llm"`
 	Engine EngineConfig `json:"engine"`
@@ -78,6 +79,28 @@ func DefaultConfigDir() (string, error) {
 	return filepath.Join(base, "steno"), nil
 }
 
+// DefaultDataDir returns $XDG_DATA_HOME/steno (models live here).
+func DefaultDataDir() (string, error) {
+	base := os.Getenv("XDG_DATA_HOME")
+	if base == "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", err
+		}
+		base = filepath.Join(home, ".local", "share")
+	}
+	return filepath.Join(base, "steno"), nil
+}
+
+// DefaultModelPath is where the vendored-engine model is expected.
+func DefaultModelPath() string {
+	data, err := DefaultDataDir()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(data, "models", "ggml-large-v3-turbo-q5_0.bin")
+}
+
 // DefaultConfigPath is the canonical config file location.
 func DefaultConfigPath() (string, error) {
 	dir, err := DefaultConfigDir()
@@ -92,7 +115,9 @@ func Defaults() *Config {
 	return &Config{
 		Debug:      false,
 		Hotkey:     "SUPER + SHIFT + D",
+		ModelPath:  DefaultModelPath(),
 		SampleRate: 16000,
+		Language:   "en",
 		Engine:     EngineConfig{Command: "hyprwhspr transcribe {{.file}}"},
 	}
 }
@@ -137,6 +162,9 @@ func Load(path string) (*Config, error) {
 func (c *Config) Validate() error {
 	if !strings.Contains(c.Engine.Command, "{{.file}}") {
 		return fmt.Errorf("engine.command must contain the {{.file}} placeholder (got %q)", c.Engine.Command)
+	}
+	if c.Language == "" {
+		c.Language = "en"
 	}
 	if c.SampleRate != 16000 {
 		return fmt.Errorf("sample_rate must be 16000 in v1 (engine contract), got %d", c.SampleRate)

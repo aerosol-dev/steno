@@ -1,0 +1,22 @@
+# steno build — the Makefile exists because the whisper.cpp bindings take
+# their cgo flags from the ENVIRONMENT (no #cgo directives of their own).
+# Plain `go build` fails at link time ("undefined: whisper_init_from_file_with_params")
+# — that failure IS the lesson: cgo builds need the C library on the link line.
+#
+# Static link order matters with GNU ld: dependents before dependencies
+# (whisper needs ggml; ggml-base/cpu/vulkan need the Vulkan loader...).
+
+TOOLCHAIN := $(CURDIR)/third_party/toolchain
+
+export CGO_CFLAGS := -I$(TOOLCHAIN)/include
+export CGO_LDFLAGS := -L$(TOOLCHAIN)/lib -lwhisper -Wl,-rpath,$(TOOLCHAIN)/lib
+
+.PHONY: build test
+build:
+	go build -o bin/steno ./cmd/steno
+
+test:
+	go test ./...
+
+run:
+	go run ./cmd/steno

@@ -1,0 +1,10 @@
+prefix=/mnt/dev/Repos/steno/third_party/toolchain
+exec_prefix=${prefix}
+libdir=/mnt/dev/Repos/steno/third_party/toolchain/lib
+includedir=/mnt/dev/Repos/steno/third_party/toolchain/include
+
+Name: parakeet
+Description: Port of NVIDIA's Parakeet model in C/C++
+Version: 1.9.5-dev
+Libs: -L${libdir} -lggml -lggml-base -lparakeet
+Cflags: -I${includedir}
