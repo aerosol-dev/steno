@@ -29,7 +29,6 @@ import (
 
 	"steno"
 	"steno/audio"
-	"steno/daemonclient"
 	"steno/internal/config"
 	"steno/internal/engines"
 	"steno/internal/hotkey"
@@ -114,9 +113,10 @@ func run(args []string) int {
 
 	case "hotkey":
 		fs := flag.NewFlagSet("hotkey", flag.ExitOnError)
-		install := fs.Bool("install", false, "write/update the compositor bind from config")
+		install := fs.Bool("install", false, "write session wiring (autostart, window rule, legacy-bind cleanup)")
+		uninstall := fs.Bool("uninstall", false, "remove everything steno owns from the session")
 		fs.Parse(args[1:]) //nolint:errcheck
-		if err := runHotkey(*install); err != nil {
+		if err := runHotkey(*install, *uninstall); err != nil {
 			fmt.Fprintln(os.Stderr, "steno:", err)
 			return 1
 		}
@@ -237,9 +237,24 @@ func runCapture(device, out string, duration time.Duration) error {
 	return nil
 }
 
-// runHotkey prints the configured bind; --install writes it into the
-// compositor config and reloads.
-func runHotkey(install bool) error {
+// runHotkey --install writes the session wiring (autostart block, window
+// rule, legacy-bind strip) and reloads; --uninstall removes everything
+// steno owns and kills the resident.
+func runHotkey(install, uninstall bool) error {
+	if uninstall {
+		if runtime.GOOS != "linux" {
+			return fmt.Errorf("hotkey uninstall is Linux/Hyprland-only right now")
+		}
+		if err := hotkey.Uninstall(hotkey.DefaultBindsFile(), hotkey.DefaultAutostartFile()); err != nil {
+			return err
+		}
+		exec.Command("pkill", "-x", "steno-live").Run()
+		if out, err := exec.Command("hyprctl", "reload").CombinedOutput(); err != nil || strings.TrimSpace(string(out)) != "ok" {
+			fmt.Fprintf(os.Stderr, "note: hyprctl reload: %v %s\n", err, strings.TrimSpace(string(out)))
+		}
+		fmt.Println("uninstalled: autostart, window rule, legacy binds removed; resident killed")
+		return nil
+	}
 	cfg, err := config.Load("")
 	if err != nil {
 		return err
@@ -326,142 +341,12 @@ func runASRCheck(modelPath string) error {
 // stops it. Falls back to the headless batch child when steno-live is not
 // built.
 func runRecordToggle(device string) int {
-	cfg, cfgErr := config.Load("")
-	pid, alive, err := record.ReadLock()
-	if err != nil {
-		record.NotifyError(err)
-		fmt.Fprintln(os.Stderr, "steno:", err)
-		return 1
-	}
-	if alive {
-		// Primary: control socket — environment-independent handoff.
-		if err := livecontrol.SendFinish(); err != nil {
-			if strings.Contains(err.Error(), "not recording") {
-				// Idle resident: this press is a START, not a finish.
-				addr := ""
-				if _, a, ferr := paste.FocusedWindow(); ferr == nil {
-					addr = a
-				}
-				if serr := livecontrol.SendStart(addr, device); serr == nil {
-					return 0
-				}
-			}
-			// Fallback: direct signal (see StopOverlayChild for why the
-			// signal is a last resort, and why overlay != batch signal).
-			stop := record.StopChild
-			if cfgErr == nil && cfg.Asr.Overlay {
-				stop = record.StopOverlayChild
-			}
-			if serr := stop(pid); serr != nil {
-				record.NotifyError(serr)
-				fmt.Fprintln(os.Stderr, "steno: stop child:", serr)
-				return 1
-			}
-			fmt.Fprintln(os.Stderr, "steno: socket finish failed, signaled:", err)
-		}
-		return 0
-	}
-	// Daemon-first only when explicitly enabled (config daemon=true).
-	// Default: the verified headless batch flow.
-	if cfg.Daemon {
-		rec, derr := daemonclient.Recording()
-		if derr == nil {
-			if rec {
-				if err := daemonclient.Stop(); err != nil {
-					record.NotifyError(err)
-					fmt.Fprintln(os.Stderr, "steno: stop:", err)
-					return 1
-				}
-				return 0
-			}
-			// Capture the paste target BEFORE anything steals focus.
-			class, addr := "", ""
-			if c, a, ferr := paste.FocusedWindow(); ferr == nil {
-				class, addr = c, a
-			}
-			if err := daemonclient.Start(daemonclient.Target{Class: class, Addr: addr}, ""); err != nil {
-				record.NotifyError(err)
-				fmt.Fprintln(os.Stderr, "steno: start:", err)
-				return 1
-			}
-			// Spawn the overlay view if built (it renders daemon events).
-			exe, exeErr := os.Executable()
-			if exeErr == nil {
-				liveBin := filepath.Join(filepath.Dir(exe), "steno-live")
-				if _, statErr := os.Stat(liveBin); statErr == nil {
-					if _, serr := record.SpawnChild(liveBin, nil); serr != nil {
-						fmt.Fprintln(os.Stderr, "steno: overlay spawn:", serr)
-					}
-				}
-			}
-			return 0
-		}
-	}
-	// Resident overlay (if enabled) first; batch child as the last resort.
-	var spawnBin string
-	var spawnArgs []string
-	exe, err := os.Executable()
-	if err != nil {
-		exe = "steno"
-	}
-	liveBin := filepath.Join(filepath.Dir(exe), "steno-live")
-	useOverlay := cfgErr == nil && cfg.Asr.Overlay
-	if useOverlay {
-		if _, statErr := os.Stat(liveBin); statErr != nil {
-			useOverlay = false // binary missing: batch fallback
-		}
-	}
-	if useOverlay {
-		// Live overlay path: remember the paste target BEFORE the overlay
-		// shows (its window would otherwise capture focus).
-		addr := ""
-		if _, a, ferr := paste.FocusedWindow(); ferr == nil {
-			addr = a
-		}
-
-		// RESIDENT FIRST: the overlay usually already runs (warm model,
-		// hidden). Attempt 0 talks to it over the socket; attempt 1 spawns
-		// a fresh resident process first, then talks to it.
-		for attempt := 0; attempt < 2; attempt++ {
-			if attempt == 1 {
-				model := cfg.Asr.ParakeetModelPath
-				if model == "" {
-					model = config.DefaultParakeetModelPath()
-				}
-				if _, serr := record.SpawnChild(liveBin, []string{"-model", model}); serr != nil {
-					break
-				}
-			}
-			answered := false
-			for i := 0; i < 30; i++ {
-				time.Sleep(100 * time.Millisecond)
-				if livecontrol.SendStart(addr, device) == nil {
-					answered = true
-					break
-				}
-			}
-			if answered {
-				return 0
-			}
-		}
-		record.NotifyError(errors.New("overlay unreachable — falling back to headless"))
-		fmt.Fprintln(os.Stderr, "steno: overlay unreachable — headless fallback")
-	}
-	// Headless batch: capture → transcribe → paste, spawned detached.
-	spawnBin = exe
-	spawnArgs = []string{"record", "--child"}
-	if device != "" {
-		spawnArgs = append(spawnArgs, "-device", device)
-	}
-	pid, err = record.SpawnChild(spawnBin, spawnArgs)
-	if err != nil {
-		record.NotifyError(err)
-		fmt.Fprintln(os.Stderr, "steno: spawn child:", err)
-		return 1
-	}
-	if err := record.WriteLock(pid); err != nil {
-		record.NotifyError(err)
-		fmt.Fprintln(os.Stderr, "steno: lock:", err)
+	// The hotkey only DICTATES — it never spawns or closes the app
+	// (grill decision). The resident owns its state; a single toggle
+	// command covers start/finish. No resident → silent nothing (the
+	// app-level hotkey doesn't exist when the app isn't running).
+	if err := livecontrol.SendToggle(); err != nil {
+		fmt.Fprintln(os.Stderr, "steno: overlay not running")
 		return 1
 	}
 	return 0

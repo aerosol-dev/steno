@@ -15,6 +15,7 @@
 //
 //	{"cmd":"start","target":"0x...","device":""}   begin a dictation session
 //	{"cmd":"finish"}                               stop, transcribe, deliver
+//	{"cmd":"toggle"}                               resident decides start/finish
 //	{"cmd":"cancel"}                               discard the recording
 //	{"cmd":"quit"}                                 exit the overlay process
 //	{"cmd":"status"}
@@ -175,6 +176,12 @@ func SendFinish() error {
 // SendCancel discards the running recording and hides the overlay.
 func SendCancel() error {
 	return sendCommand(Cmd{Cmd: "cancel"})
+}
+
+// SendToggle asks the resident to start or finish — the RESIDENT owns the
+// state, so the CLI never guesses from press counts.
+func SendToggle() error {
+	return sendCommand(Cmd{Cmd: "toggle"})
 }
 
 // SendQuit exits the overlay process entirely.

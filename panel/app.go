@@ -14,7 +14,6 @@ import (
 	"context"
 	"encoding/binary"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"math"
 	"math/rand"
@@ -33,11 +32,12 @@ import (
 	"steno"
 	"steno/audio"
 	parakeet "steno/engine/parakeet"
+	"steno/internal/clipboard"
+	"steno/internal/hotkey"
 	"steno/internal/record"
 	"steno/live"
 	"steno/livecontrol"
 	"steno/paste"
-	"steno/uinput"
 )
 
 // Options configure the overlay. Preview mode fakes a session for design
@@ -48,6 +48,10 @@ type Options struct {
 	ModelPath string
 	Language  string
 }
+
+// deliveryGrace: pause between the finish signal and the paste chord.
+// TUNING KNOB — flagged for review after real use; likely can lower.
+const deliveryGrace = 700 * time.Millisecond
 
 type phase string
 
@@ -115,6 +119,24 @@ func (a *App) Startup(ctx context.Context) {
 	// init cost (~0.2s cold), not a 670MB model load.
 	go a.preloadEngine()
 
+	// HOTKEY ROUTING (grill amendment): the compositor bind execs
+	// `steno record` → SendToggle → this socket. The GlobalShortcuts
+	// portal client (internal/hotkey) registers fine on Hyprland, but
+	// Hyprland-Lua 0.57.2 exposes NO `global` dispatcher, so a keypress
+	// can never reach the session — the portal path is dormant until the
+	// fork grows dsp.global. Flip STENO_PORTAL_HOTKEY=1 to try it.
+	if os.Getenv("STENO_PORTAL_HOTKEY") == "1" {
+		go func() {
+			_, err := hotkey.RegisterToggle("steno-dictation",
+				"Toggle steno dictation", "SUPER+SHIFT+D", a.toggle)
+			if err != nil {
+				liveLog("portal hotkey unavailable: %v", err)
+				return
+			}
+			liveLog("portal hotkey registered (SUPER+SHIFT+D)")
+		}()
+	}
+
 	// Register as THE recording child (press 2 looks this pid up to
 	// signal the fallback finish path).
 	if err := record.WriteLock(os.Getpid()); err != nil {
@@ -174,6 +196,16 @@ func (a *App) handleCommand(c livecontrol.Cmd) map[string]any {
 		}
 		a.signalFinish()
 		return nil
+	case "toggle":
+		a.mu.Lock()
+		busy := a.busy
+		a.mu.Unlock()
+		if busy {
+			a.signalFinish()
+		} else {
+			go a.startSession("", "")
+		}
+		return nil
 	case "cancel":
 		select {
 		case a.cancelCh <- struct{}{}:
@@ -189,6 +221,18 @@ func (a *App) handleCommand(c livecontrol.Cmd) map[string]any {
 		return nil
 	}
 	return map[string]any{"ok": false, "error": "unknown command " + c.Cmd}
+}
+
+// toggle: the ONE hotkey semantic — idle starts, recording finishes.
+func (a *App) toggle() {
+	a.mu.Lock()
+	busy := a.busy
+	a.mu.Unlock()
+	if busy {
+		a.signalFinish()
+		return
+	}
+	go a.startSession("", "")
 }
 
 func (a *App) signalFinish() {
@@ -263,16 +307,7 @@ func (a *App) startSession(target, device string) {
 	}
 	liveLog("capture started, target=%q", target)
 
-	// 2. Focus hand-back: showing the window stole focus; give it to the
-	// destination so keystrokes later land there.
-	if target != "" {
-		if err := paste.FocusWindow(target); err != nil {
-			a.fail("refocus destination: " + err.Error())
-			return
-		}
-		liveLog("focus handed to destination")
-	}
-
+	_ = target
 	// 3. Live session over the warm transcriber; feed loop buffers chunks
 	// until the session exists so not a byte is lost.
 	var pendingMu sync.Mutex
@@ -401,13 +436,30 @@ func (a *App) finalText(text string) {
 		a.endSession()
 		return
 	}
-	_ = setClipboard(text)
-	if err := typeIntoFocus(text); err != nil {
-		a.fail("deliver: " + err.Error() + " — transcript is on your clipboard")
+
+	// Clipboard-only delivery (grill decision: typing retired).
+	prev := clipboard.Save()
+	if err := clipboard.Set(text); err != nil {
+		a.fail("clipboard: " + err.Error())
 		return
 	}
-	a.emit("done", map[string]string{"text": text, "pasted": "typed"})
-	liveLog("delivered ok")
+
+	// GRACE — non-negotiable: the finish hotkey may still be physically
+	// held, and a synthetic chord under held SUPER+SHIFT fires compositor
+	// binds per keystroke (that logged the user out once). 700ms lets the
+	// chord release; TUNING: revisit after real use — likely can lower.
+	time.Sleep(deliveryGrace)
+
+	class, _, _ := paste.FocusedWindow()
+	term := clipboard.IsTerminalClass(class)
+	if err := clipboard.SendPasteChord(term); err != nil {
+		a.fail("paste: " + err.Error() + " — transcript is on your clipboard")
+		return
+	}
+	clipboard.ScheduleAfterlife(prev, text)
+
+	a.emit("done", map[string]string{"text": text, "pasted": "pasted"})
+	liveLog("delivered ok (chord terminal=%v)", term)
 	time.Sleep(1100 * time.Millisecond)
 	a.endSession()
 }
@@ -654,21 +706,6 @@ func flatBars() []float64 {
 
 // ── delivery helpers ──────────────────────────────────────────────────────
 
-// typeIntoFocus opens the virtual keyboard and types text into the window
-// that currently has focus (the destination — focus was handed back at
-// session start). Fallback: clipboard.
-func typeIntoFocus(text string) error {
-	t, err := uinput.Open()
-	if err != nil {
-		if err := setClipboard(text); err != nil {
-			return err
-		}
-		return errors.New("no virtual keyboard; transcript is on your clipboard")
-	}
-	defer t.Close()
-	return t.Type(text, 0)
-}
-
 // rmsLevel converts an s16le PCM chunk into a 0..1 loudness level.
 func rmsLevel(pcm []byte) float64 {
 	n := len(pcm) / 2
@@ -681,7 +718,11 @@ func rmsLevel(pcm []byte) float64 {
 		sum += v * v
 	}
 	lvl := math.Sqrt(sum / float64(n))
-	return math.Min(1, lvl*4) // perceptual gain: speech sits ~0.05-0.4
+	lvl = (lvl - 0.015) * 10 // noise floor + gain (Q7): speech 0.05-0.4 → 0.35-1
+	if lvl < 0 {
+		lvl = 0
+	}
+	return math.Min(1, lvl)
 }
 
 // setClipboard best-effort copies text (wl-copy on Linux).

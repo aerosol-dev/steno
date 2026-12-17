@@ -6,15 +6,30 @@
 > Not committed policy: this file is the living handoff doc — update it when
 > state changes. Design rationale and contracts live in [DESIGN.md](DESIGN.md).
 
-## Status (2026-12-16)
+## Status (2026-12-17)
 
-**Phase 1 (dictation) WORKING** — tag `checkpoint/phase1-stable`:
-hotkey toggle → headless capture → transcription → typed into the focused
-window (+ clipboard). Engine: cli bridge over vendored parakeet-cli
-(q8_0 v3, ~90ms/3s-clip on 4080 via Vulkan). Delivery: uinput virtual
-keyboard (internal/uinput) or clipboard+chord (config asr.deliver).
-Hotkey bind: SUPER+SHIFT+D via `steno hotkey --install` (managed block in
-dms/binds-user.lua).
+**Phase 1 (dictation) WORKING — persistent-app architecture.**
+`steno-live` runs like any app (session autostart via
+`steno hotkey --install`), bar VISIBLE always, hidden never; ✕ = quit
+(discard if recording). Hotkey SUPER+SHIFT+D only DICTATES:
+`steno record` → `SendToggle` over `$XDG_RUNTIME_DIR/steno/live.sock`
+(resident decides start/finish; never spawns/closes — when steno is
+closed the socket doesn't exist and the press does nothing). Delivery:
+clipboard-ONLY (typing retired after the uinput chord disaster — a
+finish press held SUPER+SHIFT while synthetic letters fired Hyprland
+binds per keystroke = session logout). 700ms grace before the paste
+chord (TUNING KNOB — flagged, likely can lower), terminal-class chord
+detection (Ctrl+Shift+V / Ctrl+V), clipboard save/restore + cliphist
+delete after 10s. Visualizer = real mic RMS (25Hz level events).
+Panel diagnostics: `$XDG_RUNTIME_DIR/steno/live.log`.
+Portal hotkey client (internal/hotkey, godbus) is DORMANT behind
+STENO_PORTAL_HOTKEY=1: registers fine on hyprland portal, but
+Hyprland-Lua 0.57.2 exposes no `global` dispatcher, so keypresses can't
+reach the session. Engine: parakeet CPU in-process (Vulkan segfaults
+GTK processes); bridge CLI keeps GPU for batch. Renderer
+gotchas baked in: BackgroundColour alpha 0 for CSS glass,
+geometry post-map only, gtk_main_quit off-thread = segfault
+(gracefulExit via Wails' own SIGINT shutdown).
 
 **Gated WIP** (tags `checkpoint/live-overlay-wip`, `checkpoint/daemon-wip`):
 live streaming engine (works headless), Wails overlay + resident daemon

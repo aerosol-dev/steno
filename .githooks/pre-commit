@@ -4,6 +4,10 @@ set -e
 cd "$(git rev-parse --show-toplevel)"
 export CGO_CFLAGS="-I$PWD/third_party/toolchain/include"
 export CGO_LDFLAGS="-L$PWD/third_party/toolchain/lib -lwhisper -lparakeet -Wl,-rpath,$PWD/third_party/toolchain/lib"
+# The global -l flags land in EVERY test binary's NEEDED (even pure-Go
+# ones), but -Wl,-rpath does not survive pure-Go external links — without
+# LD_LIBRARY_PATH those binaries can't start. Runtime fallback for all.
+export LD_LIBRARY_PATH="$PWD/third_party/toolchain/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 go vet ./...
 go test ./internal/... ./engine/... ./live/... ./uinput/... ./paste/...
 echo "pre-commit ✓"

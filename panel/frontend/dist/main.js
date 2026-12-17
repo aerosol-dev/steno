@@ -51,6 +51,7 @@ function renderWords(snapshot) {
     (i < pfx ? confirmedEl : partialEl).appendChild(sp);
   }
   prevSnapshot = snapshot;
+  if (words.length > 0) textEl.classList.remove('empty');
   updateSize();
 }
 
@@ -168,6 +169,14 @@ window.runtime.EventsOn('live', (d) => {
       partialEl.appendChild(sp);
     }
     updateSize();
+  }
+});
+// portal hotkey status: error chips the phase label so a dead key is visible
+window.runtime.EventsOn('hotkey', (d) => {
+  if (d && d.ok === false) {
+    phaseEl.textContent = 'no hotkey';
+    phaseEl.classList.add('rec');
+    dotEl.className = 'error';
   }
 });
 window.runtime.EventsOn('elapsed', (s) => {

@@ -46,6 +46,37 @@ func DefaultAutostartFile() string {
 // Install writes (or replaces) the steno managed blocks: the bind + window
 // rule in bindsPath, and the resident-overlay autostart in autostartPath.
 // Returns the binds block for display.
+// Uninstall removes both managed blocks (bind/rule + autostart). Portal
+// shortcut registrations are session-scoped: killing the resident drops
+// them.
+func Uninstall(bindsPath, autostartPath string) error {
+	home, _ := os.UserHomeDir()
+	desktopFile := filepath.Join(home, ".local", "share", "applications", "steno-live.desktop")
+	_ = os.Remove(desktopFile)
+	for _, f := range []string{bindsPath, autostartPath} {
+		raw, err := os.ReadFile(f)
+		if err != nil {
+			continue // never installed — fine
+		}
+		_ = f
+		updated := stripBlock(string(raw), beginMarker, endMarker)
+		updated = stripBlock(updated, autoBeginMarker, autoEndMarker)
+		if err := os.WriteFile(f, []byte(updated), 0o644); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func stripBlock(content, beginMarker, endMarker string) string {
+	bi := strings.Index(content, beginMarker)
+	ei := strings.Index(content, endMarker)
+	if bi >= 0 && ei >= 0 && ei > bi {
+		return content[:bi] + content[ei+len(endMarker):]
+	}
+	return content
+}
+
 func Install(bindsPath, autostartPath, exe string, p Parsed) (string, error) {
 	if exe == "" {
 		return "", fmt.Errorf("hotkey: executable path is empty")
@@ -55,11 +86,37 @@ func Install(bindsPath, autostartPath, exe string, p Parsed) (string, error) {
 	}
 
 	liveBin := filepath.Join(filepath.Dir(exe), "steno-live")
+	// The block owns session WIRING only: window rule + autostart hook
+	// live here too. The hotkey itself is app-owned (GlobalShortcuts
+	// portal, registered by steno-live at startup) — no bind line, and
+	// replacing this block strips any legacy steno bind from older
+	// installs (the whole managed block is rewritten).
+	_ = liveBin
 	block := beginMarker + "\n" +
 		"hl.unbind(" + quote(p.String()) + ")\n" +
 		BindLine(p, exe) + "\n" +
 		"hl.window_rule({ match = { class = \"steno-live\" }, float = true, pin = true, size = { 440, 54 } })\n" +
 		endMarker + "\n"
+
+	var desktopPaths []string
+	// Desktop file: the portal router derives the caller's app_id from a
+	// desktop entry matching the executable — without it, GlobalShortcuts
+	// CreateSession fails with "An app id is required".
+	desktopDir := filepath.Join(homeDir(), ".local", "share", "applications")
+	if err := os.MkdirAll(desktopDir, 0o755); err != nil {
+		return "", err
+	}
+	desktop := "[Desktop Entry]\n" +
+		"Type=Application\n" +
+		"Name=steno\n" +
+		"Comment=Local dictation overlay\n" +
+		"Exec=" + quote(liveBin) + "\n" +
+		"NoDisplay=true\n"
+	desktopPath := filepath.Join(desktopDir, "steno-live.desktop")
+	if err := os.WriteFile(desktopPath, []byte(desktop), 0o644); err != nil {
+		return "", err
+	}
+	desktopPaths = append(desktopPaths, desktopPath)
 
 	raw, err := os.ReadFile(bindsPath)
 	if err != nil && !os.IsNotExist(err) {
@@ -76,6 +133,11 @@ func Install(bindsPath, autostartPath, exe string, p Parsed) (string, error) {
 	// Resident overlay autostart: hidden + warm from session start, so the
 	// FIRST hotkey press is instant. The overlay refuses to double-start
 	// (socket ownership), so re-running this on Hyprland reload is safe.
+	// systemd user scope named app-stenolive-<N>.scope: the GlobalShortcuts
+	// portal resolves the caller's app_id FROM THIS UNIT NAME (plus the
+	// stenolive.desktop entry) — a bare exec would be rejected. Transient
+	// units vanish on logout; re-running install/reload is safe because the
+	// overlay refuses to double-start (socket ownership).
 	autoBlock := autoBeginMarker + "\n" +
 		"hl.on(\"hyprland.start\", function()\n" +
 		"    hl.exec_cmd(" + quote("setsid "+liveBin+" >/dev/null 2>&1") + ")\n" +
@@ -108,6 +170,11 @@ func replaceBlock(content, block, beginMarker, endMarker string) string {
 		content += "\n"
 	}
 	return content + "\n" + block
+}
+
+func homeDir() string {
+	home, _ := os.UserHomeDir()
+	return home
 }
 
 func quote(s string) string {
