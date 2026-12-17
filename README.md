@@ -118,6 +118,9 @@ make dev          # terminal watcher: rebuilds all binaries ~1s after any .go sa
 make hooks        # one-time: pre-commit hook (vet + tests on every commit)
 ```
 
+Full build-flow reference (targets, version stamping, churn checklist,
+troubleshooting): [docs/dev-loop.md](docs/dev-loop.md).
+
 - The watcher means you never test stale binaries — save, wait for the
   "rebuilding" line, test. Install `entr` (`sudo pacman -S entr`) and the
   watcher upgrades to instant rebuilds automatically.
