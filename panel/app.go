@@ -4,13 +4,16 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"math/rand"
 	"os"
 	"os/exec"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
@@ -40,13 +43,13 @@ type App struct {
 	cfg      Options
 	quitting atomic.Bool
 
-	mu          sync.Mutex
-	eng         *parakeet.Engine
-	tx          steno.Transcriber
-	stream      *audio.Stream
-	sess        *live.Session
-	start       time.Time
-	finalizing  atomic.Bool
+	mu         sync.Mutex
+	eng        *parakeet.Engine
+	tx         steno.Transcriber
+	stream     *audio.Stream
+	sess       *live.Session
+	start      time.Time
+	finalizing atomic.Bool
 }
 
 func NewApp(opts Options) *App { return &App{cfg: opts} }
@@ -71,16 +74,44 @@ func (a *App) emit(event string, payload any) {
 	}
 }
 
-// Quit closes the overlay.
+// Quit closes the overlay (✕ button).
 func (a *App) Quit() {
 	a.quitting.Store(true)
-	if a.ctx != nil {
-		runtime.Quit(a.ctx)
-	}
+	gracefulExit()
+}
+
+// gracefulExit ends the process the ONLY safe way in a Wails app: hand
+// control to Wails' own SIGINT handler — it shuts GTK down on the main
+// thread. Calling runtime.Quit from a background goroutine runs
+// gtk_main_quit off-thread (GTK is main-thread-only) and segfaults — that
+// was the finish-crash. Call this ONLY after all session work is done.
+func gracefulExit() {
+	liveLog("graceful exit")
+	_ = syscall.Kill(os.Getpid(), syscall.SIGINT)
+	time.Sleep(2 * time.Second) // Wails shutdown should beat this
+	os.Exit(0)
 }
 
 func (a *App) notifyError(msg string) {
 	_ = exec.Command("notify-send", "-u", "critical", "steno", msg).Start()
+}
+
+// liveLog appends a diagnostic line to $XDG_RUNTIME_DIR/steno/live.log.
+// The panel's stderr goes nowhere when spawned by the toggle, so the
+// pipeline logs its own trail — every failed dictation is diagnosable.
+func liveLog(format string, args ...any) {
+	dir := os.Getenv("XDG_RUNTIME_DIR")
+	if dir == "" {
+		dir = "/tmp"
+	}
+	_ = os.MkdirAll(filepath.Join(dir, "steno"), 0o700)
+	f, err := os.OpenFile(filepath.Join(dir, "steno", "live.log"),
+		os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	if err != nil {
+		return
+	}
+	defer f.Close()
+	fmt.Fprintf(f, time.Now().Format("15:04:05.000")+" "+format+"\n", args...)
 }
 
 // previewSession replays a scripted fake session: loading → recording
@@ -148,15 +179,31 @@ func flatBars() []float64 {
 // engine loads in parallel — buffered audio is fed to the live session as
 // soon as the model is ready.
 func (a *App) run() {
-	sigCtx, stopSig := signal.NotifyContext(context.Background(), os.Interrupt)
+	// SIGRTMIN+2 is the finish gesture. Not SIGINT/SIGTERM — the Wails
+	// runtime hooks those and shuts the process down, racing our finalize.
+	// Not SIGUSR1 — WebKit's JavaScriptCore claims it for GC ("Overriding
+	// existing handler for signal 10" at startup; firing it crashes GTK).
+	// Not SIGRTMIN/SIGRTMIN+1 — glibc reserves those (NPTL cancellation,
+	// setxid); os/signal cannot catch them. SIGRTMIN+2 is claimed by
+	// nobody else in this process.
+	// Go's stdlib syscall has NO SIGRTMIN constant on Linux (glibc computes
+	// it at runtime; stdlib can't). glibc reserves 34/35 for NPTL, so the
+	// first safe real-time signal is hardcoded 36.
+	finishSig := syscall.Signal(36)
+	liveLog("finish gesture registered as signal %d", int(finishSig))
+	sigCtx, stopSig := signal.NotifyContext(context.Background(), finishSig)
 	defer stopSig()
 
 	// 1. CAPTURE FIRST — instant.
+	liveLog("session start: model=%s device=%q target=%q",
+		filepath.Base(a.cfg.ModelPath), a.cfg.Device, a.cfg.TargetAddr)
 	stream, err := audio.StartStream(sigCtx, audio.Options{Device: a.cfg.Device})
 	if err != nil {
+		liveLog("FAIL capture: %v", err)
 		a.fail("capture: " + err.Error())
 		return
 	}
+	liveLog("capture started")
 	a.mu.Lock()
 	a.stream = stream
 	a.mu.Unlock()
@@ -165,9 +212,11 @@ func (a *App) run() {
 	// keystrokes later land in the destination).
 	if a.cfg.TargetAddr != "" {
 		if err := paste.FocusWindow(a.cfg.TargetAddr); err != nil {
+			liveLog("FAIL refocus: %v", err)
 			a.fail("refocus destination: " + err.Error())
 			return
 		}
+		liveLog("focus handed to destination")
 	}
 
 	// 3. Engine loads in parallel with capture.
@@ -175,11 +224,14 @@ func (a *App) run() {
 	loaded := make(chan steno.Transcriber, 1)
 	loadErr := make(chan error, 1)
 	go func() {
+		start := time.Now()
 		tx, err := a.eng.Load(sigCtx)
 		if err != nil {
+			liveLog("FAIL engine load: %v", err)
 			loadErr <- err
 			return
 		}
+		liveLog("engine loaded in %v", time.Since(start).Round(time.Millisecond))
 		loaded <- tx
 	}()
 
@@ -218,7 +270,10 @@ func (a *App) run() {
 		return
 	}
 	liveSess, err := a.eng.StartLive(live.Callbacks{
-		OnUpdate: func(snapshot string) { a.emit("live", snapshot) },
+		OnUpdate: func(snapshot string) {
+			liveLog("tick: %q", snapshot)
+			a.emit("live", snapshot)
+		},
 	})
 	if err != nil {
 		a.fail("live: " + err.Error())
@@ -226,12 +281,15 @@ func (a *App) run() {
 	}
 
 	pendingMu.Lock()
+	drained := 0
 	for _, c := range pending {
 		liveSess.Feed(c)
+		drained += len(c)
 	}
 	pending = nil
 	sess = liveSess
 	pendingMu.Unlock()
+	liveLog("live session ready, drained %d buffered bytes", drained)
 
 	a.mu.Lock()
 	a.sess = sess
@@ -256,49 +314,38 @@ func (a *App) run() {
 
 	// Recording until: SIGINT (toggle press 2) or overlay window closed.
 	<-sigCtx.Done()
+	liveLog("finish signal, recording lasted %v", time.Since(a.start).Round(time.Millisecond))
 
 	if _, err = stream.Stop(); err != nil {
+		liveLog("FAIL capture stop: %v", err)
 		a.fail("capture stop: " + err.Error())
 		return
 	}
 	<-feedDone // live session has every byte
 
-	a.finalize(sess.PCM())
+	// ONE full-accuracy decode, inside the session: Stop halts the tick
+	// loop and WAITS for any in-flight tick before decoding. The model
+	// context is never used concurrently — parakeet_full on the same C
+	// context races, and that race was the empty-transcript bug.
+	text := sess.Stop()
+	a.finalize(text)
 }
 
-// finalize: full-accuracy decode of the whole recording, deliver by typing
-// into the focused destination (focus was handed back at startup), show
-// done, quit.
-func (a *App) finalize(pcm []byte) {
-	if a.finalizing.CompareAndSwap(false, true) {
-		// only the first caller proceeds
-	} else {
+// finalize delivers the final transcript (decoded by sess.Stop): type into
+// the focused destination (focus was handed back at startup), show done,
+// quit.
+func (a *App) finalize(text string) {
+	if !a.finalizing.CompareAndSwap(false, true) {
 		return
 	}
 	a.emit("state", map[string]string{"phase": "finalizing"})
 	a.emit("live", "")
-
-	txCtx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
-	defer cancel()
-
-	usePcm := a.sess.PCM()
-	if len(usePcm) == 0 {
-		usePcm = pcm
-	}
-	result, err := a.tx.Transcribe(txCtx, usePcm, steno.AudioFormat{
-		SampleRate: 16000,
-		Channels:   1,
-	})
-	if err != nil {
-		a.fail("transcribe: " + err.Error())
-		return
-	}
-	text := strings.TrimSpace(result.Text)
+	liveLog("final transcript: %d chars: %q", len(text), text)
 	if text == "" {
 		a.emit("done", map[string]string{"text": "", "pasted": "false"})
 		a.notifyError("nothing heard — recording discarded")
 		time.Sleep(1500 * time.Millisecond)
-		runtime.Quit(a.ctx)
+		gracefulExit()
 		return
 	}
 
@@ -307,29 +354,24 @@ func (a *App) finalize(pcm []byte) {
 	// transcript is never lost even if typing is interrupted.
 	_ = setClipboard(text)
 	if err := typeIntoFocus(text); err != nil {
+		liveLog("FAIL deliver: %v", err)
 		a.fail("deliver: " + err.Error() + " — transcript is on your clipboard")
 		return
 	}
 	a.emit("done", map[string]string{"text": text, "pasted": "typed"})
+	liveLog("delivered ok")
 
 	// Let the user read the confirmation, then quit.
 	time.Sleep(1200 * time.Millisecond)
-	runtime.Quit(a.ctx)
-}
-
-// Finish is exposed as a binding for completeness; the real finish gesture
-// is the hotkey's second press (SIGINT).
-func (a *App) Finish() {
-	a.finalize(nil)
+	gracefulExit()
 }
 
 func (a *App) fail(msg string) {
+	liveLog("FAIL: %s", msg)
 	a.emit("done", map[string]string{"text": "", "pasted": "false", "error": msg})
 	a.notifyError(msg)
 	time.Sleep(2500 * time.Millisecond)
-	if a.ctx != nil {
-		runtime.Quit(a.ctx)
-	}
+	gracefulExit()
 }
 
 // typeIntoFocus opens the virtual keyboard and types text into the window

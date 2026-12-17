@@ -115,6 +115,10 @@ stays on recorder v1, MIT.
 
 ## Open items
 
+- Filler-word cleanup pass ("yeah", "like", repeats survive transcription —
+  live ticks show them): LLM cleanup profile at finalize, optional + OFF for
+  raw output. Roadmap, phase 2+.
+
 - Phase 1 engine DONE: sys/whispercpp cgo (first-party bindings, replace ->
   vendored submodule v1.9.5) + engine/whispercpp; model
   ggml-large-v3-turbo-q5_0 at $XDG_DATA_HOME/steno/models/. GPU via Vulkan

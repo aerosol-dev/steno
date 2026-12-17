@@ -49,7 +49,13 @@ func (e *Engine) Load(ctx context.Context) (steno.Transcriber, error) {
 	if e.model != nil {
 		return e.speech, nil
 	}
-	m, err := sys.Load(e.modelPath, sys.Options{})
+	// CPU ONLY inside this engine. The parakeet-cli bridge subprocess keeps
+	// GPU (no GUI there — verified ~90ms/3s-clip), but ggml-Vulkan decodes
+	// inside a GTK/WebKit process (the panel) segfault gtk_main within
+	// seconds — reproducible SIGSEGV, driver-level interference. Parakeet
+	// CPU handles dictation scale fine (dbg-verified, identical accuracy,
+	// ~0.3-1s per dictation-length decode).
+	m, err := sys.Load(e.modelPath, sys.Options{UseGPU: false})
 	if err != nil {
 		return nil, err
 	}

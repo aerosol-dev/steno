@@ -169,8 +169,7 @@ func (s *Session) tick() {
 		Channels:   1,
 	})
 	if err != nil {
-		s.mu.Unlock()
-		return
+		return // s.mu is NOT held here — unlocking it was a guaranteed panic
 	}
 	segs := result.Segments
 	if err != nil || len(segs) == 0 {

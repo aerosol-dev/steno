@@ -77,6 +77,20 @@ func StopChild(pid int) error {
 	return syscall.Kill(pid, syscall.SIGINT)
 }
 
+// StopOverlayChild ends a steno-live overlay session. SIGRTMIN+2 — the
+// first real-time signal no other component claims: Wails hooks
+// SIGINT/SIGTERM (tears the process down mid-decode), WebKit's
+// JavaScriptCore claims SIGUSR1 as its GC signal (firing it crashes GTK),
+// and glibc reserves SIGRTMIN(34)+SIGRTMIN+1(35) for NPTL cancellation
+// and setxid — os/signal cannot catch those. SIGRTMIN+2 belongs to this
+// session alone. (Windows has no signals — that port will swap this for
+// named-pipe IPC; Linux-first ships first.)
+func StopOverlayChild(pid int) error {
+	// 36 = SIGRTMIN+2 on Linux/glibc — see panel/app.go for the full
+	// signal-ownership map. (stdlib syscall has no SIGRTMIN constant.)
+	return syscall.Kill(pid, syscall.Signal(36))
+}
+
 // NotifyError surfaces errors from detached processes via the desktop
 // notification daemon. Best-effort: when the process is detached, stderr
 // goes nowhere visible, so without this, failures are silent.

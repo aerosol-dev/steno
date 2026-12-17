@@ -34,9 +34,9 @@ import (
 	"steno/internal/engines"
 	"steno/internal/hotkey"
 	"steno/internal/record"
-	"steno/uinput"
 	"steno/live"
 	"steno/paste"
+	"steno/uinput"
 )
 
 // version is set at build time via ldflags:
@@ -333,7 +333,13 @@ func runRecordToggle(device string) int {
 		return 1
 	}
 	if alive {
-		if err := record.StopChild(pid); err != nil {
+		// Overlay sessions finish via SIGUSR1 (Wails hooks SIGINT/SIGTERM
+		// and would kill the panel mid-decode); batch children use SIGINT.
+		stop := record.StopChild
+		if cfgErr == nil && cfg.Asr.Overlay {
+			stop = record.StopOverlayChild
+		}
+		if err := stop(pid); err != nil {
 			record.NotifyError(err)
 			fmt.Fprintln(os.Stderr, "steno: stop child:", err)
 			return 1
