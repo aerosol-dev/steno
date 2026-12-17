@@ -65,8 +65,11 @@ func sendKeystroke(ctx context.Context, mods, addr string) error {
 	}
 
 	// Focus the target window; paste only reaches the focused window.
-	focus := fmt.Sprintf(`hl.dispatch(hl.dsp.focus({ window = %q }))`, "address:"+addr)
-	if out, err := exec.CommandContext(ctx, "hyprctl", "eval", focus).CombinedOutput(); err != nil ||
+	// NOTE the invocation form: the Lua expression goes as a SINGLE quoted
+	// argument to `hyprctl dispatch` (verified working). `hyprctl eval`
+	// accepts it but silently no-ops for focus changes.
+	focus := fmt.Sprintf(`hl.dsp.focus({ window = %q })`, "address:"+addr)
+	if out, err := exec.CommandContext(ctx, "hyprctl", "dispatch", focus).CombinedOutput(); err != nil ||
 		strings.TrimSpace(string(out)) != "ok" {
 		return fmt.Errorf("paste: focus target: %s", strings.TrimSpace(string(out)))
 	}
