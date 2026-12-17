@@ -34,6 +34,7 @@ import (
 	"steno/internal/engines"
 	"steno/internal/hotkey"
 	"steno/internal/record"
+	"steno/internal/uinput"
 	"steno/live"
 	"steno/paste"
 )
@@ -505,11 +506,32 @@ func runRecordChild(device string) int {
 		record.NotifyError(errors.New("nothing heard — recording discarded"))
 		return 0
 	}
-	if err := paste.Paste(txCtx, result.Text); err != nil {
-		record.NotifyError(err)
-		fmt.Fprintln(os.Stderr, "steno: paste:", err, "| transcript was:", result.Text)
+
+	// Clipboard backup first — the transcript is never lost even if
+	// delivery fails.
+	copyText(result.Text)
+
+	// Delivery per asr.deliver: "type" (uinput keystrokes into the focused
+	// window — the default, no compositor dispatch) or "paste" (clipboard +
+	// chord, focus-sensitive).
+	var deliverErr error
+	switch cfg.Asr.Deliver {
+	case "paste":
+		deliverErr = paste.Paste(txCtx, result.Text)
+	default:
+		var typer *uinput.Typer
+		typer, deliverErr = uinput.Open()
+		if deliverErr == nil {
+			deliverErr = typer.Type(result.Text, 0)
+			typer.Close()
+		}
+	}
+	if deliverErr != nil {
+		record.NotifyError(deliverErr)
+		fmt.Fprintln(os.Stderr, "steno: deliver:", deliverErr, "| transcript was:", result.Text)
 		return 1
 	}
+	fmt.Fprintln(os.Stderr, "steno: delivered:", result.Text)
 	fmt.Fprintln(os.Stderr, "steno: pasted:", result.Text)
 	return 0
 }
