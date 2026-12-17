@@ -391,9 +391,9 @@ func runRecordToggle(device string) int {
 	if useOverlay {
 		// Live overlay path: remember the paste target BEFORE the overlay
 		// exists (its own window would otherwise capture focus).
-		class, addr := "", ""
-		if c, a, ferr := paste.FocusedWindow(); ferr == nil {
-			class, addr = c, a
+		addr := ""
+		if _, a, ferr := paste.FocusedWindow(); ferr == nil {
+			addr = a
 		}
 
 		// Engine + model must MATCH: each engine eats its own model format.
@@ -410,7 +410,7 @@ func runRecordToggle(device string) int {
 		}
 
 		spawnBin = liveBin
-		spawnArgs = []string{"-address", addr, "-class", class, "-engine", engineName, "-model", model}
+		spawnArgs = []string{"-address", addr, "-model", model}
 		if device != "" {
 			spawnArgs = append(spawnArgs, "-device", device)
 		}

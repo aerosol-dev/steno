@@ -13,7 +13,8 @@ import (
 // Options configure the overlay. Preview mode fakes an entire session so
 // the design can be judged with zero recording involved.
 type Options struct {
-	Preview bool
+	Preview    bool
+	TargetAddr string // destination window address, captured at hotkey press
 
 	// Real-mode fields (wired in a later step — kept neutral, no OS types):
 	Device   string

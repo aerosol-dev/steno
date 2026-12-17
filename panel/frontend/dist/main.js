@@ -46,4 +46,4 @@ window.runtime.EventsOn('done', d => {
   partialEl.textContent = d.pasted === 'true' ? '  ✓ pasted' : '';
 });
 
-document.getElementById('finish').addEventListener('click', () => window.go.main.App.Finish());
+document.getElementById('quit').addEventListener('click', () => window.go.main.App.Quit());
