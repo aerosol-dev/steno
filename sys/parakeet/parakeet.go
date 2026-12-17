@@ -32,7 +32,8 @@ import (
 
 // Options for Load/Transcribe.
 type Options struct {
-	Threads int // default: runtime.NumCPU()
+	Threads int  // default: runtime.NumCPU()
+	UseGPU  bool // default: true (ggml Vulkan backend). CPU fallback works.
 	// Parakeet v3 handles English + 24 European languages automatically
 	// (no language hint in the API — it's a multilingual transducer).
 }
@@ -41,6 +42,8 @@ func (o *Options) fillDefaults() {
 	if o.Threads == 0 {
 		o.Threads = runtime.NumCPU()
 	}
+	// zero-value false is indistinguishable from explicit false; UseGPU is
+	// passed explicitly by callers (Load defaults to true at its call sites).
 }
 
 // Model is a loaded Parakeet context. Not safe for concurrent use.
@@ -54,7 +57,7 @@ func Load(modelPath string, opts Options) (*Model, error) {
 	opts.fillDefaults()
 
 	cParams := C.parakeet_context_default_params()
-	cParams.use_gpu = true // GPU via the ggml Vulkan backend; CPU fallback automatic
+	cParams.use_gpu = C.bool(opts.UseGPU) // ggml Vulkan backend; CPU fallback automatic
 
 	cPath := C.CString(modelPath)
 	defer C.free(unsafe.Pointer(cPath))
