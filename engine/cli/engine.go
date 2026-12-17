@@ -33,9 +33,25 @@ type Engine struct {
 	Command string
 }
 
-// Compile-time check (from step 1's lesson): if *Engine stops satisfying
-// steno.Transcriber, the build breaks on this line.
-var _ steno.Transcriber = (*Engine)(nil)
+// Compile-time checks: the bridge engine satisfies BOTH interfaces —
+// Transcribe does the work; Load/Unload are no-ops (a subprocess has no
+// model lifecycle to manage).
+var (
+	_ steno.Transcriber = (*Engine)(nil)
+	_ steno.Engine      = (*Engine)(nil)
+)
+
+// Load implements steno.Engine: nothing to load (subprocess per call).
+func (e *Engine) Load(ctx context.Context) (steno.Transcriber, error) { return e, nil }
+
+// Unload implements steno.Engine: nothing to free.
+func (e *Engine) Unload() error { return nil }
+
+// Loaded implements steno.Engine: always ready.
+func (e *Engine) Loaded() bool { return true }
+
+// Name implements steno.Engine.
+func (e *Engine) Name() string { return "cli" }
 
 // buildArgs splits the configured command into argv, substituting filePath
 // into the argument that carries the {{.file}} placeholder.

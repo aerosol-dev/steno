@@ -6,8 +6,10 @@ package engines
 import (
 	"errors"
 	"fmt"
+	"strings"
 
 	"steno"
+	"steno/engine/cli"
 	parakeetengine "steno/engine/parakeet"
 	whisperengine "steno/engine/whispercpp"
 	"steno/internal/config"
@@ -37,8 +39,13 @@ func Build(cfg *config.Config, name string) (steno.Engine, error) {
 	return nil, fmt.Errorf("unknown engine %q", name)
 }
 
-// BuildDictation / BuildMeetings are sugar over Build with asr selection.
+// BuildDictation: the VERIFIED working path is the cli bridge (parakeet-cli
+// subprocess). In-process cgo engines (parakeet/whispercpp) are available
+// via config when bridge command is empty.
 func BuildDictation(cfg *config.Config) (steno.Engine, error) {
+	if strings.TrimSpace(cfg.Engine.Command) != "" {
+		return &cli.Engine{Command: cfg.Engine.Command}, nil
+	}
 	return Build(cfg, cfg.Asr.Dictation)
 }
 

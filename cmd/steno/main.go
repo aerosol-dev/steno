@@ -2,9 +2,10 @@
 //
 // Phase 0: it only reports version and prints resolved config — enough to
 // learn the CLI skeleton. Subcommands arrive as the daemon grows:
-//   steno record    (invoked by the compositor hotkey bind)
-//   steno meet start|stop
-//   steno scope <path>
+//
+//	steno record    (invoked by the compositor hotkey bind)
+//	steno meet start|stop
+//	steno scope <path>
 //
 // Go lessons in this file: the flag package's FlagSet-per-subcommand
 // pattern, exit-code conventions, and why main() stays tiny (parse args,
@@ -20,25 +21,27 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"os/signal"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"time"
 
 	"steno"
-	"steno/live"
 	"steno/audio"
 	"steno/daemonclient"
 	"steno/internal/config"
 	"steno/internal/engines"
 	"steno/internal/hotkey"
-	"steno/paste"
 	"steno/internal/record"
+	"steno/live"
+	"steno/paste"
 )
 
 // version is set at build time via ldflags:
-//   go build -ldflags "-X steno/main.version=$(git describe --tags)"
+//
+//	go build -ldflags "-X steno/main.version=$(git describe --tags)"
+//
 // (release engineering step wires this up properly later; the var must
 // exist now or the linker flag has nothing to target).
 var version = "dev"
@@ -318,6 +321,7 @@ func runASRCheck(modelPath string) error {
 // stops it. Falls back to the headless batch child when steno-live is not
 // built.
 func runRecordToggle(device string) int {
+	cfg, cfgErr := config.Load("")
 	pid, alive, err := record.ReadLock()
 	if err != nil {
 		record.NotifyError(err)
@@ -332,43 +336,44 @@ func runRecordToggle(device string) int {
 		}
 		return 0
 	}
-	// Daemon-first: if stenod is up, this press either starts or stops a
-	// session (model is warm — capture begins immediately).
-	rec, derr := daemonclient.Recording()
-	if derr == nil {
-		if rec {
-			if err := daemonclient.Stop(); err != nil {
+	// Daemon-first only when explicitly enabled (config daemon=true).
+	// Default: the verified headless batch flow.
+	if cfg.Daemon {
+		rec, derr := daemonclient.Recording()
+		if derr == nil {
+			if rec {
+				if err := daemonclient.Stop(); err != nil {
+					record.NotifyError(err)
+					fmt.Fprintln(os.Stderr, "steno: stop:", err)
+					return 1
+				}
+				return 0
+			}
+			// Capture the paste target BEFORE anything steals focus.
+			class, addr := "", ""
+			if c, a, ferr := paste.FocusedWindow(); ferr == nil {
+				class, addr = c, a
+			}
+			if err := daemonclient.Start(daemonclient.Target{Class: class, Addr: addr}, ""); err != nil {
 				record.NotifyError(err)
-				fmt.Fprintln(os.Stderr, "steno: stop:", err)
+				fmt.Fprintln(os.Stderr, "steno: start:", err)
 				return 1
+			}
+			// Spawn the overlay view if built (it renders daemon events).
+			exe, exeErr := os.Executable()
+			if exeErr == nil {
+				liveBin := filepath.Join(filepath.Dir(exe), "steno-live")
+				if _, statErr := os.Stat(liveBin); statErr == nil {
+					if _, serr := record.SpawnChild(liveBin, nil); serr != nil {
+						fmt.Fprintln(os.Stderr, "steno: overlay spawn:", serr)
+					}
+				}
 			}
 			return 0
 		}
-		// Capture the paste target BEFORE anything steals focus.
-		class, addr := "", ""
-		if c, a, ferr := paste.FocusedWindow(); ferr == nil {
-			class, addr = c, a
-		}
-		if err := daemonclient.Start(daemonclient.Target{Class: class, Addr: addr}, ""); err != nil {
-			record.NotifyError(err)
-			fmt.Fprintln(os.Stderr, "steno: start:", err)
-			return 1
-		}
-		// Spawn the overlay view if built (it renders daemon events).
-		exe, exeErr := os.Executable()
-		if exeErr == nil {
-			liveBin := filepath.Join(filepath.Dir(exe), "steno-live")
-			if _, statErr := os.Stat(liveBin); statErr == nil {
-				if _, serr := record.SpawnChild(liveBin, nil); serr != nil {
-					fmt.Fprintln(os.Stderr, "steno: overlay spawn:", serr)
-				}
-			}
-		}
-		return 0
 	}
 	// Daemon down: proven headless batch fallback.
 	fmt.Fprintln(os.Stderr, "steno: daemon down — batch fallback")
-	cfg, cfgErr := config.Load("")
 	var spawnBin string
 	var spawnArgs []string
 	exe, err := os.Executable()

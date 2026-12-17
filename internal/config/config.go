@@ -22,9 +22,9 @@ import (
 // Named profiles let dictation cleanup and meeting notes use different
 // models/providers without code changes.
 type LLMProfile struct {
-	Name string `json:"name"`            // profile key, e.g. "cleanup", "notes"
-	URL  string `json:"url"`             // base URL, e.g. https://api.example.com/v1
-	Model string `json:"model"`          // model id at that endpoint
+	Name  string `json:"name"`  // profile key, e.g. "cleanup", "notes"
+	URL   string `json:"url"`   // base URL, e.g. https://api.example.com/v1
+	Model string `json:"model"` // model id at that endpoint
 	// KeyEnv names an environment variable holding the API key.
 	// (Keyring integration replaces this mechanism later; env is the honest
 	// v0 — at least the key never lands in the config file itself.)
@@ -46,7 +46,8 @@ type EngineConfig struct {
 // Config is steno's whole configuration. Every field needs a default so a
 // missing config file still yields a working Load().
 type Config struct {
-	Debug bool `json:"debug"`
+	Debug  bool `json:"debug"`
+	Daemon bool `json:"daemon"`
 
 	// Model is the filesystem path to the ASR model for the default engine
 	// (phase 1: Parakeet TDT 0.6b v3 in a whisper.cpp/ggml-compatible form;
@@ -149,7 +150,7 @@ func Defaults() *Config {
 		ModelPath:  DefaultModelPath(),
 		SampleRate: 16000,
 		Language:   "en",
-		Engine:     EngineConfig{Command: "hyprwhspr transcribe {{.file}}"}, // deprecated: unused when asr.mode == "local"
+		Engine:     EngineConfig{Command: "/mnt/dev/Repos/steno/third_party/whisper.cpp/build/bin/parakeet-cli -m " + DefaultParakeetModelPath() + " {{.file}}"},
 		Asr:        AsrConfig{Mode: "local", Dictation: "parakeet", Meetings: "whispercpp", ParakeetModelPath: DefaultParakeetModelPath()},
 	}
 }
