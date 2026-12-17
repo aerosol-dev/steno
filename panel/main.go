@@ -29,6 +29,7 @@ func main() {
 	device := flag.String("device", "", "capture target (empty = default mic)")
 	model := flag.String("model", "", "whisper model path (default: $XDG_DATA_HOME/steno/models/ggml-large-v3-turbo-q5_0.bin)")
 	language := flag.String("language", "en", "transcription language")
+	engine := flag.String("engine", "", "bridge transcription command with {{.file}} (final decode); empty = whisper engine")
 	flag.Parse()
 
 	if *model == "" {
@@ -48,6 +49,7 @@ func main() {
 		Device:     *device,
 		ModelPath:  *model,
 		Language:   *language,
+		BridgeCmd:  *engine,
 	})
 
 	err := wails.Run(&options.App{

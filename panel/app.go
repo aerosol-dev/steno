@@ -25,6 +25,7 @@ type AppConfig struct {
 	Device      string
 	ModelPath   string
 	Language    string
+	BridgeCmd   string // {{.file}} command for the fast final decode (optional)
 }
 
 // App is the Wails-bound overlay application.
@@ -175,15 +176,33 @@ func (a *App) finalize() {
 	if len(usePcm) == 0 {
 		usePcm = pcm
 	}
-	result, err := tx.Transcribe(txCtx, usePcm, steno.AudioFormat{
-		SampleRate: stream.Options().SampleRate,
-		Channels:   stream.Options().Channels,
-	})
-	if err != nil {
-		a.fail("transcribe: " + err.Error())
-		return
+
+	// Final decode preference: the bridge command (parakeet-cli, ~90ms)
+	// when configured; the whisper engine as fallback.
+	var text string
+	if a.cfg.BridgeCmd != "" {
+		bridge := &bridgeTranscriber{command: a.cfg.BridgeCmd}
+		result, err := bridge.Transcribe(txCtx, usePcm, steno.AudioFormat{
+			SampleRate: stream.Options().SampleRate,
+			Channels:   stream.Options().Channels,
+		})
+		if err != nil {
+			a.fail("transcribe: " + err.Error())
+			return
+		}
+		text = result.Text
+	} else {
+		result, err := tx.Transcribe(txCtx, usePcm, steno.AudioFormat{
+			SampleRate: stream.Options().SampleRate,
+			Channels:   stream.Options().Channels,
+		})
+		if err != nil {
+			a.fail("transcribe: " + err.Error())
+			return
+		}
+		text = result.Text
 	}
-	text := strings.TrimSpace(result.Text)
+	text = strings.TrimSpace(text)
 	if text == "" {
 		a.emit("done", map[string]string{"text": "", "pasted": "false"})
 		a.notifyError("nothing heard — recording discarded")

@@ -352,7 +352,7 @@ func runRecordToggle(device string) int {
 			spawnArgs = append(spawnArgs, "-device", device)
 		}
 		if cfgErr == nil {
-			spawnArgs = append(spawnArgs, "-model", cfg.ModelPath, "-language", cfg.Language)
+			spawnArgs = append(spawnArgs, "-model", cfg.ModelPath, "-language", cfg.Language, "-engine", cfg.Engine.Command)
 		}
 	} else {
 		// Headless fallback: batch capture, transcribe, paste — same as
