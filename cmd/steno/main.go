@@ -249,11 +249,13 @@ func runHotkey(install bool) error {
 func runRecordToggle() int {
 	pid, alive, err := record.ReadLock()
 	if err != nil {
+		record.NotifyError(err)
 		fmt.Fprintln(os.Stderr, "steno:", err)
 		return 1
 	}
 	if alive {
 		if err := record.StopChild(pid); err != nil {
+			record.NotifyError(err)
 			fmt.Fprintln(os.Stderr, "steno: stop child:", err)
 			return 1
 		}
@@ -262,10 +264,12 @@ func runRecordToggle() int {
 	childArgs := []string{"record", "--child"}
 	pid, err = record.SpawnChild(childArgs)
 	if err != nil {
+		record.NotifyError(err)
 		fmt.Fprintln(os.Stderr, "steno: spawn child:", err)
 		return 1
 	}
 	if err := record.WriteLock(pid); err != nil {
+		record.NotifyError(err)
 		fmt.Fprintln(os.Stderr, "steno: lock:", err)
 		return 1
 	}
@@ -298,6 +302,7 @@ func runRecordChild(device string) int {
 
 	rec, err := audio.Start(ctx, audio.Options{Device: device})
 	if err != nil {
+		record.NotifyError(err)
 		fmt.Fprintln(os.Stderr, "steno:", err)
 		return 1
 	}
@@ -305,6 +310,7 @@ func runRecordChild(device string) int {
 
 	pcm, err := rec.Stop()
 	if err != nil {
+		record.NotifyError(err)
 		fmt.Fprintln(os.Stderr, "steno:", err)
 		return 1
 	}
@@ -316,13 +322,14 @@ func runRecordChild(device string) int {
 		Channels:   rec.Options().Channels,
 	})
 	if err != nil {
+		record.NotifyError(err)
 		fmt.Fprintln(os.Stderr, "steno:", err)
 		return 1
 	}
 
 	if err := paste.Paste(txCtx, result.Text); err != nil {
-		fmt.Fprintln(os.Stderr, "steno: paste:", err)
-		fmt.Fprintln(os.Stderr, "transcript was:", result.Text)
+		record.NotifyError(err)
+		fmt.Fprintln(os.Stderr, "steno: paste:", err, "| transcript was:", result.Text)
 		return 1
 	}
 	fmt.Fprintln(os.Stderr, "steno: pasted:", result.Text)

@@ -78,6 +78,16 @@ func StopChild(pid int) error {
 	return syscall.Kill(pid, syscall.SIGINT)
 }
 
+// NotifyError surfaces errors from detached processes via the desktop
+// notification daemon. Best-effort: when the process is detached, stderr
+// goes nowhere visible, so without this, failures are silent.
+func NotifyError(err error) {
+	if err == nil {
+		return
+	}
+	_ = exec.Command("notify-send", "-u", "critical", "steno", err.Error()).Start()
+}
+
 // processAlive reports whether a process with this pid exists.
 // Signal 0 is the POSIX liveness probe: delivered nowhere, but the kernel
 // still checks permission and existence.
@@ -96,7 +106,14 @@ func SpawnChild(childArgs []string) (int, error) {
 		return 0, fmt.Errorf("record: resolve self: %w", err)
 	}
 
-	logPath := filepath.Join(filepath.Dir(LockfilePath()), "record.log")
+	logDir := filepath.Dir(LockfilePath())
+	// The lockfile dir may not exist on first-ever run (WriteLock creates it
+	// only AFTER SpawnChild). A desktop bind discards stderr, so an error
+	// here would be invisible — create the dir, don't assume it.
+	if err := os.MkdirAll(logDir, 0o700); err != nil {
+		return 0, err
+	}
+	logPath := filepath.Join(logDir, "record.log")
 	logFile, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
 	if err != nil {
 		return 0, err
