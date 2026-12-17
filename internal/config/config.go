@@ -85,6 +85,12 @@ type AsrConfig struct {
 	// The whisper model stays in ModelPath (top level).
 	ParakeetModelPath string `json:"parakeet_model_path"`
 
+	// Deliver: how finished transcripts reach the destination.
+	// "type" = virtual keyboard (uinput — keystrokes into the focused
+	// window, needs /dev/uinput write access). "paste" = clipboard +
+	// compositor chord (focus-sensitive). Clipboard copy happens either way.
+	Deliver string `json:"deliver"`
+
 	// Overlay: hotkey spawns the steno-live Wails overlay (live preview,
 	// focus-stealing — WIP: paste delivery unreliable, see checkpoint/
 	// live-overlay-wip). false = proven headless batch flow.
@@ -195,6 +201,13 @@ func Load(path string) (*Config, error) {
 func (c *Config) Validate() error {
 	if c.Engine.Command != "" && !strings.Contains(c.Engine.Command, "{{.file}}") {
 		return fmt.Errorf("engine.command must contain the {{.file}} placeholder (got %q)", c.Engine.Command)
+	}
+	switch c.Asr.Deliver {
+	case "":
+		c.Asr.Deliver = "type"
+	case "type", "paste":
+	default:
+		return fmt.Errorf("asr.deliver must be type or paste, got %q", c.Asr.Deliver)
 	}
 	switch c.Asr.Mode {
 	case "":
