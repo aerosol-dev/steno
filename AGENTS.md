@@ -6,10 +6,21 @@
 > Not committed policy: this file is the living handoff doc — update it when
 > state changes. Design rationale and contracts live in [DESIGN.md](DESIGN.md).
 
-## Status (2026-12-15)
+## Status (2026-12-16)
 
-**Docs phase — no code yet.** Grill session produced DESIGN.md; research
-delivered (see `docs/research/`). Next action: scaffold phase 1 (dictation).
+**Phase 1 (dictation) WORKING** — tag `checkpoint/phase1-stable`:
+hotkey toggle → headless capture → transcription → typed into the focused
+window (+ clipboard). Engine: cli bridge over vendored parakeet-cli
+(q8_0 v3, ~90ms/3s-clip on 4080 via Vulkan). Delivery: uinput virtual
+keyboard (internal/uinput) or clipboard+chord (config asr.deliver).
+Hotkey bind: SUPER+SHIFT+D via `steno hotkey --install` (managed block in
+dms/binds-user.lua).
+
+**Gated WIP** (tags `checkpoint/live-overlay-wip`, `checkpoint/daemon-wip`):
+live streaming engine (works headless), Wails overlay + resident daemon
+(empty-transcript bug in daemon session context — root cause unknown;
+overlay focus-return fix written, gated behind config asr.overlay/daemon).
+Wails panel source lives in panel/ (thin daemon view).
 
 ## Layout & the contracts that matter
 
