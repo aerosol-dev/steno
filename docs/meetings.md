@@ -108,13 +108,30 @@ CLI re-run on a saved session:
 
 Output prints `[me] ...` and `[other] ...` joined transcript lines.
 
+## Dashboard preview (done, not persisted yet)
+
+Sidebar **Meetings** is now an active page (not a Soon placeholder):
+
+- **Start preview** starts dual streaming capture in the dashboard process
+  using the configured `meetings.system_audio_device` (default output
+  monitor when empty) and emits RMS `meeting-level` events for two channel
+  meters: `Me` (mic) and `Other` (system).
+- **Stop & transcribe** stops both streams, runs `meetings.TranscribeChannel`
+  over the in-memory PCM with the meetings engine (Parakeet CPU) and shows
+  per-channel transcript previews. It does **not** write audio or segments
+  to SQLite yet.
+- Shows elapsed timer and the resolved system source name; change the device
+  in Settings > Meetings and start a new preview.
+- Manual backend test verified start -> ~1.2s capture -> stop ->
+  transcript preview, with state returning to idle.
+
 ## Next in Phase 2
 
 1. **Live pass**: feed growing channel buffers through the same
-   `TranscribeChannel` chunk/commit logic while recording; final pass
-   replaces the loops' provisional segments at stop.
-2. **Dashboard Meetings module**: start/stop, live channel-labelled
-   transcript, session list/detail from the store, audio playback.
+   `TranscribeChannel` chunk/commit logic while recording, so preview text
+   appears during capture; final pass replaces provisional segments at stop.
+2. **Persist sessions**: save preview WAVs + session row + segments from the
+   Meetings page (reuse store), add session list/detail and audio playback.
 3. **Notes/LLM profile** for meetings, then Ingest v2 client + resumable
    queue and auto-school auth provisioning seam.
 4. **Windows facade later**: WASAPI capture + loopback behind `audio` and

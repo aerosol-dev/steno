@@ -4,6 +4,7 @@
 //   LoadSettings()
 //   SaveCleanup(input) / SaveDictation(input) / SaveMeetings(input) / SaveAdvanced(input) / SaveDanger(input)
 //   ApplyHotkey(hotkey) / FetchModels(url, apiKey) / TestCleanup(sample, url, model, apiKey)
+//   MeetingPreviewState() / StartMeetingPreview() / StopMeetingPreview()
 
 const $ = (id) => document.getElementById(id);
 
@@ -22,6 +23,9 @@ function showPage(name) {
   $('settingsNav').classList.toggle('open', onSettings);
   if (onSettings) {
     updateAnchorHighlight();
+  }
+  if (name === 'meetings' && typeof refreshMeetingState === 'function') {
+    refreshMeetingState();
   }
   $('main').scrollTop = 0;
 }
@@ -767,7 +771,142 @@ $('resetVad').addEventListener('click', () => {
   if (view) $('vadSensitivity').value = view.danger.defaultVadSensitivity;
 });
 
+// ---------------- meetings: live capture preview ----------------
+let meetingRecording = false;
+let meetingStartedAt = 0;
+let meetingTimer = null;
+
+function fmtMeetingTime(ms) {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  const m = String(Math.floor(total / 60)).padStart(2, '0');
+  const s = String(total % 60).padStart(2, '0');
+  return m + ':' + s;
+}
+
+function setMeter(channel, level) {
+  const pct = Math.max(0, Math.min(100, Math.round((level || 0) * 100)));
+  const meter = channel === 'me' ? $('meMeter') : $('otherMeter');
+  const val = channel === 'me' ? $('meLevelVal') : $('otherLevelVal');
+  if (!meter || !val) return;
+  meter.style.width = pct + '%';
+  val.textContent = pct + '%';
+  val.className = 'badge' + (pct > 0 ? '' : ' none');
+}
+
+function clearMeetingMeters() {
+  setMeter('me', 0);
+  setMeter('other', 0);
+}
+
+function setMeetingText(channel, text, emptyFallback) {
+  const el = channel === 'me' ? $('meText') : $('otherText');
+  if (!el) return;
+  const value = (text || '').trim();
+  el.textContent = value || emptyFallback || 'No transcript yet';
+  el.classList.toggle('empty', !value);
+}
+
+function renderMeetingState(st) {
+  const rec = !!(st && st.recording);
+  meetingRecording = rec;
+  $('meetingStart').classList.toggle('hidden', rec);
+  $('meetingStart').disabled = false;
+  $('meetingStop').classList.toggle('hidden', !rec);
+  $('meetingStop').disabled = false;
+  $('meetingPill').className = 'pill ' + (rec ? 'on' : 'off');
+  $('meetingState').textContent = rec ? 'recording' : 'idle';
+  if (st && st.systemDevice) {
+    $('meetingSystemDevice').textContent = st.systemDevice;
+  } else {
+    $('meetingSystemDevice').textContent = 'Default output (follow system)';
+  }
+  if (rec) {
+    meetingStartedAt = st.startedAtMillis || Date.now();
+    if (meetingTimer) clearInterval(meetingTimer);
+    const tick = () => {
+      if (!meetingRecording) return;
+      $('meetingElapsed').textContent = fmtMeetingTime(Date.now() - meetingStartedAt);
+    };
+    tick();
+    meetingTimer = setInterval(tick, 200);
+  } else if (meetingTimer) {
+    clearInterval(meetingTimer);
+    meetingTimer = null;
+  }
+  if (st && st.error) {
+    setStatus($('meetingStatus'), st.error, 'err');
+  }
+}
+
+async function refreshMeetingState() {
+  try {
+    const st = await window.go.main.App.MeetingPreviewState();
+    renderMeetingState(st);
+  } catch (e) {
+    setStatus($('meetingStatus'), 'meeting state: ' + e, 'err');
+  }
+}
+
+async function startMeetingPreview() {
+  $('meetingStart').disabled = true;
+  setStatus($('meetingStatus'), 'starting capture...');
+  clearMeetingMeters();
+  setMeetingText('me', '', 'No transcript yet');
+  setMeetingText('other', '', 'No transcript yet');
+  $('meetingElapsed').textContent = '00:00';
+  try {
+    const st = await window.go.main.App.StartMeetingPreview();
+    renderMeetingState(st);
+    if (!st.error) {
+      setStatus($('meetingStatus'), 'recording preview - speak or play audio, then stop');
+    }
+  } catch (e) {
+    setStatus($('meetingStatus'), 'start failed: ' + e, 'err');
+    $('meetingStart').disabled = false;
+  }
+}
+
+async function stopMeetingPreview() {
+  $('meetingStop').disabled = true;
+  meetingRecording = false;
+  if (meetingTimer) {
+    clearInterval(meetingTimer);
+    meetingTimer = null;
+  }
+  clearMeetingMeters();
+  $('meetingState').textContent = 'transcribing';
+  setStatus($('meetingStatus'), 'stopped - transcribing both channels with Parakeet...');
+  try {
+    const res = await window.go.main.App.StopMeetingPreview();
+    await refreshMeetingState();
+    if (res.error) {
+      setStatus($('meetingStatus'), res.error, 'err');
+      return;
+    }
+    setMeetingText('me', res.micText, '(no speech)');
+    setMeetingText('other', res.systemText, '(no speech)');
+    setStatus($('meetingStatus'), 'preview done - ' + res.segments + ' segment(s), not saved', 'ok');
+  } catch (e) {
+    setStatus($('meetingStatus'), 'stop failed: ' + e, 'err');
+    await refreshMeetingState();
+  } finally {
+    $('meetingStop').disabled = false;
+  }
+}
+
+if (window.runtime && window.runtime.EventsOn) {
+  window.runtime.EventsOn('meeting-level', (p) => {
+    if (meetingRecording && p && p.channel) {
+      setMeter(p.channel, p.level || 0);
+    }
+  });
+}
+
+$('meetingStart').addEventListener('click', startMeetingPreview);
+$('meetingStop').addEventListener('click', stopMeetingPreview);
+
 // ---------------- boot ----------------
 loadSettings();
 refreshState();
+refreshMeetingState();
 setInterval(refreshState, 2000);

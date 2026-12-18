@@ -35,7 +35,7 @@ panel:
 	cd panel && CGO_CFLAGS="-I$(CGO_INC)" CGO_LDFLAGS="-L$(CGO_LIB) -lwhisper -lparakeet -Wl,-rpath,$(RPATH)" go build -tags "$(WAILS_TAGS)" -ldflags "-X main.version=$(VERSION)" -o ../bin/steno-live .
 
 dashboard:
-	cd panel && CGO_CFLAGS="-I$(CGO_INC)" CGO_LDFLAGS="-L$(CGO_LIB) -Wl,-rpath,$(RPATH)" go build -tags "$(WAILS_TAGS)" -ldflags "-X main.version=$(VERSION)" -o ../bin/steno-dashboard ./dashboard
+	cd panel && CGO_CFLAGS="-I$(CGO_INC)" CGO_LDFLAGS="-L$(CGO_LIB) -lwhisper -lparakeet -Wl,-rpath,$(RPATH)" go build -tags "$(WAILS_TAGS)" -ldflags "-X main.version=$(VERSION)" -o ../bin/steno-dashboard ./dashboard
 
 test:
 	go test ./...

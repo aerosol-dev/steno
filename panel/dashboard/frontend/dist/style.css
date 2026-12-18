@@ -300,6 +300,72 @@ button.ghost:hover { color: var(--text); border-color: rgba(255, 255, 255, 0.2);
 
 .placeholder-card { padding: 22px 20px; }
 
+/* ---------------- meetings preview ---------------- */
+
+.meeting-card code,
+.page-head code {
+  font-family: ui-monospace, 'JetBrains Mono', monospace;
+  font-size: 12px;
+  color: var(--text);
+  background: var(--card-2);
+  padding: 2px 6px;
+  border-radius: 5px;
+}
+.meeting-actions { flex: none; }
+.meeting-timer-row { margin-top: 14px; align-items: baseline; gap: 10px; }
+.meeting-timer {
+  font-family: ui-monospace, 'JetBrains Mono', monospace;
+  font-size: 22px;
+  font-weight: 600;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.channels {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 12px;
+  margin-top: 14px;
+}
+.channel-card {
+  background: var(--card-2);
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  padding: 12px 14px;
+}
+.channel-head { gap: 8px; }
+.channel-head .spacer { flex: 1; }
+.channel-head strong { font-size: 13px; }
+.meter {
+  height: 8px;
+  margin-top: 10px;
+  background: rgba(255, 255, 255, 0.06);
+  border-radius: 99px;
+  overflow: hidden;
+}
+.meter-fill {
+  height: 100%;
+  width: 0%;
+  background: var(--accent);
+  border-radius: 99px;
+  transition: width 70ms linear;
+}
+.meter-fill.other { background: #6aa9ff; }
+.channel-text {
+  margin-top: 10px;
+  min-height: 48px;
+  max-height: 180px;
+  overflow-y: auto;
+  background: rgba(0, 0, 0, 0.16);
+  border: 1px solid var(--line-soft);
+  border-radius: 8px;
+  padding: 9px 10px;
+  font-size: 13px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  color: var(--text);
+}
+.channel-text.empty { color: var(--faint); }
+
 ::-webkit-scrollbar { width: 8px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.12); border-radius: 4px; }

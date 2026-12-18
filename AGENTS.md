@@ -57,7 +57,10 @@ capture converts `<sink>.monitor` to `pw-record --target <sink>
 --properties stream.capture.sink=true`, with `parec` only as fallback when
 pw-record is absent). Verified live on host: dual WAVs, session row, system
 channel transcript written to store; silent null-sink + mic run produced 0
-segments. Next: live pass, Meetings dashboard module, notes, Ingest v2
+segments. Dashboard sidebar Meetings page now has a live preview (Start
+preview -> per-channel RMS meters via `meeting-level` events; Stop &
+transcribe -> in-memory Parakeet preview text, not saved yet). Next: live
+transcript pass, persist sessions from the page, notes, Ingest v2
 client/queue. Local-first is the rule: capture/transcription never require
 network or login; auto-school auth/ingest is an optional outbound seam later
 (per-user token from env/keyring, idempotent queue). See
@@ -94,7 +97,9 @@ steno.svg is the icon, bar window rule float+pin.
   (launcher "steno", `make dashboard`): sidebar modules Home (dictation),
   Settings (expands in place to anchor children Cleanup, Dictation,
   Meetings, Advanced, Danger zone), and Soon placeholders (History,
-  Meetings, Agents).
+  Agents). Active Meetings page previews dual capture + transcribes with
+  Parakeet in memory (not saved yet): Start preview / Stop & transcribe,
+  per-channel activity meters via `meeting-level` events.
   Home has a Dictation card: resident status pill, on/off toggle for the
   resident bar, hotkey keycaps, "Open dictation bar" button. Settings
   cards: LLM cleanup (toggle, Base URL, model dropdown fetched from
@@ -157,8 +162,10 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
 - **Phase 2 - meetings → auto-school**: capture + final-pass chunked
   Parakeet ASR into channel-labelled segments working (`store/`, `vad/`,
   `meetings/`, `steno meet capture` / `meet transcribe`), plus Settings >
-  Meetings system-audio device picker; next live pass + Meetings
-  dashboard module, notes, then optional outbound
+  Meetings system-audio device picker, and an active Meetings dashboard
+  preview (live channel meters + in-memory Parakeet transcript preview,
+  not persisted yet); next live transcript pass + persist sessions from
+  the page, notes, then optional outbound
   Ingest v2 (`POST /api/ingest/session`) + resumable `pending-uploads.jsonl`
   queue and auto-school auth seam (token from env/keyring; local-first,
   capture/ASR never require login/network); recorder v1 untouched until
@@ -252,14 +259,19 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
 - `panel/dashboard/` - the **steno desktop app** (`steno-dashboard`,
   window title "steno", floating window rule, no fixed size so maximize/fullscreen works): sidebar
   modules = Home (Dictation: resident toggle, hotkey keycaps, "Open
-  dictation bar") / Settings (anchor sub-nav + Cleanup, Dictation,
-  Advanced, Danger zone cards) / Soon placeholders (History, Meetings,
-  Agents). Startup warms the resident bar hidden and Shutdown stops it;
+  dictation bar") / Meetings (live preview: Start/Stop, per-channel
+  meters, in-memory Parakeet transcript preview, not saved yet) / Settings
+  (anchor sub-nav + Cleanup, Dictation, Meetings, Advanced, Danger zone
+  cards) / Soon placeholders (History, Agents). Startup warms the resident
+  bar hidden and Shutdown stops it (and cancels active meeting preview);
   `State()` / `SetDictation(on)` / `OpenDictationBar()` manage the bar.
   Settings bindings: `LoadSettings()` (never returns secrets, only
   `keyStored` + env), `SaveCleanup`, `SaveDictation` (restarts bar on
   model/language change), `SaveMeetings` (persists
-  `meetings.system_audio_device`), `SaveAdvanced`, `SaveDanger`, `ApplyHotkey`
+  `meetings.system_audio_device`), `MeetingPreviewState` /
+  `StartMeetingPreview` / `StopMeetingPreview` (in-memory dual capture +
+  Parakeet preview, no store writes; `meeting-level` events),
+  `SaveAdvanced`, `SaveDanger`, `ApplyHotkey`
   (saves config + runtime bind in Flatpak; on host runs sibling
   `steno hotkey --install`), `DownloadModel`/`DeleteModel`, `FetchModels`
   (llm.ListModels with current form key), `TestCleanup` (current form
@@ -440,8 +452,10 @@ and [docs/research/overlay-dictation-architecture.md](docs/research/overlay-dict
   Dictation History deferred (shared `store/` exists now; dictation rows
   later as a session kind). Phase 2 capture/store foundation landed
   (`steno meet capture`, see [docs/meetings.md](docs/meetings.md)) with
-  final-pass chunked Parakeet ASR and Settings > Meetings system-audio
-  picker; next live pass + Meetings dashboard module, then Agents.
+  final-pass chunked Parakeet ASR, Settings > Meetings system-audio picker,
+  and active Meetings preview page (live channel meters + transcript
+  preview, not saved yet); next live transcript pass + persist sessions from
+  the page, then Agents.
 - **Cleanup follow-ups**: prompt tuning after real use, a filler-only
   toggle separate from LLM cleanup if still wanted, full multi-profile UI
   when a second feature (meeting notes) needs its own profile. Base

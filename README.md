@@ -122,8 +122,11 @@ stores a SQLite session row in `<data dir>/steno.db`, then runs final-pass
 Parakeet ASR (VAD spans, 10s windows with 1s overlap) into channel-labelled
 `segments`. Pick a specific output device in **Settings > Meetings**
 (`meetings.system_audio_device` in config, empty = follow system default).
-Re-run ASR with `./bin/steno meet transcribe -session <id>`. Details and the
-future auto-school ingest/auth seam:
+The sidebar **Meetings** page has a live preview: Start preview shows
+per-channel level meters for mic/system and Stop & transcribe shows both
+transcript previews without saving yet. Re-run saved ASR with
+`flatpak run --command=steno org.autoschool.Steno meet transcribe -session <id>`.
+Details and the future auto-school ingest/auth seam:
 [docs/meetings.md](docs/meetings.md).
 
 ## Flatpak (beta, Hyprland)
