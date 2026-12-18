@@ -395,10 +395,13 @@ func (a *App) startSession(target, device string) {
 	}()
 	// Build the live session directly (engine is warm).
 	var firstTick atomic.Bool // log the first preview latency once
+	tickLog := os.Getenv("STENO_TICK_LOG") != "0"
 	liveSess, err := a.eng.StartLive(live.Callbacks{
 		OnUpdate: func(snapshot string) {
 			if firstTick.CompareAndSwap(false, true) {
 				liveLog("first live update at +%v: %q", time.Since(t0).Round(time.Millisecond), snapshot)
+			} else if tickLog {
+				liveLog("tick +%v: %q", time.Since(t0).Round(time.Millisecond), snapshot)
 			}
 			a.emit("live", snapshot)
 		},
