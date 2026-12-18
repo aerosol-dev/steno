@@ -43,6 +43,14 @@ isn't running the socket doesn't exist and the press does nothing).
   First preview ~0.2–0.5s. `live.Stop()` VAD-segments then re-decodes the
   WHOLE recording for the final text (full accuracy). Details + failure
   modes: [docs/live-preview.md](docs/live-preview.md).
+- **LLM cleanup + dashboard**: `steno-settings` (launcher "steno
+  settings", `make settings`) is the settings app — LLM cleanup toggle,
+  OpenAI-compatible Base URL (`/v1`) + model + API key (key stored in the
+  OS keyring via `secret-tool`, never in config), plus a Test button.
+  When enabled, the panel runs the final transcript through
+  `llm.Clean` (config `cleanup.{enabled,profile}` + `llm[]` profile) before
+  delivery; raw text is the fallback. Key resolution: profile `key_env`
+  env first, then keyring account `llm:<profile>`.
 - **Delivery**: clipboard-ONLY (letter-typing retired after a held
   SUPER+SHIFT + synthetic letters fired Hyprland binds = session logout).
   `wl-copy` → **200ms grace** (`STENO_GRACE_MS` env override) → one uinput
@@ -93,34 +101,51 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
 
 ## Config
 
-- **File**: `~/.config/steno/config.json` — loaded by `internal/config`
-  (`Load`): Defaults → file overlay; a **missing file is fine** (defaults
-  apply), a **malformed file is an error** (typos must not silently no-op).
+- **File**: `~/.config/steno/config.json` — package `steno/config`
+  (`config/`, moved out of `internal/` so the panel/settings apps can
+  import it; `Load`, `Save`, `Validate`): Defaults → file overlay; a
+  **missing file is fine** (defaults apply), a **malformed file is an
+  error** (typos must not silently no-op).
   `Validate()` enforces invariants (engine command needs `{{.file}}`,
   asr.mode local|cloud, engines parakeet|whispercpp|cloud, sample_rate
-  16000, LLM profile names unique + URL ends `/v1`).
-- **Keys** (`internal/config/config.go`): `debug`, `daemon`, `hotkey`,
+  16000, LLM profile names unique + URL ends `/v1`, cleanup profile
+  defaults to "cleanup").
+- **Keys** (`config/config.go`): `debug`, `daemon`, `hotkey`,
   `model_path` (whisper), `sample_rate`, `language`, `llm[]`
-  {name,url,model,key_env}, `engine.command` (cli bridge, `{{.file}}`
-  placeholder, split on spaces — no shell), `asr.{mode,dictation,meetings,
-  parakeet_model_path,deliver,overlay}`.
-  `asr.deliver` (type/paste) and `asr.overlay` are relics — the live
-  resident owns delivery now.
+  {name,url,model,key_env}, `cleanup.{enabled,profile}` (LLM cleanup pass:
+  `profile` names an `llm[]` entry, default "cleanup"),
+  `engine.command` (cli bridge, `{{.file}}` placeholder, split on spaces —
+  no shell), `asr.{mode,dictation,meetings,parakeet_model_path,deliver,
+  overlay}`. `asr.deliver` (type/paste) and `asr.overlay` are relics — the
+  live resident owns delivery now.
+- **LLM cleanup (BYOK)**: when `cleanup.enabled`, the final transcript is
+  sent to the profile's OpenAI-compatible `/chat/completions` (package
+  `steno/llm`, 12 s timeout; prompt removes fillers/stutters, fixes
+  punctuation/homophones; strips `thinking` blocks; sends
+  `x-opencode-session` header for the opencode gateway). Any failure
+  delivers the RAW transcript (logged `cleanup skipped/failed`). Live
+  preview is never cleaned. API key resolution at use time: profile's
+  `key_env` env var first, then the OS keyring (package `steno/secrets`,
+  Linux = libsecret via `secret-tool`, attributes `service=steno
+  account=llm:<profile>`). The dashboard writes it to the keyring only —
+  never into config/logs.
 - **Runtime knobs read directly by the panel** (not in config.json):
   `STENO_GRACE_MS` (paste grace ms, default 200), `STENO_PORTAL_HOTKEY=1`
   (try dormant portal hotkey).
-- **Module seam**: `panel/` is its own Go module (`go.work` workspace).
-  It CANNOT import `internal/*`; shared code lives in public packages
-  (`steno` root interfaces, `live`, `livecontrol`, `paste`, `uinput`,
-  `audio`, `engine/*`, `sys/*`). The panel currently does NOT read
-  config.json (duplicates the model path default) — the dashboard/settings
-  work will need a public settings seam (or panel reads the JSON itself).
+- **Module seam**: `panel/` is its own Go module (`go.work` workspace,
+  import path `steno/panel` — allowed to import `steno/...` incl.
+  `internal/*` by the internal-prefix rule). Shared code: `steno` root
+  interfaces, `config`, `llm`, `secrets`, `live`, `livecontrol`, `paste`,
+  `uinput`, `audio`, `engine/*`, `sys/*`. `steno-live` now reads config
+  (`config.Load` at finalize for cleanup) — the model path is still a
+  flag/default.
 - **Not built yet**: DESIGN.md asks for a shipped JSON Schema + CI sync
   test (config structs ↔ schema) — no schema file or sync test exists in
   this repo yet. Env override nesting `STENO__SECTION__KEY` is also not
   wired in `config.go` (comment says "added in a later step").
-- **Secrets** (LLM keys, ingest token) resolve from the OS keyring / env
-  (`key_env`); never write secret values into config or logs.
+- **Secrets** (LLM keys, ingest token) resolve from the OS keyring
+  (`steno/secrets`) / env (`key_env`); never write secret values into
+  config or logs. Linux keyring = gnome-keyring via `secret-tool`.
 - Models in `$XDG_DATA_HOME/steno/models/`, runtime in
   `$XDG_RUNTIME_DIR/steno/`.
 
@@ -145,13 +170,28 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   `app.go` state machine + socket command handler, `layershell_linux.go`
   (dormant), `frontend/dist/` (vanilla HTML/CSS/JS: word-by-word reveal,
   scrollable transcript, real RMS waveform via `level` events).
+- `panel/settings/` — the **dashboard** Wails app (`steno-settings`,
+  window title "steno settings", floating 760×660 via window rule):
+  bindings `Load()` (SettingsView — never returns secrets, only
+  `keyStored`), `Save(SettingsInput)` (writes config.json + keyring),
+  `TestCleanup(sample)` (runs the sample through the saved profile).
+  First page: LLM cleanup toggle + Base URL (`/v1`) + Model + API key +
+  "Test cleanup". Frontend: `panel/settings/frontend/dist/`.
+- `config/` — Config/LLMProfile/CleanupConfig, Load/Save/Validate
+  (tests: `config/config_test.go`).
+- `llm/` — BYOK chat-completions client (`Clean(ctx, baseURL, model,
+  apiKey, text)`; tests via httptest).
+- `secrets/` — OS keyring facade (`Get/Set/Delete`, Linux `secret-tool`,
+  other-OS stubs).
 - `cmd/steno` — CLI: `record` (toggle only), `hotkey --install|--uninstall`
   (writes managed blocks: bind + rule in `dms/binds-user.lua`, autostart in
   `conf/autostart.lua`, desktop entry + icon; uninstall strips all + kills
   resident), `version`, `config`, `say`, `capture`, `asr-check`,
   `live-demo`. `cmd/stenod` — daemon (gated WIP).
 - `internal/record` — lockfile + SpawnChild + StopOverlayChild (signal 36
-  fallback); `internal/config`, `internal/hotkey`, `internal/clipboard`.
+  fallback); `internal/hotkey` (installer: managed binds/rule/autostart
+  blocks + desktop entries steno-live.desktop AND steno-settings.desktop,
+  window rules for steno-live and steno-settings), `internal/clipboard`.
 - Tests use fake engines; never touch user config/network/keyring.
   `live/live_test.go` pins first-word latency, silence gate, overlap strip.
 
@@ -186,6 +226,7 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
 ```
 make build      # bin/steno (CLI)
 make panel      # bin/steno-live (overlay; webkit2_41 tag, cgo flags from Makefile)
+make settings   # bin/steno-settings (dashboard; Wails, same tags)
 make test|vet   # all packages
 make dev        # 1s watcher rebuilding all binaries (docs/dev-loop.md)
 ```
@@ -216,14 +257,15 @@ and [docs/research/overlay-dictation-architecture.md](docs/research/overlay-dict
 
 ## Open items
 
-- **Settings/dashboard panel** (next): optional window app as steno's
-  home surface — settings (filler cleanup toggle, VAD sensitivity,
-  delivery/grace, hotkey), later history/meetings/agents. Needs a public
-  settings/config seam between the dashboard, `steno-live`, and the CLI.
-- **Filler-word cleanup** (`cleanup.fillers`): remove um/uh/er/hmm etc.
-  from the final transcript (config toggle, dashboard UI). Accuracy
-  limits left are Parakeet 0.6b quality (proper nouns: "Steno" →
-  "staying out"), not pipeline — see
+- **Settings/dashboard panel**: v1 exists — `panel/settings`
+  (`steno-settings`): LLM cleanup profile (BYOK URL/model/key into
+  keyring), Test button. Next pages: hotkey/VAD/grace settings, dictation
+  history, meetings, agents. Config seam is public (`steno/config`,
+  `steno/secrets`, `steno/llm`).
+- **Cleanup follow-ups**: still to do — filler-word-only toggle separate
+  from LLM cleanup (non-LLM filler strip?), prompt tuning after real use,
+  other profile types (meeting notes) in the dashboard. Base Parakeet 0.6b
+  quality limits remain (proper nouns "Steno" → "staying out") — see
   [docs/live-preview.md](docs/live-preview.md) failure-modes table.
 - Layer-shell overlay: implement a **phase-2 standalone GTK overlay** (no
   Wails): gtk-layer-shell, layer OVERLAY, keyboard NONE, anchors TOP,

@@ -32,13 +32,16 @@ import (
 
 	"steno"
 	"steno/audio"
+	"steno/config"
 	parakeet "steno/engine/parakeet"
 	"steno/internal/clipboard"
 	"steno/internal/hotkey"
 	"steno/internal/record"
 	"steno/live"
 	"steno/livecontrol"
+	"steno/llm"
 	"steno/paste"
+	"steno/secrets"
 )
 
 // Options configure the overlay. Preview mode fakes a session for design
@@ -500,6 +503,17 @@ func (a *App) finalText(text string) {
 		return
 	}
 
+	// OPTIONAL LLM CLEANUP (config: cleanup.enabled + llm profile assignment,
+	// BYOK — key from keyring or profile key_env). Removes filler words,
+	// fixes punctuation with sentence context. On any failure the raw
+	// transcript is delivered unchanged.
+	if cleaned, err := a.cleanupText(text); err != nil {
+		liveLog("cleanup skipped/failed (raw text delivered): %v", err)
+	} else if cleaned != "" {
+		liveLog("cleanup: %d → %d chars: %q", len(text), len(cleaned), cleaned)
+		text = cleaned
+	}
+
 	// Clipboard-only delivery (grill decision: typing retired).
 	prev := clipboard.Save()
 	if err := clipboard.Set(text); err != nil {
@@ -813,4 +827,45 @@ func saveDiagnosticAudio(pcm []byte) {
 		return
 	}
 	liveLog("saved diagnostic audio: %s (%d bytes)", p, len(pcm))
+}
+
+// cleanupText runs the optional LLM cleanup pass over the final transcript.
+// Returns ("", nil) when cleanup is disabled. Secrets resolve at use time:
+// the profile's key_env variable first, then the OS keyring (account
+// "llm:<profile>"). Any error → caller falls back to the raw transcript.
+func (a *App) cleanupText(text string) (string, error) {
+	cfg, err := config.Load("")
+	if err != nil {
+		return "", err
+	}
+	if !cfg.Cleanup.Enabled {
+		return "", nil
+	}
+	profile, ok := cfg.LLMByKey(cfg.Cleanup.Profile)
+	if !ok {
+		return "", fmt.Errorf("cleanup profile %q not configured (open steno settings)", cfg.Cleanup.Profile)
+	}
+	key := ""
+	source := ""
+	if profile.KeyEnv != "" {
+		if v := os.Getenv(profile.KeyEnv); v != "" {
+			key, source = v, "env:"+profile.KeyEnv
+		}
+	}
+	if key == "" {
+		if v, kerr := secrets.Get("llm:" + profile.Name); kerr == nil && v != "" {
+			key, source = v, "keyring"
+		}
+	}
+	if key == "" {
+		return "", fmt.Errorf("no API key for profile %q (set it in steno settings)", profile.Name)
+	}
+	liveLog("cleanup via %s model %s (profile %s, key from %s)", profile.URL, profile.Model, profile.Name, source)
+	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
+	defer cancel()
+	out, err := llm.Clean(ctx, profile.URL, profile.Model, key, text)
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(out), nil
 }

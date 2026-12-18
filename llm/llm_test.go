@@ -1,0 +1,53 @@
+package llm
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
+
+func TestClean(t *testing.T) {
+	var gotPath, gotAuth string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath = r.URL.Path
+		gotAuth = r.Header.Get("Authorization")
+		var req chatRequest
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			t.Errorf("bad request: %v", err)
+		}
+		if len(req.Messages) != 2 || req.Messages[0].Role != "system" || req.Messages[1].Content != "um so like hello" {
+			t.Errorf("unexpected messages: %+v", req.Messages)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"\u003cthink\u003ehmm\u003c/think\u003eSo, hello."}}]}`))
+	}))
+	defer srv.Close()
+
+	out, err := Clean(context.Background(), srv.URL+"/v1", "test-model", "sk-test", "um so like hello")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out != "So, hello." {
+		t.Fatalf("got %q", out)
+	}
+	if gotPath != "/v1/chat/completions" {
+		t.Fatalf("path %q", gotPath)
+	}
+	if gotAuth != "Bearer sk-test" {
+		t.Fatalf("auth %q", gotAuth)
+	}
+}
+
+func TestCleanErrors(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(401)
+		_, _ = w.Write([]byte(`{"error":{"message":"invalid api key"}}`))
+	}))
+	defer srv.Close()
+	if _, err := Clean(context.Background(), srv.URL+"/v1", "m", "k", "hi"); err == nil || !strings.Contains(err.Error(), "401") {
+		t.Fatalf("want 401 error, got %v", err)
+	}
+}

@@ -12,7 +12,7 @@ import (
 	"steno/engine/cli"
 	parakeetengine "steno/engine/parakeet"
 	whisperengine "steno/engine/whispercpp"
-	"steno/internal/config"
+	"steno/config"
 )
 
 // Valid reports whether name is a known local engine.

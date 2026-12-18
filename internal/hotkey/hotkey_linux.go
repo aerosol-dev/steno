@@ -87,6 +87,7 @@ func Uninstall(bindsPath, autostartPath string) error {
 	home, _ := os.UserHomeDir()
 	desktopFile := filepath.Join(home, ".local", "share", "applications", "steno-live.desktop")
 	_ = os.Remove(desktopFile)
+	_ = os.Remove(filepath.Join(home, ".local", "share", "applications", "steno-settings.desktop"))
 	_ = os.Remove(filepath.Join(home, ".local", "share", "icons", "hicolor", "scalable", "apps", "steno.svg"))
 	for _, f := range []string{bindsPath, autostartPath} {
 		raw, err := os.ReadFile(f)
@@ -134,6 +135,7 @@ func Install(bindsPath, autostartPath, exe string, p Parsed) (string, error) {
 		// resize request — it would pin the bar and block expand/collapse.
 		// Initial geometry comes from the app (440x54).
 		"hl.window_rule({ match = { class = \"steno-live\" }, float = true, pin = true })\n" +
+		"hl.window_rule({ match = { class = \"steno-settings\" }, float = true, size = { 760, 660 } })\n" +
 		endMarker + "\n"
 
 	var desktopPaths []string
@@ -161,6 +163,28 @@ func Install(bindsPath, autostartPath, exe string, p Parsed) (string, error) {
 		return "", err
 	}
 	desktopPaths = append(desktopPaths, desktopPath)
+
+	// Dashboard/settings launcher entry (steno-settings binary sits next
+	// to steno-live; only written when built).
+	settingsBin := filepath.Join(filepath.Dir(exe), "steno-settings")
+	if _, serr := os.Stat(settingsBin); serr == nil {
+		sdesktop := "[Desktop Entry]\n" +
+			"Type=Application\n" +
+			"Name=steno settings\n" +
+			"GenericName=Dictation settings\n" +
+			"Comment=steno dashboard \u2014 LLM cleanup, models, API keys\n" +
+			"Exec=" + settingsBin + "\n" +
+			"Icon=steno\n" +
+			"Terminal=false\n" +
+			"Categories=Settings;Utility;\n" +
+			"Keywords=steno;settings;dictation;cleanup;llm;\n" +
+			"StartupNotify=false\n"
+		spath := filepath.Join(desktopDir, "steno-settings.desktop")
+		if err := os.WriteFile(spath, []byte(sdesktop), 0o644); err != nil {
+			return "", err
+		}
+		desktopPaths = append(desktopPaths, spath)
+	}
 
 	// App icon: dark pill + emerald waveform (same shape as the overlay).
 	iconDir := filepath.Join(home, ".local", "share", "icons", "hicolor", "scalable", "apps")

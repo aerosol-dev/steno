@@ -15,7 +15,7 @@ export CGO_LDFLAGS := -L$(TOOLCHAIN)/lib -lwhisper -lparakeet -Wl,-rpath,$(TOOLC
 export GOFLAGS :=
 export CGO_ENABLED := 1
 
-.PHONY: build daemon panel test vet dev hooks all
+.PHONY: build daemon panel settings test vet dev hooks all
 
 build:
 	go build -ldflags "$(LDFLAGS_VERSION)" -o bin/steno ./cmd/steno
@@ -25,6 +25,9 @@ daemon:
 
 panel:
 	cd panel && CGO_CFLAGS="-I$(TOOLCHAIN)/include" CGO_LDFLAGS="-L$(TOOLCHAIN)/lib -lwhisper -lparakeet -Wl,-rpath,$(TOOLCHAIN)/lib" go build -tags "desktop,production,webkit2_41" -ldflags "-X main.version=$(VERSION)" -o ../bin/steno-live .
+
+settings:
+	cd panel && CGO_CFLAGS="-I$(TOOLCHAIN)/include" CGO_LDFLAGS="-L$(TOOLCHAIN)/lib -Wl,-rpath,$(TOOLCHAIN)/lib" go build -tags "desktop,production,webkit2_41" -ldflags "-X main.version=$(VERSION)" -o ../bin/steno-settings ./settings
 
 test:
 	go test ./...

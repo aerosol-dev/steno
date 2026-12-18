@@ -29,7 +29,7 @@ import (
 
 	"steno"
 	"steno/audio"
-	"steno/internal/config"
+	"steno/config"
 	"steno/internal/engines"
 	"steno/internal/hotkey"
 	"steno/internal/record"

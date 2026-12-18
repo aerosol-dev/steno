@@ -65,9 +65,20 @@ type Config struct {
 	SampleRate int    `json:"sample_rate"`
 	Language   string `json:"language"`
 
-	LLM    []LLMProfile `json:"llm"`
-	Engine EngineConfig `json:"engine"`
-	Asr    AsrConfig    `json:"asr"`
+	LLM     []LLMProfile  `json:"llm"`
+	Cleanup CleanupConfig `json:"cleanup"`
+	Engine  EngineConfig  `json:"engine"`
+	Asr     AsrConfig     `json:"asr"`
+}
+
+// CleanupConfig controls the optional LLM cleanup pass over the final
+// dictation transcript (design: BYOK profile assigned per feature).
+// Enabled=false keeps the raw Parakeet text. Profile names an entry in
+// LLM (default "cleanup"). The API key never lives here — it resolves
+// from the OS keyring (secrets.Get) or the profile's KeyEnv variable.
+type CleanupConfig struct {
+	Enabled bool   `json:"enabled"`
+	Profile string `json:"profile,omitempty"` // llm profile name, default "cleanup"
 }
 
 // AsrConfig selects where transcription runs. "local" = whisper.cpp
@@ -158,6 +169,7 @@ func Defaults() *Config {
 		Language:   "en",
 		Engine:     EngineConfig{Command: "/mnt/dev/Repos/steno/third_party/whisper.cpp/build/bin/parakeet-cli -m " + DefaultParakeetModelPath() + " {{.file}}"},
 		Asr:        AsrConfig{Mode: "local", Dictation: "parakeet", Meetings: "whispercpp", ParakeetModelPath: DefaultParakeetModelPath()},
+		Cleanup:    CleanupConfig{Enabled: false, Profile: "cleanup"},
 	}
 }
 
@@ -234,6 +246,9 @@ func (c *Config) Validate() error {
 	if c.Language == "" {
 		c.Language = "en"
 	}
+	if c.Cleanup.Profile == "" {
+		c.Cleanup.Profile = "cleanup"
+	}
 	if c.SampleRate != 16000 {
 		return fmt.Errorf("sample_rate must be 16000 in v1 (engine contract), got %d", c.SampleRate)
 	}
@@ -265,4 +280,27 @@ func (c *Config) LLMByKey(name string) (LLMProfile, bool) {
 		}
 	}
 	return LLMProfile{}, false
+}
+
+// Save writes the config back to path ("" = default location), pretty
+// printed with 0600 perms. Secrets never go here (see CleanupConfig).
+func Save(path string, c *Config) error {
+	if path == "" {
+		p, err := DefaultConfigPath()
+		if err != nil {
+			return err
+		}
+		path = p
+	}
+	if err := c.Validate(); err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	b, err := json.MarshalIndent(c, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, append(b, '\n'), 0o600)
 }

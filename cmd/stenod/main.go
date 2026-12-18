@@ -14,7 +14,7 @@ import (
 	"log/slog"
 	"os"
 
-	"steno/internal/config"
+	"steno/config"
 	"steno/internal/daemon"
 	"steno/internal/engines"
 )
