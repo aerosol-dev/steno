@@ -41,19 +41,8 @@ func TestFirstWordsAppearQuickly(t *testing.T) {
 	}
 	defer sess.Stop()
 
-	// feed audio in real time: 20ms chunks every 20ms (like capture).
-	// Non-silent tone so the speech-energy gate admits the window.
-	go func() {
-		chunk := make([]byte, 640) // 20ms @16kHz s16 mono
-		for i := 0; i < 50; i++ {
-			for s := 0; s < 320; s++ {
-				v := int16(4000 * math.Sin(2*math.Pi*220*float64(i*320+s)/16000))
-				binary.LittleEndian.PutUint16(chunk[s*2:], uint16(v))
-			}
-			sess.Feed(chunk)
-			time.Sleep(20 * time.Millisecond)
-		}
-	}()
+	// feed speech-like audio in real time: 20ms chunks every 20ms (like capture).
+	go func() { feedTone(sess, tonePCM(1.0), 640) }()
 
 	select {
 	case <-updates:
@@ -134,29 +123,43 @@ func TestSilenceGateBlocksHallucinations(t *testing.T) {
 	sess.Stop()
 }
 
+// tonePCM: speech-like synthetic audio — 220Hz carrier with a 2.5Hz
+// syllable-ish amplitude envelope (0.4..1.0). Variance matters: the
+// adaptive VAD threshold is p10(frameRMS)×2.2, so a CONSTANT-amplitude
+// tone would sit above its own noise floor and be gated out.
 func tonePCM(sec float64) []byte {
 	n := int(16000 * sec)
 	buf := make([]byte, n*2)
 	for i := 0; i < n; i++ {
-		v := int16(4000 * math.Sin(2*math.Pi*220*float64(i)/16000))
+		t := float64(i) / 16000
+		env := math.Abs(math.Sin(2 * math.Pi * 2.5 * t)) // 0..1, zero dips
+		v := int16(4000 * env * math.Sin(2*math.Pi*220*t))
 		binary.LittleEndian.PutUint16(buf[i*2:], uint16(v))
 	}
 	return buf
 }
 
+// feedTone feeds a generated speech-like buffer in real-time 20ms chunks.
+func feedTone(sess *Session, buf []byte, chunkBytes int) {
+	for off := 0; off+chunkBytes <= len(buf); off += chunkBytes {
+		sess.Feed(buf[off : off+chunkBytes])
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
 func TestSpeechSegmentsSplitsOnLongSilence(t *testing.T) {
 	pcm := append(append(tonePCM(0.5), make([]byte, 32000)...), tonePCM(0.5)...)
-	segs := speechSegments(pcm, 16000)
+	segs := speechSegments(pcm, 16000, voiceFrameRMS)
 	if len(segs) != 2 {
 		t.Fatalf("got %d segments, want 2", len(segs))
 	}
 	// each piece ~0.5s + 0.16s padding
 	for i, s := range segs {
-		if len(s) < 15000 || len(s) > 22000 {
-			t.Errorf("seg %d len %d, want ~0.5s + padding", i, len(s))
+		if l := s.end - s.start; l < 15000 || l > 22000 {
+			t.Errorf("seg %d len %d, want ~0.5s + padding", i, l)
 		}
 	}
-	if n := speechSegments(make([]byte, 32000), 16000); n != nil {
+	if n := speechSegments(make([]byte, 32000), 16000, voiceFrameRMS); n != nil {
 		t.Fatalf("silence returned %d segments, want nil", len(n))
 	}
 }
@@ -239,13 +242,7 @@ func TestProgressivePartialsNeverDuplicate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	go func() {
-		chunk := tonePCM(0.02)
-		for i := 0; i < 120; i++ { // 2.4s
-			sess.Feed(chunk)
-			time.Sleep(20 * time.Millisecond)
-		}
-	}()
+	go func() { feedTone(sess, tonePCM(2.4), 640) }()
 	time.Sleep(2600 * time.Millisecond)
 	mu.Lock()
 	got := append([]string(nil), snaps...)
@@ -272,7 +269,7 @@ type trailingHallucTx struct{}
 func (trailingHallucTx) Transcribe(_ context.Context, pcm []byte, _ steno.AudioFormat) (steno.Transcript, error) {
 	text := "hello"
 	tail := len(pcm) - 8000 // last 250ms at 16kHz s16
-	if tail > 0 && voicedFrames(pcm[tail:]) == 0 {
+	if tail > 0 && voicedFrames(pcm[tail:], voiceFrameRMS) == 0 {
 		text = "hello Yeah."
 	}
 	return steno.Transcript{Text: text, Segments: []steno.Segment{{Text: text}}}, nil
@@ -293,12 +290,8 @@ func TestLiveTickTrimsTrailingSilence(t *testing.T) {
 		t.Fatal(err)
 	}
 	go func() {
-		tone := tonePCM(0.02)
+		feedTone(sess, tonePCM(0.5), 640)
 		sil := make([]byte, 640)
-		for i := 0; i < 25; i++ { // 0.5s speech
-			sess.Feed(tone)
-			time.Sleep(20 * time.Millisecond)
-		}
 		for i := 0; i < 60; i++ { // 1.2s silence after stopping
 			sess.Feed(sil)
 			time.Sleep(20 * time.Millisecond)
