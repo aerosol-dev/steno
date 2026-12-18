@@ -61,7 +61,6 @@
         <div class="row head">
           <div>
             <h2>Dictation bar <span id="residentPill" class="pill off"><span id="residentText">off</span></span></h2>
-            <p class="hint">Warm and hidden until a session starts. The bar runs while steno is open and stops when the app closes.</p>
           </div>
           <label class="switch" title="Turn the resident dictation bar on/off">
             <input id="dictOn" type="checkbox">
@@ -107,7 +106,7 @@
         <div class="row head">
           <div>
             <h2>LLM cleanup</h2>
-            <p class="hint">Run the final transcript through an OpenAI-compatible model to remove filler words (“um”, “uh”), stutters, and fix punctuation/homophones with context. If anything fails the raw transcript is delivered.</p>
+            <p class="hint">Clean up dictation with an LLM before pasting. Falls back to the raw text if it fails.</p>
           </div>
           <label class="switch" title="Enable LLM cleanup">
             <input id="enabled" type="checkbox">
@@ -122,14 +121,17 @@
         <label class="field">
           <span>Model <em id="modelsState"></em></span>
           <div class="row field-row">
-            <input id="model" list="modelOptions" placeholder="e.g. deepseek-v4.1-flash" spellcheck="false" autocomplete="off">
-            <button id="fetchModels" class="ghost" title="Fetch available models from the endpoint using the key">Fetch</button>
+            <div class="select combobox" id="modelCombo">
+              <input id="model" placeholder="e.g. deepseek-v4.1-flash" spellcheck="false" autocomplete="off" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="modelComboList">
+              <svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <ul class="listbox" id="modelComboList" role="listbox" hidden></ul>
+            </div>
+            <button id="fetchModels" class="ghost" title="Fetch model list from the endpoint">Fetch</button>
           </div>
-          <datalist id="modelOptions"></datalist>
         </label>
         <label class="field">
-          <span>API key <em id="keyState" class="badge"></em></span>
-          <input id="apikey" type="password" placeholder="paste a key, stored in the OS keyring, never in config" autocomplete="off">
+          <span>API key</span>
+          <input id="apikey" type="password" placeholder="API key" autocomplete="off">
         </label>
 
         <div class="row actions">
@@ -168,10 +170,16 @@
           <input id="language" placeholder="en" spellcheck="false" autocomplete="off">
         </label>
 
-        <label class="field">
+        <div class="field">
           <span>Dictation model <em>Parakeet .bin from the models folder</em></span>
-          <select id="modelPath"></select>
-        </label>
+          <div class="select" id="dictModelSelect">
+            <button type="button" class="select-trigger" id="modelPathTrigger" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="modelPathList">
+              <span class="select-value" id="modelPathValue"></span>
+              <svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+            <ul class="listbox" id="modelPathList" role="listbox" hidden></ul>
+          </div>
+        </div>
 
         <div class="row actions">
           <button id="saveDictation" class="primary">Save</button>
@@ -196,10 +204,13 @@
         </label>
         <div class="field">
           <span>ASR mode</span>
-          <select id="asrMode" disabled>
-            <option value="local">Local</option>
-            <option value="cloud">Cloud (coming soon)</option>
-          </select>
+          <div class="select" id="asrModeSelect">
+            <button type="button" class="select-trigger" id="asrModeTrigger" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="asrModeList">
+              <span class="select-value" id="asrModeValue">Local</span>
+              <svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+            <ul class="listbox" id="asrModeList" role="listbox" hidden></ul>
+          </div>
         </div>
         <div class="field readonly-row">
           <span>Engines <em>read-only for now</em></span>

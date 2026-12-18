@@ -72,6 +72,175 @@ function updateAnchorHighlight() {
 }
 $('main').addEventListener('scroll', updateAnchorHighlight);
 
+// ---------------- helpers ----------------
+function setStatus(el, msg, kind) {
+  el.textContent = msg || '';
+  el.className = 'status' + (kind ? ' ' + kind : '');
+}
+
+function basename(p) {
+  const parts = String(p || '').split('/');
+  return parts[parts.length - 1] || p;
+}
+
+function el(tag, cls, text) {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text !== undefined) n.textContent = text;
+  return n;
+}
+
+// ---------------- custom select (auto-school kit pattern) ----------------
+// Trigger button + listbox: chevron rotates while open, selected option is
+// highlighted, keyboard arrows/Home/End/Enter/Escape work like a native list.
+function makeSelect(root, onChange) {
+  const trigger = root.querySelector('.select-trigger');
+  const valueEl = root.querySelector('.select-value');
+  const list = root.querySelector('.listbox');
+  let options = [];
+  let value = '';
+  let active = -1;
+  let open = false;
+
+  function labelFor(v) {
+    const o = options.find((x) => x.value === v);
+    return o ? o.label : (v || '');
+  }
+
+  function render() {
+    list.innerHTML = '';
+    options.forEach((o, i) => {
+      const li = el('li', 'opt' + (o.disabled ? ' disabled' : ''), o.label);
+      li.id = list.id + '-opt-' + i;
+      li.setAttribute('role', 'option');
+      li.setAttribute('aria-selected', String(o.value === value));
+      if (o.disabled) li.setAttribute('aria-disabled', 'true');
+      li.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (o.disabled) return;
+        pick(o.value);
+        close();
+        trigger.focus();
+      });
+      li.addEventListener('mouseenter', () => {
+        if (!o.disabled) setActive(i, false);
+      });
+      list.appendChild(li);
+    });
+  }
+
+  function setActive(i, scroll) {
+    if (i < 0 || i >= options.length) return;
+    if (options[i].disabled) return;
+    active = i;
+    [...list.children].forEach((li, idx) => li.classList.toggle('active', idx === i));
+    trigger.setAttribute('aria-activedescendant', list.id + '-opt-' + i);
+    if (scroll) list.children[i].scrollIntoView({ block: 'nearest' });
+  }
+
+  function step(dir) {
+    if (!options.length) return;
+    let i = active;
+    for (let n = 0; n < options.length; n++) {
+      i = (i + dir + options.length) % options.length;
+      if (!options[i].disabled) {
+        setActive(i, true);
+        return;
+      }
+    }
+  }
+
+  function pick(v) {
+    value = v;
+    trigger.setAttribute('aria-selected', 'true');
+    valueEl.textContent = labelFor(v);
+    render();
+    if (onChange) onChange(v);
+  }
+
+  function openList() {
+    if (open || !options.length) return;
+    open = true;
+    trigger.setAttribute('aria-expanded', 'true');
+    list.hidden = false;
+    render();
+    let start = options.findIndex((o) => o.value === value && !o.disabled);
+    if (start < 0) start = options.findIndex((o) => !o.disabled);
+    setActive(start, true);
+  }
+
+  function close() {
+    if (!open) return;
+    open = false;
+    trigger.setAttribute('aria-expanded', 'false');
+    list.hidden = true;
+    trigger.removeAttribute('aria-activedescendant');
+    active = -1;
+    [...list.children].forEach((li) => li.classList.remove('active'));
+  }
+
+  trigger.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (open) close(); else openList();
+  });
+
+  trigger.addEventListener('keydown', (e) => {
+    switch (e.key) {
+      case 'ArrowDown':
+      case 'ArrowUp':
+        e.preventDefault();
+        if (!open) {
+          openList();
+        } else {
+          step(e.key === 'ArrowDown' ? 1 : -1);
+        }
+        break;
+      case 'Home':
+        if (open) { e.preventDefault(); setActive(0, true); }
+        break;
+      case 'End':
+        if (open) { e.preventDefault(); setActive(options.length - 1, true); }
+        break;
+      case 'Enter':
+      case ' ':
+        e.preventDefault();
+        if (!open) {
+          openList();
+        } else if (active >= 0 && !options[active].disabled) {
+          pick(options[active].value);
+          close();
+        }
+        break;
+      case 'Escape':
+        if (open) { e.preventDefault(); close(); }
+        break;
+    }
+  });
+
+  list.addEventListener('keydown', (e) => trigger.dispatchEvent(new KeyboardEvent('keydown', { key: e.key, bubbles: false })));
+
+  document.addEventListener('click', () => close());
+
+  return {
+    setOptions(opts, selected) {
+      options = opts || [];
+      value = selected !== undefined && selected !== '' ? selected : (options[0] ? options[0].value : '');
+      render();
+      valueEl.textContent = labelFor(value);
+      trigger.setAttribute('aria-selected', 'true');
+    },
+    setValue(v) {
+      value = v;
+      render();
+      valueEl.textContent = labelFor(v);
+    },
+    getValue() {
+      return value;
+    },
+    close,
+  };
+}
+
 // ---------------- home: dictation ----------------
 function renderDictation(st) {
   const running = !!st.resident;
@@ -81,17 +250,11 @@ function renderDictation(st) {
 
   if (st.hotkey) {
     const keys = st.hotkey.split('+').map((s) => s.trim()).filter(Boolean);
-    const el = $('hotkeyKeys');
-    el.innerHTML = '';
-    keys.forEach((k, i) => {
-      if (i) {
-        const plus = document.createElement('span');
-        plus.textContent = '+';
-        el.appendChild(plus);
-      }
-      const kbd = document.createElement('kbd');
-      kbd.textContent = k.toUpperCase();
-      el.appendChild(kbd);
+    const k = $('hotkeyKeys');
+    k.innerHTML = '';
+    keys.forEach((key, i) => {
+      if (i) k.appendChild(el('span', '', '+'));
+      k.appendChild(el('kbd', '', key.toUpperCase()));
     });
   }
 
@@ -138,61 +301,105 @@ $('openBar').addEventListener('click', async () => {
   }
 });
 
-// ---------------- helpers ----------------
-function setStatus(el, msg, kind) {
-  el.textContent = msg || '';
-  el.className = 'status' + (kind ? ' ' + kind : '');
-}
+// ---------------- settings controls ----------------
+const dictModelSelect = makeSelect($('dictModelSelect'));
+const asrModeSelectRoot = $('asrModeSelect');
+// ASR mode is a stub control: Local works, Cloud shows as coming soon.
+const asrModeSelect = makeSelect(asrModeSelectRoot, (v) => {
+  if (v !== 'local') asrModeSelect.setValue('local');
+});
 
-function basename(p) {
-  const parts = String(p || '').split('/');
-  return parts[parts.length - 1] || p;
-}
+// Cleanup model combobox: editable input + suggestions from the endpoint.
+let comboModels = [];
+let comboActive = -1;
+let comboOpen = false;
 
-function renderKeyState(stored) {
-  const b = $('keyState');
-  if (stored) {
-    b.textContent = 'stored in keyring';
-    b.className = 'badge';
-  } else {
-    b.textContent = 'no key stored';
-    b.className = 'badge none';
-  }
-}
-
-// ---------------- settings: load ----------------
-function fillModels(models, current) {
-  const sel = $('modelPath');
-  sel.innerHTML = '';
-  const list = models && models.length ? models.slice() : [];
-  if (current && !list.includes(current)) list.push(current);
-  if (!list.length) {
-    const opt = document.createElement('option');
-    opt.value = current || '';
-    opt.textContent = current ? basename(current) : '(no models found)';
-    sel.appendChild(opt);
+function renderCombo() {
+  const list = $('modelComboList');
+  const q = $('model').value.trim().toLowerCase();
+  const items = comboModels.filter((m) => !q || m.toLowerCase().includes(q));
+  list.innerHTML = '';
+  comboActive = -1;
+  if (!items.length) {
+    list.hidden = true;
+    $('model').setAttribute('aria-expanded', 'false');
+    comboOpen = false;
     return;
   }
-  list.forEach((p) => {
-    const opt = document.createElement('option');
-    opt.value = p;
-    opt.textContent = basename(p);
-    opt.title = p;
-    sel.appendChild(opt);
+  items.forEach((m, i) => {
+    const li = el('li', 'opt', m);
+    li.id = 'modelCombo-opt-' + i;
+    li.setAttribute('role', 'option');
+    li.setAttribute('aria-selected', String(m === $('model').value));
+    li.addEventListener('click', (e) => {
+      e.stopPropagation();
+      $('model').value = m;
+      closeCombo();
+    });
+    li.addEventListener('mouseenter', () => setComboActive(i));
+    list.appendChild(li);
   });
-  sel.value = current || list[0];
+  list.hidden = false;
+  $('model').setAttribute('aria-expanded', 'true');
+  comboOpen = true;
+  return items;
 }
 
-function fillDatalist(models) {
-  const dl = $('modelOptions');
-  dl.innerHTML = '';
-  (models || []).forEach((id) => {
-    const opt = document.createElement('option');
-    opt.value = id;
-    dl.appendChild(opt);
-  });
+function setComboActive(i) {
+  const list = $('modelComboList');
+  if (i < 0 || i >= list.children.length) return;
+  comboActive = i;
+  [...list.children].forEach((li, idx) => li.classList.toggle('active', idx === i));
+  $('model').setAttribute('aria-activedescendant', list.children[i].id);
+  list.children[i].scrollIntoView({ block: 'nearest' });
 }
 
+function closeCombo() {
+  comboOpen = false;
+  $('modelComboList').hidden = true;
+  $('model').setAttribute('aria-expanded', 'false');
+  $('model').removeAttribute('aria-activedescendant');
+  comboActive = -1;
+}
+
+$('model').addEventListener('focus', () => {
+  if (comboModels.length) renderCombo();
+});
+$('model').addEventListener('input', () => {
+  if (comboModels.length) renderCombo();
+});
+$('model').addEventListener('keydown', (e) => {
+  const list = $('modelComboList');
+  const n = list.children.length;
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    if (!comboOpen) {
+      if (comboModels.length) { e.preventDefault(); renderCombo(); }
+      return;
+    }
+    if (!n) return;
+    e.preventDefault();
+    let i = comboActive;
+    const dir = e.key === 'ArrowDown' ? 1 : -1;
+    for (let k = 0; k < n; k++) {
+      i = (i + dir + n) % n;
+      setComboActive(i);
+      break;
+    }
+  } else if (e.key === 'Enter') {
+    if (comboOpen && comboActive >= 0) {
+      e.preventDefault();
+      $('model').value = list.children[comboActive].textContent;
+      closeCombo();
+    }
+  } else if (e.key === 'Escape') {
+    closeCombo();
+  }
+});
+document.addEventListener('click', (e) => {
+  if (!$('modelCombo').contains(e.target)) closeCombo();
+});
+
+// ---------------- settings: load ----------------
 function renderHotkeySection(v) {
   const env = v.env || {};
   $('hotkeyEnv').textContent = env.desktop && env.desktop !== 'unknown'
@@ -210,17 +417,11 @@ function renderHotkeySection(v) {
     $('hotkeyNote').classList.remove('hidden');
     $('hotkeyNote').textContent = env.hotkeyNote || '';
     const keys = (v.dictation.hotkey || '').split('+').map((s) => s.trim()).filter(Boolean);
-    const el = $('hotkeyReadonly');
-    el.innerHTML = '';
-    keys.forEach((k, i) => {
-      if (i) {
-        const plus = document.createElement('span');
-        plus.textContent = '+';
-        el.appendChild(plus);
-      }
-      const kbd = document.createElement('kbd');
-      kbd.textContent = k.toUpperCase();
-      el.appendChild(kbd);
+    const k = $('hotkeyReadonly');
+    k.innerHTML = '';
+    keys.forEach((key, i) => {
+      if (i) k.appendChild(el('span', '', '+'));
+      k.appendChild(el('kbd', '', key.toUpperCase()));
     });
   }
 }
@@ -238,18 +439,27 @@ async function loadSettings() {
     $('enabled').checked = !!v.cleanup.enabled;
     $('url').value = v.cleanup.url || '';
     $('model').value = v.cleanup.model || '';
-    renderKeyState(!!v.cleanup.keyStored);
+    // A stored key is never sent back into the UI. An empty field means
+    // "keep the saved key", so the placeholder tells the user one is saved.
+    $('apikey').placeholder = v.cleanup.keyStored ? 'key saved' : 'API key';
 
     // dictation
     renderHotkeySection(v);
     $('language').value = v.dictation.language || 'en';
-    fillModels(v.dictation.models, v.dictation.modelPath);
+    const currentModel = v.dictation.modelPath || '';
+    dictModelSelect.setOptions(
+      (v.dictation.models || []).map((p) => ({ value: p, label: basename(p) })),
+      currentModel
+    );
 
     // advanced
     $('engineCommand').value = v.advanced.engineCommand || '';
     $('whisperModelPath').value = v.advanced.whisperModelPath || '';
     $('debug').checked = !!v.advanced.debug;
-    $('asrMode').value = v.advanced.asrMode === 'cloud' ? 'cloud' : 'local';
+    asrModeSelect.setOptions([
+      { value: 'local', label: 'Local' },
+      { value: 'cloud', label: 'Cloud (coming soon)', disabled: true },
+    ], v.advanced.asrMode === 'cloud' ? 'cloud' : 'local');
     $('asrDictation').textContent = v.advanced.asrDictation || '';
     $('asrMeetings').textContent = v.advanced.asrMeetings || '';
 
@@ -298,11 +508,13 @@ async function fetchModels() {
       $('modelsState').textContent = res.error;
       return;
     }
-    fillDatalist(res.models);
-    $('modelsState').textContent = res.models.length + ' models';
-    if (!$('model').value && res.models.length) {
-      $('model').value = res.models[0];
+    comboModels = res.models || [];
+    $('modelsState').textContent = comboModels.length + ' models';
+    if (!$('model').value && comboModels.length) {
+      $('model').value = comboModels[0];
     }
+    renderCombo();
+    $('model').focus();
   } catch (e) {
     $('modelsState').textContent = String(e);
   } finally {
@@ -345,7 +557,7 @@ async function saveDictation() {
   try {
     const err = await window.go.main.App.SaveDictation({
       language: $('language').value.trim(),
-      modelPath: $('modelPath').value,
+      modelPath: dictModelSelect.getValue(),
     });
     if (err) {
       setStatus($('dictationStatus'), err, 'err');
