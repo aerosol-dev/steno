@@ -43,8 +43,12 @@ isn't running the socket doesn't exist and the press does nothing).
   First preview ~0.2–0.5s. `live.Stop()` VAD-segments then re-decodes the
   WHOLE recording for the final text (full accuracy). Details + failure
   modes: [docs/live-preview.md](docs/live-preview.md).
-- **LLM cleanup + dashboard**: `steno-settings` (launcher "steno
-  settings", `make settings`) is the settings app — LLM cleanup toggle,
+- **Dashboard + LLM cleanup**: one desktop app — `steno-dashboard`
+  (launcher "steno", `make dashboard`): sidebar modules Home (dictation),
+  Settings, and Soon placeholders (History, Meetings, Agents). Home has a
+  Dictation card: on/off toggle for the resident bar (starts/stops
+  `steno-live` via its control socket), hotkey keycaps, "Open dictation
+  bar" button (same toggle as the hotkey). Settings = LLM cleanup toggle,
   OpenAI-compatible Base URL (`/v1`) + model + API key (key stored in the
   OS keyring via `secret-tool`, never in config), plus a Test button.
   When enabled, the panel runs the final transcript through
@@ -170,13 +174,18 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   `app.go` state machine + socket command handler, `layershell_linux.go`
   (dormant), `frontend/dist/` (vanilla HTML/CSS/JS: word-by-word reveal,
   scrollable transcript, real RMS waveform via `level` events).
-- `panel/settings/` — the **dashboard** Wails app (`steno-settings`,
-  window title "steno settings", floating 760×660 via window rule):
-  bindings `Load()` (SettingsView — never returns secrets, only
-  `keyStored`), `Save(SettingsInput)` (writes config.json + keyring),
-  `TestCleanup(sample)` (runs the sample through the saved profile).
-  First page: LLM cleanup toggle + Base URL (`/v1`) + Model + API key +
-  "Test cleanup". Frontend: `panel/settings/frontend/dist/`.
+- `panel/dashboard/` — the **steno desktop app** (`steno-dashboard`,
+  window title "steno", floating 960×660 via window rule): sidebar
+  modules = Home (Dictation: resident toggle, hotkey keycaps, "Open
+  dictation bar") / Settings (LLM cleanup + Test) / Soon placeholders
+  (History, Meetings, Agents). Bindings: `State()` /
+  `SetDictation(on)` (spawn sibling `steno-live` detached via
+  `detach_linux.go` Setsid, or `SendQuit`; waits for the socket) /
+  `OpenDictationBar()` (start resident if needed + `SendToggle`),
+  `LoadSettings()` (SettingsView — never returns secrets, only
+  `keyStored`), `SaveSettings(SettingsInput)` (config.json + keyring),
+  `TestCleanup(sample)`. Frontend: `panel/dashboard/frontend/dist/`
+  (vanilla HTML/CSS/JS, pages switched by nav).
 - `config/` — Config/LLMProfile/CleanupConfig, Load/Save/Validate
   (tests: `config/config_test.go`).
 - `llm/` — BYOK chat-completions client (`Clean(ctx, baseURL, model,
@@ -190,8 +199,9 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   `live-demo`. `cmd/stenod` — daemon (gated WIP).
 - `internal/record` — lockfile + SpawnChild + StopOverlayChild (signal 36
   fallback); `internal/hotkey` (installer: managed binds/rule/autostart
-  blocks + desktop entries steno-live.desktop AND steno-settings.desktop,
-  window rules for steno-live and steno-settings), `internal/clipboard`.
+  blocks + desktop entries: steno-dashboard.desktop = visible "steno"
+  launcher, steno-live.desktop = NoDisplay helper for the portal router;
+  window rules for steno-live and steno-dashboard), `internal/clipboard`.
 - Tests use fake engines; never touch user config/network/keyring.
   `live/live_test.go` pins first-word latency, silence gate, overlap strip.
 
@@ -226,7 +236,7 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
 ```
 make build      # bin/steno (CLI)
 make panel      # bin/steno-live (overlay; webkit2_41 tag, cgo flags from Makefile)
-make settings   # bin/steno-settings (dashboard; Wails, same tags)
+make dashboard  # bin/steno-dashboard (dashboard app; Wails, same tags)
 make test|vet   # all packages
 make dev        # 1s watcher rebuilding all binaries (docs/dev-loop.md)
 ```
@@ -257,11 +267,12 @@ and [docs/research/overlay-dictation-architecture.md](docs/research/overlay-dict
 
 ## Open items
 
-- **Settings/dashboard panel**: v1 exists — `panel/settings`
-  (`steno-settings`): LLM cleanup profile (BYOK URL/model/key into
-  keyring), Test button. Next pages: hotkey/VAD/grace settings, dictation
-  history, meetings, agents. Config seam is public (`steno/config`,
-  `steno/secrets`, `steno/llm`).
+- **Dashboard modules**: scaffold exists — `panel/dashboard`
+  (`steno-dashboard`): Home/Dictation (toggle resident + open bar),
+  Settings (LLM cleanup BYOK + Test), placeholders History/Meetings/
+  Agents. Next: wire Settings delivery/hotkey/VAD knobs, build the History
+  and Meetings modules, decide whether icon/launcher install should also
+  autostart the dashboard.
 - **Cleanup follow-ups**: still to do — filler-word-only toggle separate
   from LLM cleanup (non-LLM filler strip?), prompt tuning after real use,
   other profile types (meeting notes) in the dashboard. Base Parakeet 0.6b

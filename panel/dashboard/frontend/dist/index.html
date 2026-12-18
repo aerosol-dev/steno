@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>steno</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="brand">
+      <span class="dot"></span>
+      <span class="brand-name">steno</span>
+    </div>
+
+    <nav>
+      <button class="nav-item active" data-page="home">
+        <svg viewBox="0 0 16 16"><path d="M2 8.5 6 4l2.5 2.5L12 3l2 2v7.5H2z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>
+        Home
+      </button>
+      <button class="nav-item" data-page="settings">
+        <svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.4" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M8 1.8v1.6M8 12.6v1.6M1.8 8h1.6M12.6 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M12.4 3.6l-1.1 1.1M4.7 11.3l-1.1 1.1" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+        Settings
+      </button>
+
+      <div class="nav-label">Soon</div>
+      <button class="nav-item dim" data-page="history">
+        <svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.6" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M8 4.8V8l2.2 1.4" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+        History
+      </button>
+      <button class="nav-item dim" data-page="meetings">
+        <svg viewBox="0 0 16 16"><rect x="2.2" y="4.2" width="8" height="7.6" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M10.2 7.2 13.8 5.4v5.2l-3.6-1.8z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>
+        Meetings
+      </button>
+      <button class="nav-item dim" data-page="agents">
+        <svg viewBox="0 0 16 16"><path d="M8 2.2 9.6 6l3.9.5-2.9 2.6.9 3.9L8 11l-3.5 2 .9-3.9L2.5 6.5 6.4 6z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>
+        Agents
+      </button>
+    </nav>
+
+    <div class="side-foot">
+      <span id="configPath"></span>
+    </div>
+  </aside>
+
+  <main>
+    <!-- ============ HOME / DICTATION ============ -->
+    <section class="page active" id="page-home">
+      <header class="page-head">
+        <h1>Dictation</h1>
+        <p>Speak. Press the hotkey again. Text lands at your cursor.</p>
+      </header>
+
+      <div class="card dict-card">
+        <div class="row head">
+          <div>
+            <h2>Dictation bar <span id="residentPill" class="pill off"><span class="pill-dot"></span><span id="residentText">off</span></span></h2>
+            <p class="hint">A resident overlay, warm and hidden until you start a session. The ✕ on the bar is the only way to close the app.</p>
+          </div>
+          <label class="switch" title="Turn the resident dictation bar on/off">
+            <input id="dictOn" type="checkbox">
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="row hotkey-row">
+          <div class="keys" id="hotkeyKeys"><kbd>SUPER</kbd><span>+</span><kbd>SHIFT</kbd><span>+</span><kbd>D</kbd></div>
+          <span class="hint">toggle dictation</span>
+          <span class="spacer"></span>
+          <button id="openBar" class="primary">Open dictation bar</button>
+        </div>
+
+        <div id="dictStatus" class="status"></div>
+      </div>
+
+      <div class="grid-soon">
+        <button class="soon-card" data-jump="history">
+          <span class="soon-title">History</span>
+          <span class="hint">Every dictation, searchable.</span>
+        </button>
+        <button class="soon-card" data-jump="meetings">
+          <span class="soon-title">Meetings</span>
+          <span class="soon-hint hint">Dual-channel capture + notes.</span>
+        </button>
+        <button class="soon-card" data-jump="agents">
+          <span class="soon-title">Agents</span>
+          <span class="hint">Quick tasks over your transcript.</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- ============ SETTINGS ============ -->
+    <section class="page" id="page-settings">
+      <header class="page-head">
+        <h1>Settings</h1>
+        <p>Model profiles, delivery, hotkey.</p>
+      </header>
+
+      <div class="card">
+        <div class="row head">
+          <div>
+            <h2>LLM cleanup</h2>
+            <p class="hint">Run the final transcript through an OpenAI-compatible model to remove filler words (“um”, “uh”), stutters, and fix punctuation/homophones with context. If anything fails the raw transcript is delivered.</p>
+          </div>
+          <label class="switch" title="Enable LLM cleanup">
+            <input id="enabled" type="checkbox">
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <label class="field">
+          <span>Base URL <em>OpenAI-compatible, ends in /v1</em></span>
+          <input id="url" placeholder="https://api.example.com/v1" spellcheck="false" autocomplete="off">
+        </label>
+        <label class="field">
+          <span>Model</span>
+          <input id="model" placeholder="e.g. deepseek-v4.1-flash" spellcheck="false" autocomplete="off">
+        </label>
+        <label class="field">
+          <span>API key <em id="keyState" class="badge"></em></span>
+          <input id="apikey" type="password" placeholder="paste a key — stored in the OS keyring, never in config" autocomplete="off">
+        </label>
+
+        <div class="row actions">
+          <button id="save" class="primary">Save</button>
+          <button id="clearKey" class="ghost">Remove stored key</button>
+          <span id="status" class="status"></span>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Test cleanup</h2>
+        <p class="hint">Sends this sample through the saved profile and shows what comes back.</p>
+        <textarea id="sample" rows="3" spellcheck="false">um so like yeah I think we should probably you know start on the panel</textarea>
+        <div class="row actions">
+          <button id="test" class="primary">Test</button>
+          <span id="testStatus" class="status"></span>
+        </div>
+        <pre id="result" class="result"></pre>
+      </div>
+    </section>
+
+    <!-- ============ SOON PLACEHOLDERS ============ -->
+    <section class="page" id="page-history">
+      <header class="page-head">
+        <h1>History</h1>
+        <p>Coming soon — every dictation, searchable.</p>
+      </header>
+      <div class="card placeholder-card">
+        <p class="hint">This module will list dictated transcripts with their audio and timings.</p>
+      </div>
+    </section>
+    <section class="page" id="page-meetings">
+      <header class="page-head">
+        <h1>Meetings</h1>
+        <p>Coming soon — dual-channel capture, speaker labels, notes.</p>
+      </header>
+      <div class="card placeholder-card">
+        <p class="hint">This module will capture mic + system audio, transcribe with channel labels, and publish to auto-school Ingest v2.</p>
+      </div>
+    </section>
+    <section class="page" id="page-agents">
+      <header class="page-head">
+        <h1>Agents</h1>
+        <p>Coming soon — one-shot tasks over your transcript.</p>
+      </header>
+      <div class="card placeholder-card">
+        <p class="hint">This module will run per-call agent prompts (pi -p) against the last dictation.</p>
+      </div>
+    </section>
+  </main>
+
+  <script src="main.js"></script>
+</body>
+</html>

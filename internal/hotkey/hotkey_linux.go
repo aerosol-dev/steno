@@ -87,6 +87,7 @@ func Uninstall(bindsPath, autostartPath string) error {
 	home, _ := os.UserHomeDir()
 	desktopFile := filepath.Join(home, ".local", "share", "applications", "steno-live.desktop")
 	_ = os.Remove(desktopFile)
+	_ = os.Remove(filepath.Join(home, ".local", "share", "applications", "steno-dashboard.desktop"))
 	_ = os.Remove(filepath.Join(home, ".local", "share", "applications", "steno-settings.desktop"))
 	_ = os.Remove(filepath.Join(home, ".local", "share", "icons", "hicolor", "scalable", "apps", "steno.svg"))
 	for _, f := range []string{bindsPath, autostartPath} {
@@ -135,13 +136,15 @@ func Install(bindsPath, autostartPath, exe string, p Parsed) (string, error) {
 		// resize request — it would pin the bar and block expand/collapse.
 		// Initial geometry comes from the app (440x54).
 		"hl.window_rule({ match = { class = \"steno-live\" }, float = true, pin = true })\n" +
-		"hl.window_rule({ match = { class = \"steno-settings\" }, float = true, size = { 760, 660 } })\n" +
+		"hl.window_rule({ match = { class = \"steno-dashboard\" }, float = true, size = { 960, 660 } })\n" +
 		endMarker + "\n"
 
 	var desktopPaths []string
-	// Desktop entry: a real LAUNCHER app (visible in app launchers/rofi) —
-	// Name=steno, own icon. Also serves the portal router, which resolves
-	// the caller's app_id from a desktop entry matching the executable.
+	// Desktop entries. steno-live is a hidden background helper (NoDisplay)
+	// that still serves the portal router, which resolves the caller's
+	// app_id from a desktop entry matching the executable. The VISIBLE
+	// launcher entry is the dashboard app ("steno") — the single home
+	// window where dictation, settings, and later modules live.
 	home := homeDir()
 	desktopDir := filepath.Join(home, ".local", "share", "applications")
 	if err := os.MkdirAll(desktopDir, 0o755); err != nil {
@@ -149,41 +152,42 @@ func Install(bindsPath, autostartPath, exe string, p Parsed) (string, error) {
 	}
 	desktop := "[Desktop Entry]\n" +
 		"Type=Application\n" +
-		"Name=steno\n" +
-		"GenericName=Dictation\n" +
-		"Comment=Local dictation overlay \u2014 speak, press hotkey, text lands\n" +
+		"Name=steno overlay\n" +
+		"GenericName=Dictation bar\n" +
+		"Comment=Resident dictation bar (started by the steno dashboard / hotkey)\n" +
 		"Exec=" + liveBin + "\n" +
 		"Icon=steno\n" +
 		"Terminal=false\n" +
+		"NoDisplay=true\n" +
 		"Categories=AudioVideo;Audio;\n" +
-		"Keywords=speech;voice;transcribe;microphone;\n" +
 		"StartupNotify=false\n"
 	desktopPath := filepath.Join(desktopDir, "steno-live.desktop")
 	if err := os.WriteFile(desktopPath, []byte(desktop), 0o644); err != nil {
 		return "", err
 	}
 	desktopPaths = append(desktopPaths, desktopPath)
+	// Drop the old separate settings launcher entry — settings is a
+	// module inside the dashboard now.
+	_ = os.Remove(filepath.Join(desktopDir, "steno-settings.desktop"))
 
-	// Dashboard/settings launcher entry (steno-settings binary sits next
-	// to steno-live; only written when built).
-	settingsBin := filepath.Join(filepath.Dir(exe), "steno-settings")
-	if _, serr := os.Stat(settingsBin); serr == nil {
-		sdesktop := "[Desktop Entry]\n" +
+	dashboardBin := filepath.Join(filepath.Dir(exe), "steno-dashboard")
+	if _, serr := os.Stat(dashboardBin); serr == nil {
+		ddesktop := "[Desktop Entry]\n" +
 			"Type=Application\n" +
-			"Name=steno settings\n" +
-			"GenericName=Dictation settings\n" +
-			"Comment=steno dashboard \u2014 LLM cleanup, models, API keys\n" +
-			"Exec=" + settingsBin + "\n" +
+			"Name=steno\n" +
+			"GenericName=Dictation\n" +
+			"Comment=steno \u2014 dictation, settings, and modules\n" +
+			"Exec=" + dashboardBin + "\n" +
 			"Icon=steno\n" +
 			"Terminal=false\n" +
-			"Categories=Settings;Utility;\n" +
-			"Keywords=steno;settings;dictation;cleanup;llm;\n" +
+			"Categories=AudioVideo;Audio;Utility;\n" +
+			"Keywords=speech;voice;transcribe;microphone;steno;dictation;\n" +
 			"StartupNotify=false\n"
-		spath := filepath.Join(desktopDir, "steno-settings.desktop")
-		if err := os.WriteFile(spath, []byte(sdesktop), 0o644); err != nil {
+		dpath := filepath.Join(desktopDir, "steno-dashboard.desktop")
+		if err := os.WriteFile(dpath, []byte(ddesktop), 0o644); err != nil {
 			return "", err
 		}
-		desktopPaths = append(desktopPaths, spath)
+		desktopPaths = append(desktopPaths, dpath)
 	}
 
 	// App icon: dark pill + emerald waveform (same shape as the overlay).

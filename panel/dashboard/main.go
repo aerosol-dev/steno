@@ -1,9 +1,12 @@
-// steno-settings — the steno dashboard: settings for the resident
-// overlay and dictation pipeline. First page: the LLM cleanup profile
-// (BYOK — endpoint, model, API key stored in the OS keyring).
+// steno-dashboard — steno's home window: one desktop app for everything
+// steno. a sidebar of modules where
+// dictation is a feature you turn on (hotkey SUPER+SHIFT+D or "Open
+// dictation bar"), settings live in their own module, and later History,
+// Meetings and Agents plug in as pages.
 //
-// Separate Wails app (single-window Wails v2); launched from the app
-// launcher entry "steno settings" or `steno-settings`.
+// The resident dictation bar (`steno-live`) stays a separate long-lived
+// process — model warm, hidden until the hotkey — and the dashboard
+// starts/stops it via its control socket.
 package main
 
 import (
@@ -22,11 +25,11 @@ var assets embed.FS
 func main() {
 	app := NewApp()
 	err := wails.Run(&options.App{
-		Title:            "steno settings",
-		Width:            760,
+		Title:            "steno",
+		Width:            960,
 		Height:           660,
-		MinWidth:         640,
-		MinHeight:        560,
+		MinWidth:         760,
+		MinHeight:        520,
 		AssetServer:      &assetserver.Options{Assets: assets},
 		BackgroundColour: &options.RGBA{R: 13, G: 15, B: 19, A: 255},
 		OnStartup:        app.Startup,

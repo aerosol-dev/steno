@@ -15,7 +15,7 @@ export CGO_LDFLAGS := -L$(TOOLCHAIN)/lib -lwhisper -lparakeet -Wl,-rpath,$(TOOLC
 export GOFLAGS :=
 export CGO_ENABLED := 1
 
-.PHONY: build daemon panel settings test vet dev hooks all
+.PHONY: build daemon panel dashboard test vet dev hooks all
 
 build:
 	go build -ldflags "$(LDFLAGS_VERSION)" -o bin/steno ./cmd/steno
@@ -26,8 +26,8 @@ daemon:
 panel:
 	cd panel && CGO_CFLAGS="-I$(TOOLCHAIN)/include" CGO_LDFLAGS="-L$(TOOLCHAIN)/lib -lwhisper -lparakeet -Wl,-rpath,$(TOOLCHAIN)/lib" go build -tags "desktop,production,webkit2_41" -ldflags "-X main.version=$(VERSION)" -o ../bin/steno-live .
 
-settings:
-	cd panel && CGO_CFLAGS="-I$(TOOLCHAIN)/include" CGO_LDFLAGS="-L$(TOOLCHAIN)/lib -Wl,-rpath,$(TOOLCHAIN)/lib" go build -tags "desktop,production,webkit2_41" -ldflags "-X main.version=$(VERSION)" -o ../bin/steno-settings ./settings
+dashboard:
+	cd panel && CGO_CFLAGS="-I$(TOOLCHAIN)/include" CGO_LDFLAGS="-L$(TOOLCHAIN)/lib -Wl,-rpath,$(TOOLCHAIN)/lib" go build -tags "desktop,production,webkit2_41" -ldflags "-X main.version=$(VERSION)" -o ../bin/steno-dashboard ./dashboard
 
 test:
 	go test ./...
@@ -45,13 +45,13 @@ ifeq ($(shell command -v entr 2>/dev/null),)
 		if find cmd internal engine sys live audio paste uinput steno.go go.mod -name '*.go' -newer .devstamp 2>/dev/null | grep -q .; then \
 			touch .devstamp; \
 			echo "── change detected, rebuilding $(date +%H:%M:%S)"; \
-			$(MAKE) --no-print-directory build daemon panel || echo "BUILD FAILED"; \
+			$(MAKE) --no-print-directory build daemon panel dashboard || echo "BUILD FAILED"; \
 		fi; \
 		sleep 1; \
 	done
 else
 	@echo "dev watcher: entr"
-	@ls cmd/steno/*.go cmd/stenod/*.go internal/*/*.go engine/*/*.go sys/*/*.go live/*.go uinput/*.go steno.go go.mod | entr -c sh -c '$(MAKE) --no-print-directory build daemon panel'
+	@ls cmd/steno/*.go cmd/stenod/*.go internal/*/*.go engine/*/*.go sys/*/*.go live/*.go uinput/*.go steno.go go.mod | entr -c sh -c '$(MAKE) --no-print-directory build daemon panel dashboard'
 endif
 
 # Install git hooks (pre-commit: vet + test — commit-time checks only;
