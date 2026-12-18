@@ -21,6 +21,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -50,8 +51,20 @@ type Options struct {
 }
 
 // deliveryGrace: pause between the finish signal and the paste chord.
-// TUNING KNOB — flagged for review after real use; likely can lower.
-const deliveryGrace = 700 * time.Millisecond
+// The finish hotkey may still be physically held when the chord fires —
+// a synthetic chord under held SUPER+SHIFT once fired compositor binds
+// per keystroke (logged the user out). 200ms in current use; override at
+// launch with STENO_GRACE_MS=<int> to tune live without a rebuild.
+const defaultDeliveryGrace = 200 * time.Millisecond
+
+var deliveryGrace = func() time.Duration {
+	if v := os.Getenv("STENO_GRACE_MS"); v != "" {
+		if ms, err := strconv.Atoi(v); err == nil && ms >= 0 {
+			return time.Duration(ms) * time.Millisecond
+		}
+	}
+	return defaultDeliveryGrace
+}()
 
 type phase string
 
@@ -469,7 +482,7 @@ func (a *App) finalText(text string) {
 	a.setPhase(phaseDone)
 	if text == "" {
 		a.notifyError("nothing heard — recording discarded")
-		time.Sleep(1200 * time.Millisecond)
+		time.Sleep(900 * time.Millisecond)
 		a.endSession()
 		return
 	}
@@ -497,7 +510,7 @@ func (a *App) finalText(text string) {
 
 	a.emit("done", map[string]string{"text": text, "pasted": "pasted"})
 	liveLog("delivered ok (chord terminal=%v)", term)
-	time.Sleep(1100 * time.Millisecond)
+	time.Sleep(650 * time.Millisecond)
 	a.endSession()
 }
 

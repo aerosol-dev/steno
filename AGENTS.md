@@ -17,7 +17,7 @@
 closed the socket doesn't exist and the press does nothing). Delivery:
 clipboard-ONLY (typing retired after the uinput chord disaster — a
 finish press held SUPER+SHIFT while synthetic letters fired Hyprland
-binds per keystroke = session logout). 700ms grace before the paste
+binds per keystroke = session logout). 200ms grace before the paste (STENO_GRACE_MS override)
 chord (TUNING KNOB — flagged, likely can lower), terminal-class chord
 detection (Ctrl+Shift+V / Ctrl+V), clipboard save/restore + cliphist
 delete after 10s. Visualizer = real mic RMS (25Hz level events).
