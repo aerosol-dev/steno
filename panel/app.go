@@ -910,9 +910,9 @@ func (a *App) cleanupText(text string) (string, error) {
 		return "", fmt.Errorf("no API key for profile %q (set it in steno settings)", profile.Name)
 	}
 	liveLog("cleanup via %s model %s (profile %s, key from %s)", profile.URL, profile.Model, profile.Name, source)
-	// Long notes can take 10s+ at the endpoint; 12s timed out on a 338-char
-	// transcript. Give cleanup plenty of room (the UI shows "cleaning up").
-	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+	// Long dictations can take minutes to clean up at the endpoint (the UI
+	// shows "cleaning up" meanwhile). Give cleanup a generous 10 minute cap.
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
 	out, err := llm.Clean(ctx, profile.URL, profile.Model, key, text)
 	if err != nil {

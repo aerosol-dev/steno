@@ -86,7 +86,9 @@ func Clean(ctx context.Context, baseURL, model, apiKey, text string) (string, er
 	// other OpenAI-compatible endpoints ignore unknown headers.
 	req.Header.Set("x-opencode-session", "steno-cleanup")
 
-	client := &http.Client{Timeout: 15 * time.Second}
+	// No client-side timeout: the caller's context governs (long notes can
+	// take minutes to clean up; the dictation path allows 10 minutes).
+	client := &http.Client{}
 	resp, err := client.Do(req)
 	if err != nil {
 		return "", fmt.Errorf("llm: %w", err)

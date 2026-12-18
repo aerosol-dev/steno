@@ -519,7 +519,7 @@ func (a *App) TestCleanup(sample, url, model, apiKey string) string {
 	if sample == "" {
 		sample = "um so like yeah I think we should probably you know start on the panel"
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
 	out, err := llm.Clean(ctx, url, model, key, sample)
 	if err != nil {

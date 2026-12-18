@@ -150,7 +150,7 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   path.
 - **LLM cleanup (BYOK)**: when `cleanup.enabled`, the final transcript is
   sent to the profile's OpenAI-compatible `/chat/completions` (package
-  `steno/llm`, 12 s timeout). The prompt removes fillers/stutters, fixes
+  `steno/llm`, caller context with a 10 minute cap). The prompt removes fillers/stutters, fixes
   punctuation/homophones, strips `thinking` blocks, and sends the
   `x-opencode-session` header for the opencode gateway. Any failure
   delivers the RAW transcript (logged `cleanup skipped/failed`). Live
