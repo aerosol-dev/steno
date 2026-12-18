@@ -87,6 +87,7 @@ func Uninstall(bindsPath, autostartPath string) error {
 	home, _ := os.UserHomeDir()
 	desktopFile := filepath.Join(home, ".local", "share", "applications", "steno-live.desktop")
 	_ = os.Remove(desktopFile)
+	_ = os.Remove(filepath.Join(home, ".local", "share", "icons", "hicolor", "scalable", "apps", "steno.svg"))
 	for _, f := range []string{bindsPath, autostartPath} {
 		raw, err := os.ReadFile(f)
 		if err != nil {
@@ -136,24 +137,39 @@ func Install(bindsPath, autostartPath, exe string, p Parsed) (string, error) {
 		endMarker + "\n"
 
 	var desktopPaths []string
-	// Desktop file: the portal router derives the caller's app_id from a
-	// desktop entry matching the executable — without it, GlobalShortcuts
-	// CreateSession fails with "An app id is required".
-	desktopDir := filepath.Join(homeDir(), ".local", "share", "applications")
+	// Desktop entry: a real LAUNCHER app (visible in app launchers/rofi) —
+	// Name=steno, own icon. Also serves the portal router, which resolves
+	// the caller's app_id from a desktop entry matching the executable.
+	home := homeDir()
+	desktopDir := filepath.Join(home, ".local", "share", "applications")
 	if err := os.MkdirAll(desktopDir, 0o755); err != nil {
 		return "", err
 	}
 	desktop := "[Desktop Entry]\n" +
 		"Type=Application\n" +
 		"Name=steno\n" +
-		"Comment=Local dictation overlay\n" +
-		"Exec=" + quote(liveBin) + "\n" +
-		"NoDisplay=true\n"
+		"GenericName=Dictation\n" +
+		"Comment=Local dictation overlay \u2014 speak, press hotkey, text lands\n" +
+		"Exec=" + liveBin + "\n" +
+		"Icon=steno\n" +
+		"Terminal=false\n" +
+		"Categories=AudioVideo;Audio;\n" +
+		"Keywords=speech;voice;transcribe;microphone;\n" +
+		"StartupNotify=false\n"
 	desktopPath := filepath.Join(desktopDir, "steno-live.desktop")
 	if err := os.WriteFile(desktopPath, []byte(desktop), 0o644); err != nil {
 		return "", err
 	}
 	desktopPaths = append(desktopPaths, desktopPath)
+
+	// App icon: dark pill + emerald waveform (same shape as the overlay).
+	iconDir := filepath.Join(home, ".local", "share", "icons", "hicolor", "scalable", "apps")
+	if err := os.MkdirAll(iconDir, 0o755); err != nil {
+		return "", err
+	}
+	if err := os.WriteFile(filepath.Join(iconDir, "steno.svg"), []byte(stenoIconSVG), 0o644); err != nil {
+		return "", err
+	}
 
 	raw, err := os.ReadFile(bindsPath)
 	if err != nil && !os.IsNotExist(err) {
@@ -217,3 +233,18 @@ func homeDir() string {
 func quote(s string) string {
 	return "\"" + strings.ReplaceAll(s, `"`, `\"`) + "\""
 }
+
+// stenoIconSVG: the launcher icon — dark glass pill with the emerald
+// waveform, matching the overlay bar.
+const stenoIconSVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect x="2" y="10" width="60" height="44" rx="11" fill="#0d0f13"/>
+  <rect x="2" y="10" width="60" height="44" rx="11" fill="none" stroke="#2a3330" stroke-width="2"/>
+  <g fill="#4edea3">
+    <rect x="15" y="27" width="4" height="10" rx="2"/>
+    <rect x="22" y="21" width="4" height="22" rx="2"/>
+    <rect x="29" y="17" width="4" height="30" rx="2"/>
+    <rect x="36" y="23" width="4" height="18" rx="2"/>
+    <rect x="43" y="28" width="4" height="8" rx="2"/>
+  </g>
+</svg>
+`
