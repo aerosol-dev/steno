@@ -42,8 +42,11 @@ import "C"
 
 import (
 	"strings"
+	"sync"
 	"unsafe"
 )
+
+var layerLogOnce sync.Once
 
 var layerActive bool
 
@@ -71,8 +74,12 @@ func initLayerShell() bool {
 		}
 		realized := C.gtk_widget_get_realized(widget)
 		C.g_steno_window = win // cache for main-thread geometry dispatch
-		liveLog("layer init: window found, realized=%v", realized != 0)
 		if realized != 0 {
+			// first realized attempt happens AFTER wails has mapped the
+			// window; log it once, not on every retry tick
+			layerLogOnce.Do(func() {
+				liveLog("layer init: window already realized — layer shell unavailable via wails, plain window")
+			})
 			// gtk_layer_init_for_window on a REALIZED window silently
 			// breaks mapping (Wails realizes during startup, before
 			// OnStartup — the layer path needs pre-realize init, which

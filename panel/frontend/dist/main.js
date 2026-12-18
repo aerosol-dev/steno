@@ -1,11 +1,12 @@
-// steno-live overlay UI: one bar, four phases (loading → recording →
-// finalizing → done), driven by backend events.
+// steno-live overlay UI: one fixed expanded bar, phases (loading → recording
+// → finalizing → done → idle), driven by backend events.
 //
-// Transcript rendering: the live snapshot is diffed word-by-word against
-// what is already on screen. Words that survive a re-decode keep their
-// DOM spans (no re-animation); NEW words materialize with a fade/slide
-// ("word-in"); the in-flight tail renders dim + italic. As the transcript
-// wraps to more lines, the bar grows downward (App.ResizeBar binding).
+// Transcript: word-by-word diff rendering. Words that survive a re-decode
+// keep their DOM spans (no re-animation); NEW words materialize (fade/slide
+// "word-in"); the in-flight tail renders dim italic. The text area is
+// scrollable and pinned to the bottom while words arrive. The window is
+// always the same expanded size — no runtime resizing (Wayland compositors
+// ignore client resizes on mapped GTK3 windows).
 
 const dotEl = document.getElementById('dot');
 const phaseEl = document.getElementById('phase');
@@ -17,28 +18,17 @@ const waveCanvas = document.getElementById('wave');
 const wctx = waveCanvas.getContext('2d');
 const barEl = document.getElementById('bar');
 
-let phase = 'loading';
+let phase = ''; // '' so the first state event applies the idle DOM classes
 let prevSnapshot = '';
 let elapsed = 0;
 
-const HEADER_H = 52;   // #toprow fixed height
-const LINE_H = 18;     // approx transcript line height (12.5px * 1.4)
-const PAD_BOTTOM = 12;
-const MAX_LINES = 6;
-
 // ── word-by-word rendering ───────────────────────────────────
-// confirmedEl / partialEl hold word <span>s. We diff word arrays:
-//   - shared prefix: spans kept as-is (never re-animate)
-//   - new words: appended with class "new" (entrance animation)
-//   - revised tail: rebuilt without animation (they're still in flux)
 function renderWords(snapshot) {
   const words = snapshot.split(/\s+/).filter(Boolean);
   const old = [...confirmedEl.children, ...partialEl.children].map(el => el.textContent);
-  // word-level common prefix
   let pfx = 0;
   while (pfx < old.length && pfx < words.length && old[pfx] === words[pfx]) pfx++;
 
-  // keep the shared prefix in confirmed; the rest becomes partial (tail)
   confirmedEl.innerHTML = '';
   partialEl.innerHTML = '';
   for (let i = 0; i < words.length; i++) {
@@ -51,22 +41,15 @@ function renderWords(snapshot) {
     (i < pfx ? confirmedEl : partialEl).appendChild(sp);
   }
   prevSnapshot = snapshot;
-  if (words.length > 0) textEl.classList.remove('empty');
-  updateSize();
+  textEl.classList.toggle('empty', words.length === 0);
+  scrollToBottom();
 }
 
-function updateSize() {
-  try {
-    // measure the transcript BLOCK (spans are inline — their scrollHeight is 0)
-    textEl.classList.add('open');
-    textEl.style.maxHeight = 'none';
-    const lines = Math.min(MAX_LINES, Math.max(1, Math.ceil(textEl.scrollHeight / LINE_H)));
-    textEl.style.maxHeight = (lines * LINE_H) + 'px';
-    const h = HEADER_H + lines * LINE_H + PAD_BOTTOM + 2;
-    window.go.main.App.ResizeBar(h);
-  } catch (e) {
-    window.go.main.App.Probe('updateSize fail: ' + e);
-  }
+// Pin to the newest words — but only when the reader is already at the
+// bottom (don't yank them away if they scrolled up to read).
+function scrollToBottom(force) {
+  const nearBottom = textEl.scrollHeight - textEl.scrollTop - textEl.clientHeight < 40;
+  if (force || nearBottom) textEl.scrollTop = textEl.scrollHeight;
 }
 
 // ── waveform ─────────────────────────────────────────────────
@@ -75,8 +58,6 @@ let bars = new Array(NBARS).fill(0.1);
 let targets = new Array(NBARS).fill(0.1);
 
 // Real voice levels arrive from the backend (RMS of the mic, ~25Hz).
-// Per-bar texture is a tiny deterministic wiggle on top of the true level —
-// the MOTION is the signal, not random noise.
 let liveLevel = 0;
 window.runtime.EventsOn('level', (v) => { liveLevel = typeof v === 'number' ? v : 0; });
 
@@ -125,58 +106,58 @@ function setPhase(p) {
   phase = p;
   dotEl.className = p;
   phaseEl.textContent = LABELS[p] || p;
-  phaseEl.classList.toggle('rec', p === 'recording');
-  barEl.classList.toggle('recording', p === 'recording');
+  phaseEl.classList.toggle('rec', p === 'recording' || p === 'finalizing');
+  barEl.classList.toggle('recording', p === 'recording' || p === 'finalizing');
+
   if (p === 'idle') {
     confirmedEl.innerHTML = '';
     partialEl.innerHTML = '';
-    if (!expandPref) textEl.classList.add('empty');
-    textEl.classList.remove('open');
+    textEl.classList.add('empty'); // no placeholder outside recording (CSS gates it)
     timerEl.textContent = '0:00';
-    applyHeight();
+    prevSnapshot = '';
     return;
   }
   if (p === 'loading' || p === 'recording') {
-    // re-trigger the settle animation on every session start
     barEl.classList.remove('enter');
     void barEl.offsetWidth;
     barEl.classList.add('enter');
-    prevSnapshot = '';
     confirmedEl.innerHTML = '';
     partialEl.innerHTML = '';
+    textEl.classList.add('empty');
+    prevSnapshot = '';
     elapsed = 0;
     timerEl.textContent = '0:00';
-    applyHeight(); // sessions ALWAYS open the transcript area
-  }
-  if (p === 'done') {
-    textEl.classList.remove('empty');
-    textEl.classList.add('open');
+    textEl.scrollTop = 0;
   }
 }
 
 const fmtTime = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
 // ── backend events ───────────────────────────────────────────
-window.runtime.EventsOn('state', (s) => setPhase((s && s.phase) || 'loading'));
+window.runtime.EventsOn('state', (s) => setPhase((s && s.phase) || 'idle'));
 window.runtime.EventsOn('live', (d) => {
   // real sessions send a snapshot string; preview sends {confirmed, partial}
   if (typeof d === 'string') renderWords(d);
   else {
     confirmedEl.innerHTML = '';
     partialEl.innerHTML = '';
+    const words = [];
     for (const w of (d.confirmed || '').split(/\s+/).filter(Boolean)) {
+      words.push(w);
       const sp = document.createElement('span');
       sp.className = 'w';
       sp.textContent = w;
       confirmedEl.appendChild(sp);
     }
     for (const w of (d.partial || '').split(/\s+/).filter(Boolean)) {
+      words.push(w);
       const sp = document.createElement('span');
       sp.className = 'w new';
       sp.textContent = w;
       partialEl.appendChild(sp);
     }
-    updateSize();
+    textEl.classList.toggle('empty', words.length === 0);
+    scrollToBottom();
   }
 });
 // portal hotkey status: error chips the phase label so a dead key is visible
@@ -197,41 +178,18 @@ window.runtime.EventsOn('done', (d) => {
   dotEl.className = d.error ? 'error' : 'done';
   confirmedEl.innerHTML = '';
   partialEl.innerHTML = '';
-  if (d.text) {
-    const sp = document.createElement('span');
-    sp.className = 'w';
-    sp.textContent = d.text;
-    confirmedEl.appendChild(sp);
-  } else {
-    confirmedEl.textContent = d.error || '(nothing heard)';
-  }
-  updateSize();
+  const sp = document.createElement('span');
+  sp.className = 'w';
+  sp.textContent = d.text || d.error || '(nothing heard)';
+  confirmedEl.appendChild(sp);
+  textEl.classList.remove('empty');
+  scrollToBottom(true);
 });
 window.runtime.EventsOn('final', (d) => {
   setPhase('done');
   confirmedEl.textContent = d.text || '';
-  updateSize();
-});
-
-// ── expand toggle ──────────────────────────────────────────
-// Compact pill (54px, status only) ⇄ expanded (210px, transcript area).
-// Recording ALWAYS expands (you want to see your words); idle collapses
-// back to whatever the expand button last chose.
-let expandPref = false;
-
-function applyHeight() {
-  const busy = (phase === 'loading' || phase === 'recording' || phase === 'finalizing' || phase === 'done');
-  const open = busy || expandPref;
-  textEl.classList.toggle('open', open);
-  if (open) textEl.classList.remove('empty');
-  else if (!confirmedEl.textContent) textEl.classList.add('empty');
-  window.go.main.App.ResizeBar(open ? 210 : 54);
-  document.getElementById('expand').textContent = expandPref ? '\u25B4' : '\u25BE';
-}
-
-document.getElementById('expand').addEventListener('click', () => {
-  expandPref = !expandPref;
-  applyHeight();
+  textEl.classList.remove('empty');
+  scrollToBottom(true);
 });
 
 // ✕ = cancel the running session, or close when idle (binding decides)

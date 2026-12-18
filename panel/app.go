@@ -242,7 +242,12 @@ func (a *App) handleCommand(c livecontrol.Cmd) map[string]any {
 		}
 		return nil
 	case "resize":
-		a.ResizeBar(c.H)
+		// diagnostics only — the UI has a fixed expanded size
+		h := c.H
+		if h < 54 {
+			h = 54
+		}
+		layerResize(460, h, barX, barY)
 		return nil
 	case "status":
 		a.mu.Lock()
@@ -505,8 +510,7 @@ func (a *App) endSession() {
 	a.busy = false
 	a.phase = phaseIdle
 	a.mu.Unlock()
-	a.ResizeBar(54) // collapse to the idle pill — the bar NEVER hides
-	a.setPhase(phaseIdle)
+	a.setPhase(phaseIdle) // fixed expanded bar — visible, never collapsed
 	liveLog("session ended, idle (bar visible)")
 }
 
@@ -526,7 +530,7 @@ func (a *App) fail(msg string) {
 var barX, barY int = 100, 10 // remembered top-left; ResizeBar reuses it
 
 func (a *App) positionTopCenter(targetAddr string) {
-	const barW, barH, margin = 440, 54, 10
+	const barW, barH, margin = 460, 280, 10
 	mon := hyprMonitorFor(targetAddr)
 	if mon == nil {
 		// fallback: wails' idea of the current screen
@@ -622,19 +626,6 @@ func (a *App) Probe(msg string) {
 // path is correct (client geometry works there).
 func isWayland() bool {
 	return os.Getenv("WAYLAND_DISPLAY") != ""
-}
-
-func (a *App) ResizeBar(h int) {
-	if h < 54 {
-		h = 54
-	}
-	if h > 230 {
-		h = 230
-	}
-	// main-thread glib dispatch — works for layer surfaces AND XWayland
-	// windows (runtime.WindowSetSize is silently LOST: wails calls GTK
-	// off the main thread, and Wayland toplevels ignore client geometry).
-	layerResize(440, h, barX, barY)
 }
 
 // Quit binding (✕ button): busy → cancel the session; idle → exit.

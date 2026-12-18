@@ -32,6 +32,7 @@ body {
     0 18px 50px rgba(0, 0, 0, 0.45),
     0 2px 8px rgba(0, 0, 0, 0.3);
   --wails-draggable: drag;
+  overflow: hidden;
 }
 
 /* session entry: the bar settles in from above */
@@ -68,6 +69,7 @@ body {
 #dot.finalizing{ background: var(--accent); animation: pulse 0.7s ease-in-out infinite; }
 #dot.done      { background: var(--accent); }
 #dot.error     { background: var(--err); }
+#dot.idle      { background: var(--dim); }
 @keyframes pulse   { 50% { opacity: 0.45; } }
 @keyframes breathe { 50% { opacity: 0.55; } }
 
@@ -98,7 +100,7 @@ body {
   min-width: 30px;
   text-align: right;
 }
-#expand, #quit {
+#quit {
   background: none;
   border: none;
   color: var(--dim);
@@ -109,24 +111,31 @@ body {
   border-radius: 7px;
   transition: color 150ms ease, background 150ms ease;
 }
-#expand:hover, #quit:hover {
+#quit:hover {
   color: var(--text);
   background: rgba(255, 255, 255, 0.08);
 }
 
-/* ── transcript: unfolds below the pill while speaking ───── */
+/* ── transcript: fixed expanded area, scrolls when it overflows ── */
 #text {
-  padding: 0 16px 12px;
-  overflow: hidden;
-  max-height: 0;
-  opacity: 0;
-  transition: max-height 240ms cubic-bezier(0.16, 1, 0.3, 1), opacity 200ms ease, padding 240ms ease;
+  flex: 1;
+  min-height: 0;
+  padding: 2px 16px 12px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  user-select: text;
+  cursor: text;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
 }
-#text.open {
-  max-height: 146px;      /* JS tightens this to actual line count */
-  opacity: 1;
-  padding-bottom: 12px;
+#text::-webkit-scrollbar { width: 6px; }
+#text::-webkit-scrollbar-track { background: transparent; }
+#text::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.16);
+  border-radius: 3px;
 }
+#text::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.3); }
+
 #text .w {
   display: inline-block;
   color: var(--text);
@@ -143,7 +152,8 @@ body {
   from { opacity: 0; transform: translateY(5px); filter: blur(2px); }
   to   { opacity: 1; transform: translateY(0);   filter: blur(0); }
 }
-/* recording state is LOUD — the pill itself changes, not just the dot */
+
+/* recording is LOUD — the whole pill shifts to the accent color */
 #bar.recording {
   border-color: var(--accent-dim);
   background: rgba(16, 20, 18, 0.86);
@@ -152,10 +162,12 @@ body {
     0 0 0 1px var(--accent-dim),
     0 18px 50px rgba(0, 0, 0, 0.45);
 }
-#text.empty {
-  display: block;
+
+/* the "listening…" placeholder exists ONLY while recording (empty text).
+   Idle shows an empty transcript area — the app is not listening then. */
+#bar.recording #text.empty::after {
+  content: 'listening…';
   color: var(--dim);
   font-style: italic;
   animation: breathe 1.8s ease-in-out infinite;
 }
-#text.empty::after { content: 'listening…'; }

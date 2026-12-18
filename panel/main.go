@@ -49,8 +49,8 @@ func main() {
 
 	err := wails.Run(&options.App{
 		Title:       "steno-live",
-		Width:       440,
-		Height:      54,
+		Width:       460,
+		Height:      280,
 		Frameless:   true,
 		StartHidden: true, // resident: hidden until the hotkey's start command
 		AssetServer: &assetserver.Options{
