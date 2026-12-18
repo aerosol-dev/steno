@@ -118,9 +118,6 @@ function setPhase(p) {
     return;
   }
   if (p === 'loading' || p === 'recording') {
-    barEl.classList.remove('enter');
-    void barEl.offsetWidth;
-    barEl.classList.add('enter');
     confirmedEl.innerHTML = '';
     partialEl.innerHTML = '';
     textEl.classList.add('empty');

@@ -159,19 +159,15 @@ func (a *App) Startup(ctx context.Context) {
 		if !isWayland() {
 			liveLog("X11 session — plain window (geometry works there)")
 			layerActive = false
+		} else if initLayerShell() {
+			// Single attempt: wails has already realized the window by
+			// OnStartup, so layer-shell init can't apply — retrying was a
+			// 5s boot delay before the bar first appeared. (Layer shell
+			// needs pre-realize init: phase-2 standalone GTK overlay.)
+			layerActive = true
+			liveLog("layer shell active (overlay, keyboard none)")
 		} else {
-			deadline := time.Now().Add(5 * time.Second)
-			for time.Now().Before(deadline) {
-				if initLayerShell() {
-					layerActive = true
-					liveLog("layer shell active (overlay, keyboard none)")
-					break
-				}
-				time.Sleep(50 * time.Millisecond)
-			}
-			if !layerActive {
-				liveLog("layer shell unavailable — plain window (lib missing?)")
-			}
+			liveLog("layer shell unavailable — plain window")
 		}
 		a.positionTopCenter("") // plain-window fallback; layer surfaces self-anchor
 		runtime.WindowShow(a.ctx)
@@ -317,12 +313,13 @@ func (a *App) startSession(target, device string) {
 	}
 	a.mu.Unlock()
 
-	a.setPhase(phaseLoading)
-	runtime.WindowShow(a.ctx)
-	// GTK ignores move/resize on unmapped windows and races pre-map calls,
-	// so geometry lands AFTER the map, anchored to the target's monitor.
-	time.Sleep(160 * time.Millisecond)
-	a.positionTopCenter(target)
+	// SNAPPY START: the bar is persistent and already visible — no
+	// WindowShow (it re-presents the window → visible flicker), no
+	// positionTopCenter (hyprctl spawns + gtk move → visible jump and a
+	// 160ms delay before capture), no intermediate "loading" phase (dot
+	// flashed amber then green within ms). Capture begins immediately;
+	// the recording state lands when the live session is ready.
+	// phaseLoading only appears in the rare cold-engine fallback below.
 
 	// Warm transcriber, or load inline if the preload failed.
 	a.mu.Lock()
@@ -330,6 +327,7 @@ func (a *App) startSession(target, device string) {
 	a.mu.Unlock()
 	if tx == nil {
 		liveLog("preloaded engine missing — loading inline")
+		a.setPhase(phaseLoading)
 		if a.eng == nil {
 			a.eng = parakeet.New(a.cfg.ModelPath, a.cfg.Language)
 		}
