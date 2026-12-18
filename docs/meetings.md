@@ -116,20 +116,26 @@ Sidebar **Meetings** is now an active page (not a Soon placeholder):
   using the configured `meetings.system_audio_device` (default output
   monitor when empty) and emits RMS `meeting-level` events for two channel
   meters: `Me` (mic) and `Other` (system).
-- **Stop & transcribe** stops both streams, runs `meetings.TranscribeChannel`
-  over the in-memory PCM with the meetings engine (Parakeet CPU) and shows
-  per-channel transcript previews. It does **not** write audio or segments
-  to SQLite yet.
+- **Live provisional transcript** while recording: a live loop loads the
+  meetings engine once, then every ~1.5s runs `meetings.TranscribeChannel`
+  over the PCM captured so far on both channels and emits `meeting-live`
+  text updates (serialized by a transcriber mutex). These updates are
+  provisional and replace the boxes while you speak/play audio.
+- **Stop & transcribe** cancels the live loop, stops both streams, and runs
+  the final `meetings.TranscribeChannel` pass over the full in-memory PCM;
+  the final preview replaces the live provisional text. It does **not**
+  write audio or segments to SQLite yet.
 - Shows elapsed timer and the resolved system source name; change the device
   in Settings > Meetings and start a new preview.
-- Manual backend test verified start -> ~1.2s capture -> stop ->
-  transcript preview, with state returning to idle.
+- Manual backend test verified live provisional text (`system="Hello
+  everyone, this is a test of the meeting trying to"` at ~4s) followed by
+  final text (`... transcription system.`), state back to idle.
 
 ## Next in Phase 2
 
-1. **Live pass**: feed growing channel buffers through the same
-   `TranscribeChannel` chunk/commit logic while recording, so preview text
-   appears during capture; final pass replaces provisional segments at stop.
+1. **Live pass v1 is in** (full-buffer re-decode every ~1.5s). Optimize to
+   incremental/stable-commit decoding for long sessions so old chunks are
+   not re-decoded each tick.
 2. **Persist sessions**: save preview WAVs + session row + segments from the
    Meetings page (reuse store), add session list/detail and audio playback.
 3. **Notes/LLM profile** for meetings, then Ingest v2 client + resumable

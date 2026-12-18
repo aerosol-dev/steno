@@ -127,6 +127,12 @@ func TranscribeChannel(ctx context.Context, tx steno.Transcriber, channel Channe
 				start = next
 				continue
 			}
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
 			res, err := tx.Transcribe(ctx, pcm[start:end], steno.AudioFormat{SampleRate: rate, Channels: 1})
 			if err != nil {
 				if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {

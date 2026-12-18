@@ -57,11 +57,12 @@ capture converts `<sink>.monitor` to `pw-record --target <sink>
 --properties stream.capture.sink=true`, with `parec` only as fallback when
 pw-record is absent). Verified live on host: dual WAVs, session row, system
 channel transcript written to store; silent null-sink + mic run produced 0
-segments. Dashboard sidebar Meetings page now has a live preview (Start
-preview -> per-channel RMS meters via `meeting-level` events; Stop &
-transcribe -> in-memory Parakeet preview text, not saved yet). Next: live
-transcript pass, persist sessions from the page, notes, Ingest v2
-client/queue. Local-first is the rule: capture/transcription never require
+segments. Dashboard sidebar Meetings page now has a live preview: Start
+preview -> per-channel RMS meters (`meeting-level`) plus a provisional
+live pass every ~1.5s emitting `meeting-live` text updates; Stop &
+transcribe cancels the live loop and runs the final in-memory Parakeet
+pass (not saved yet). Next: optimize live pass to incremental decoding,
+persist sessions from the page, notes, Ingest v2 client/queue. Local-first is the rule: capture/transcription never require
 network or login; auto-school auth/ingest is an optional outbound seam later
 (per-user token from env/keyring, idempotent queue). See
 [docs/meetings.md](docs/meetings.md).
@@ -99,7 +100,8 @@ steno.svg is the icon, bar window rule float+pin.
   Meetings, Advanced, Danger zone), and Soon placeholders (History,
   Agents). Active Meetings page previews dual capture + transcribes with
   Parakeet in memory (not saved yet): Start preview / Stop & transcribe,
-  per-channel activity meters via `meeting-level` events.
+  per-channel activity meters (`meeting-level`) plus live provisional
+  transcript text (`meeting-live`, full-buffer re-decode every ~1.5s).
   Home has a Dictation card: resident status pill, on/off toggle for the
   resident bar, hotkey keycaps, "Open dictation bar" button. Settings
   cards: LLM cleanup (toggle, Base URL, model dropdown fetched from
@@ -163,9 +165,10 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   Parakeet ASR into channel-labelled segments working (`store/`, `vad/`,
   `meetings/`, `steno meet capture` / `meet transcribe`), plus Settings >
   Meetings system-audio device picker, and an active Meetings dashboard
-  preview (live channel meters + in-memory Parakeet transcript preview,
-  not persisted yet); next live transcript pass + persist sessions from
-  the page, notes, then optional outbound
+  preview (live channel meters + live provisional in-memory Parakeet
+  transcript text every ~1.5s, final pass replaces on stop, not persisted
+  yet); next incremental live decoding + persist sessions from the page,
+  notes, then optional outbound
   Ingest v2 (`POST /api/ingest/session`) + resumable `pending-uploads.jsonl`
   queue and auto-school auth seam (token from env/keyring; local-first,
   capture/ASR never require login/network); recorder v1 untouched until
@@ -270,7 +273,8 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   model/language change), `SaveMeetings` (persists
   `meetings.system_audio_device`), `MeetingPreviewState` /
   `StartMeetingPreview` / `StopMeetingPreview` (in-memory dual capture +
-  Parakeet preview, no store writes; `meeting-level` events),
+  Parakeet preview, live loop ~1.5s emitting `meeting-live`; final pass
+  replaces on stop; no store writes; `meeting-level` events),
   `SaveAdvanced`, `SaveDanger`, `ApplyHotkey`
   (saves config + runtime bind in Flatpak; on host runs sibling
   `steno hotkey --install`), `DownloadModel`/`DeleteModel`, `FetchModels`
@@ -453,9 +457,9 @@ and [docs/research/overlay-dictation-architecture.md](docs/research/overlay-dict
   later as a session kind). Phase 2 capture/store foundation landed
   (`steno meet capture`, see [docs/meetings.md](docs/meetings.md)) with
   final-pass chunked Parakeet ASR, Settings > Meetings system-audio picker,
-  and active Meetings preview page (live channel meters + transcript
-  preview, not saved yet); next live transcript pass + persist sessions from
-  the page, then Agents.
+  and active Meetings preview page (live channel meters + live provisional
+  transcript updates every ~1.5s, final pass on stop, not saved yet); next
+  incremental live decoding + persist sessions from the page, then Agents.
 - **Cleanup follow-ups**: prompt tuning after real use, a filler-only
   toggle separate from LLM cleanup if still wanted, full multi-profile UI
   when a second feature (meeting notes) needs its own profile. Base

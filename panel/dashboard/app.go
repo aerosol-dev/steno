@@ -15,6 +15,7 @@ import (
 
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 
+	"steno"
 	"steno/audio"
 	"steno/config"
 	"steno/internal/engines"
@@ -103,6 +104,7 @@ func (a *App) Shutdown(ctx context.Context) {
 	a.meeting = nil
 	a.meetingMu.Unlock()
 	if mp != nil {
+		mp.stopLive()
 		mp.mic.Cancel()
 		mp.system.Cancel()
 	}
@@ -719,6 +721,29 @@ type meetingPreview struct {
 	micMu, systemMu   sync.Mutex
 	micBuf, systemBuf bytes.Buffer
 	wg                sync.WaitGroup
+
+	liveStop   chan struct{}
+	liveDone   chan struct{}
+	liveCancel context.CancelFunc
+	liveOnce   sync.Once
+	engMu      sync.Mutex
+	eng        steno.Engine
+	tx         steno.Transcriber
+	decodeMu   sync.Mutex
+	liveTextMu sync.Mutex
+	liveMic    string
+	liveSystem string
+}
+
+func (mp *meetingPreview) stopLive() {
+	mp.liveOnce.Do(func() {
+		if mp.liveCancel != nil {
+			mp.liveCancel()
+		}
+		if mp.liveStop != nil {
+			close(mp.liveStop)
+		}
+	})
 }
 
 // MeetingPreviewState is what the Meetings page renders while idle/recording.
@@ -726,6 +751,8 @@ type MeetingPreviewState struct {
 	Recording       bool   `json:"recording"`
 	SystemDevice    string `json:"systemDevice,omitempty"`
 	StartedAtMillis int64  `json:"startedAtMillis,omitempty"`
+	MicText         string `json:"micText,omitempty"`
+	SystemText      string `json:"systemText,omitempty"`
 	Error           string `json:"error,omitempty"`
 }
 
@@ -739,10 +766,16 @@ type MeetingPreviewResult struct {
 
 func (a *App) meetingPreviewStateLocked() MeetingPreviewState {
 	if a.meeting != nil {
+		mp := a.meeting
+		mp.liveTextMu.Lock()
+		mic, sys := mp.liveMic, mp.liveSystem
+		mp.liveTextMu.Unlock()
 		return MeetingPreviewState{
 			Recording:       true,
-			SystemDevice:    a.meeting.systemDevice,
-			StartedAtMillis: a.meeting.start.UnixMilli(),
+			SystemDevice:    mp.systemDevice,
+			StartedAtMillis: mp.start.UnixMilli(),
+			MicText:         mic,
+			SystemText:      sys,
 		}
 	}
 	st := MeetingPreviewState{}
@@ -796,21 +829,137 @@ func (a *App) StartMeetingPreview() MeetingPreviewState {
 		mic.Cancel()
 		return MeetingPreviewState{Error: "system capture: " + err.Error()}
 	}
+	liveCtx, liveCancel := context.WithCancel(context.Background())
 	mp := &meetingPreview{
 		mic:          mic,
 		system:       system,
 		start:        time.Now(),
 		systemDevice: sysDevice,
+		liveStop:     make(chan struct{}),
+		liveDone:     make(chan struct{}),
+		liveCancel:   liveCancel,
 	}
 	a.meeting = mp
 	mp.wg.Add(2)
 	go a.readMeetingStream(mp, "me", mic, &mp.micMu, &mp.micBuf)
 	go a.readMeetingStream(mp, "other", system, &mp.systemMu, &mp.systemBuf)
+	go a.runMeetingLive(mp, liveCtx)
 	return MeetingPreviewState{
 		Recording:       true,
 		SystemDevice:    sysDevice,
 		StartedAtMillis: mp.start.UnixMilli(),
 	}
+}
+
+// serialTranscriber serializes Transcribe calls so the live preview pass
+// and the final pass never use the model state concurrently.
+type serialTranscriber struct {
+	mu *sync.Mutex
+	tx steno.Transcriber
+}
+
+func (s serialTranscriber) Transcribe(ctx context.Context, pcm []byte, format steno.AudioFormat) (steno.Transcript, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.tx.Transcribe(ctx, pcm, format)
+}
+
+// runMeetingLive is the provisional live pass: every ~1.5s it re-runs the
+// same final-pass chunked ASR over the PCM captured so far on both
+// channels and emits "meeting-live" text updates. Stop cancels it and the
+// final pass replaces these provisional previews.
+func (a *App) runMeetingLive(mp *meetingPreview, liveCtx context.Context) {
+	defer close(mp.liveDone)
+	cfg, err := config.Load("")
+	if err != nil {
+		a.emitMeetingLive("", "", err.Error())
+		return
+	}
+	eng, err := engines.BuildMeetings(cfg)
+	if err != nil {
+		a.emitMeetingLive("", "", err.Error())
+		return
+	}
+	loadCtx, loadCancel := context.WithTimeout(liveCtx, 120*time.Second)
+	tx, err := eng.Load(loadCtx)
+	loadCancel()
+	if err != nil {
+		if liveCtx.Err() == nil {
+			a.emitMeetingLive("", "", "engine load: "+err.Error())
+		}
+		return
+	}
+	mp.engMu.Lock()
+	mp.eng = eng
+	mp.tx = tx
+	mp.engMu.Unlock()
+
+	ticker := time.NewTicker(1500 * time.Millisecond)
+	defer ticker.Stop()
+	stx := serialTranscriber{mu: &mp.decodeMu, tx: tx}
+	opts := meetings.TranscribeOptions{
+		MaxChunk:       10 * time.Second,
+		Overlap:        time.Second,
+		VadSensitivity: cfg.Asr.VadSensitivity,
+		Model:          eng.Name(),
+	}
+	lastMic, lastSys := -1, -1
+	var micText, sysText string
+	for {
+		select {
+		case <-mp.liveStop:
+			return
+		case <-ticker.C:
+			if liveCtx.Err() != nil {
+				return
+			}
+			mp.micMu.Lock()
+			micPCM := bytes.Clone(mp.micBuf.Bytes())
+			mp.micMu.Unlock()
+			mp.systemMu.Lock()
+			sysPCM := bytes.Clone(mp.systemBuf.Bytes())
+			mp.systemMu.Unlock()
+			if len(micPCM) == lastMic && len(sysPCM) == lastSys {
+				continue
+			}
+			lastMic, lastSys = len(micPCM), len(sysPCM)
+			if len(micPCM) > 0 {
+				segs, terr := meetings.TranscribeChannel(liveCtx, stx, meetings.ChannelMe, micPCM, 16000, opts)
+				if terr != nil {
+					if liveCtx.Err() != nil {
+						return
+					}
+					continue
+				}
+				micText = joinTranscribed(segs)
+			}
+			if len(sysPCM) > 0 {
+				segs, terr := meetings.TranscribeChannel(liveCtx, stx, meetings.ChannelOther, sysPCM, 16000, opts)
+				if terr != nil {
+					if liveCtx.Err() != nil {
+						return
+					}
+					continue
+				}
+				sysText = joinTranscribed(segs)
+			}
+			mp.liveTextMu.Lock()
+			mp.liveMic, mp.liveSystem = micText, sysText
+			mp.liveTextMu.Unlock()
+			a.emitMeetingLive(micText, sysText, "")
+		}
+	}
+}
+
+func (a *App) emitMeetingLive(mic, system, errMsg string) {
+	if a.ctx == nil {
+		return
+	}
+	payload := map[string]any{"micText": mic, "systemText": system}
+	if errMsg != "" {
+		payload["error"] = errMsg
+	}
+	wailsruntime.EventsEmit(a.ctx, "meeting-live", payload)
 }
 
 func (a *App) readMeetingStream(mp *meetingPreview, channel string, stream *audio.Stream, mu *sync.Mutex, buf *bytes.Buffer) {
@@ -866,6 +1015,10 @@ func (a *App) StopMeetingPreview() MeetingPreviewResult {
 	if mp == nil {
 		return MeetingPreviewResult{Error: "no meeting preview is recording"}
 	}
+	// Stop provisional live decoding first so it cannot contend with the
+	// final pass or keep running after Stop returns.
+	mp.stopLive()
+	<-mp.liveDone
 	type stopRes struct {
 		tail []byte
 		err  error
@@ -904,17 +1057,28 @@ func (a *App) StopMeetingPreview() MeetingPreviewResult {
 	if err != nil {
 		return MeetingPreviewResult{Error: err.Error()}
 	}
-	eng, err := engines.BuildMeetings(cfg)
-	if err != nil {
-		return MeetingPreviewResult{Error: err.Error()}
+	mp.engMu.Lock()
+	eng := mp.eng
+	tx := mp.tx
+	mp.engMu.Unlock()
+	if eng == nil || tx == nil {
+		eng, err = engines.BuildMeetings(cfg)
+		if err != nil {
+			return MeetingPreviewResult{Error: err.Error()}
+		}
+		loadCtx, loadCancel := context.WithTimeout(context.Background(), 120*time.Second)
+		tx, err = eng.Load(loadCtx)
+		loadCancel()
+		if err != nil {
+			return MeetingPreviewResult{Error: "engine load: " + err.Error()}
+		}
 	}
-	loadCtx, loadCancel := context.WithTimeout(context.Background(), 120*time.Second)
-	tx, err := eng.Load(loadCtx)
-	loadCancel()
-	if err != nil {
-		return MeetingPreviewResult{Error: "engine load: " + err.Error()}
-	}
-	defer func() { _ = eng.Unload() }()
+	defer func() {
+		mp.engMu.Lock()
+		mp.eng, mp.tx = nil, nil
+		mp.engMu.Unlock()
+		_ = eng.Unload()
+	}()
 
 	txCtx, txCancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer txCancel()
@@ -924,11 +1088,12 @@ func (a *App) StopMeetingPreview() MeetingPreviewResult {
 		VadSensitivity: cfg.Asr.VadSensitivity,
 		Model:          eng.Name(),
 	}
-	micSegs, err := meetings.TranscribeChannel(txCtx, tx, meetings.ChannelMe, micPCM, 16000, opts)
+	stx := serialTranscriber{mu: &mp.decodeMu, tx: tx}
+	micSegs, err := meetings.TranscribeChannel(txCtx, stx, meetings.ChannelMe, micPCM, 16000, opts)
 	if err != nil {
 		return MeetingPreviewResult{Error: "mic ASR: " + err.Error()}
 	}
-	sysSegs, err := meetings.TranscribeChannel(txCtx, tx, meetings.ChannelOther, sysPCM, 16000, opts)
+	sysSegs, err := meetings.TranscribeChannel(txCtx, stx, meetings.ChannelOther, sysPCM, 16000, opts)
 	if err != nil {
 		return MeetingPreviewResult{Error: "system ASR: " + err.Error()}
 	}

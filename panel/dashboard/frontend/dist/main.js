@@ -836,6 +836,10 @@ function renderMeetingState(st) {
   if (st && st.error) {
     setStatus($('meetingStatus'), st.error, 'err');
   }
+  if (rec && st && (st.micText || st.systemText)) {
+    setMeetingText('me', st.micText || '', 'listening...');
+    setMeetingText('other', st.systemText || '', 'listening...');
+  }
 }
 
 async function refreshMeetingState() {
@@ -851,8 +855,8 @@ async function startMeetingPreview() {
   $('meetingStart').disabled = true;
   setStatus($('meetingStatus'), 'starting capture...');
   clearMeetingMeters();
-  setMeetingText('me', '', 'No transcript yet');
-  setMeetingText('other', '', 'No transcript yet');
+  setMeetingText('me', '', 'listening...');
+  setMeetingText('other', '', 'listening...');
   $('meetingElapsed').textContent = '00:00';
   try {
     const st = await window.go.main.App.StartMeetingPreview();
@@ -899,6 +903,15 @@ if (window.runtime && window.runtime.EventsOn) {
     if (meetingRecording && p && p.channel) {
       setMeter(p.channel, p.level || 0);
     }
+  });
+  window.runtime.EventsOn('meeting-live', (p) => {
+    if (!meetingRecording || !p) return;
+    if (p.error) {
+      setStatus($('meetingStatus'), 'live preview: ' + p.error, 'err');
+      return;
+    }
+    setMeetingText('me', p.micText || '', 'listening...');
+    setMeetingText('other', p.systemText || '', 'listening...');
   });
 }
 
