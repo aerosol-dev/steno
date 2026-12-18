@@ -247,8 +247,9 @@ func runCapture(device, out string, duration time.Duration) error {
 	return nil
 }
 
-// runHotkey --install writes the session wiring (autostart block, window
-// rule, legacy-bind strip) and reloads; --uninstall removes everything
+// runHotkey --install writes the session wiring (window rule, desktop
+// entries, autostart, legacy static-bind removal), reloads and binds the
+// hotkey at runtime over Hyprland IPC; --uninstall removes everything
 // steno owns and kills the resident.
 func fileExists(p string) bool {
 	_, err := os.Stat(p)
@@ -274,31 +275,52 @@ func runHotkey(install, uninstall bool) error {
 	// height / anchoring / no-focus-steal need gtk-layer-shell - Wayland
 	// forbids client-side geometry on plain windows. X11 keeps the plain
 	// window path (client geometry works there).
-	if runtime.GOOS == "linux" && isWaylandSession() &&
+	if runtime.GOOS == "linux" && os.Getenv("FLATPAK_ID") == "" && isWaylandSession() &&
 		!fileExists("/usr/lib/libgtk-layer-shell.so") &&
 		!fileExists("/usr/lib/libgtk-layer-shell.so.0") {
 		fmt.Println("⚠  Wayland session: install gtk-layer-shell for the overlay")
 		fmt.Println("   (dynamic height, top-center anchor, no focus steal):")
 		fmt.Println("      sudo pacman -S gtk-layer-shell")
 	}
-	// Flatpak sandbox: the host Hyprland config is not writable (unless the
-	// user granted xdg-config/hypr, which we do not ask for). Print the
-	// copy-paste lines instead of writing sandbox-local files.
+	// Flatpak sandbox: the host Hyprland config is not writable. The app
+	// binds the hotkey over Hyprland IPC while it runs; bind/clear it here
+	// for the current session and print the optional login autostart line.
 	if id := os.Getenv("FLATPAK_ID"); id != "" {
 		hk := "SUPER + SHIFT + D"
+		var parsed hotkey.Parsed
 		if cfg, cerr := config.Load(""); cerr == nil {
-			if parsed, perr := hotkey.Parse(cfg.Hotkey); perr == nil {
-				hk = parsed.String()
+			if p, perr := hotkey.Parse(cfg.Hotkey); perr == nil {
+				parsed = p
+				hk = p.String()
 			}
 		}
-		bind, auto := platform.FlatpakBindLines(hk, id)
+		if parsed == nil {
+			var perr error
+			parsed, perr = hotkey.Parse(hk)
+			if perr != nil {
+				return perr
+			}
+		}
 		if uninstall {
-			fmt.Println("Flatpak install: remove the steno bind and autostart lines from your Hyprland config manually, then flatpak uninstall " + id)
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			if err := hotkey.ClearRuntimeBind(ctx); err != nil {
+				fmt.Fprintf(os.Stderr, "note: clear hotkey: %v\n", err)
+			}
+			cancel()
+			fmt.Println("Flatpak install: remove any steno autostart line you added to your Hyprland config manually, then flatpak uninstall " + id)
 			return nil
 		}
-		fmt.Println("Flatpak sandbox: add these lines to your Hyprland config on the host:")
+		cmd := "flatpak run --command=steno " + id + " record"
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		err := hotkey.EnsureRuntimeBind(ctx, parsed, cmd)
+		cancel()
+		if err != nil {
+			return fmt.Errorf("bind hotkey over Hyprland IPC: %w", err)
+		}
+		_, auto := platform.FlatpakBindLines(hk, id)
+		fmt.Println("hotkey bound for this session (steno binds it automatically while the app is open)")
 		fmt.Println()
-		fmt.Println(bind)
+		fmt.Println("optional login autostart (add to your Hyprland config):")
 		fmt.Println(auto)
 		return nil
 	}
@@ -336,7 +358,7 @@ func runHotkey(install, uninstall bool) error {
 		if runtime.GOOS != "linux" {
 			fmt.Println("(install is Linux/Hyprland-only right now)")
 		} else {
-			fmt.Println("run `steno hotkey --install` to write this bind into Hyprland")
+			fmt.Println("run `steno hotkey --install` to install the Hyprland wiring (the hotkey binds automatically while the app is open)")
 		}
 		return nil
 	}
@@ -351,6 +373,13 @@ func runHotkey(install, uninstall bool) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	if err := hyprland.Reload(ctx); err != nil {
 		fmt.Fprintf(os.Stderr, "note: Hyprland reload: %v (reload manually if binds are stale)\n", err)
+	}
+	cancel()
+	// Reload clears runtime binds; bind now so the hotkey works right away
+	// (the dashboard re-binds on its next startup).
+	ctx, cancel = context.WithTimeout(context.Background(), 3*time.Second)
+	if err := hotkey.EnsureRuntimeBind(ctx, parsed, exe+" record"); err != nil {
+		fmt.Fprintf(os.Stderr, "note: runtime hotkey bind: %v\n", err)
 	}
 	cancel()
 	return nil

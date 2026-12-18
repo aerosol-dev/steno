@@ -11,7 +11,7 @@ Requires flatpak and `org.flatpak.Builder` plus `org.gnome.Sdk//50` on the
 build machine. From the repo root:
 
 ```bash
-flatpak run --command=flatpak-builder org.flatpak.Builder \
+flatpak run org.flatpak.Builder \
   --force-clean --user --install --install-deps-from=flathub \
   build-flatpak packaging/flatpak/org.autoschool.Steno.yml
 ```
@@ -24,15 +24,21 @@ flatpak run org.autoschool.Steno
 
 ## Hyprland setup
 
-The sandbox cannot write your host Hyprland config, so after opening the
-app go to Settings > Dictation and copy the bind and autostart lines it
-shows into your Hyprland config, then reload Hyprland. You can also run:
+No bind config edit is needed: while the steno app is open it binds the
+hotkey over Hyprland IPC (and removes it when the app closes), so the
+shortcut works out of the box inside the Flatpak sandbox. You can change
+the hotkey in Settings > Dictation and click Apply.
+
+To start the app at login, add the autostart line shown in Settings >
+Dictation to your Hyprland config (the sandbox cannot write host config),
+or run:
 
 ```bash
 flatpak run --command=steno org.autoschool.Steno hotkey --install
 ```
 
-which prints the same lines.
+which binds the hotkey for the current session and prints the optional
+autostart line.
 
 ## What is where
 

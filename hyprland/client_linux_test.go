@@ -432,3 +432,77 @@ func TestLiveInstanceQueries(t *testing.T) {
 		t.Fatalf("Clients: %v", err)
 	}
 }
+
+func TestBinds(t *testing.T) {
+	f := startFake(t, func(req string) string {
+		if req != "j/binds" {
+			return "error: unexpected " + req
+		}
+		return `[{"key":"D","modmask":65,"submap":"","description":"steno dictation"}]`
+	})
+	c, err := New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	binds, err := c.Binds(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(binds) != 1 || binds[0].Key != "D" || binds[0].ModMask != 65 || binds[0].Description != "steno dictation" {
+		t.Fatalf("binds = %+v", binds)
+	}
+	if reqs := f.requests(); len(reqs) != 1 || reqs[0] != "j/binds" {
+		t.Fatalf("requests = %q", reqs)
+	}
+}
+
+func TestBindUnbindEval(t *testing.T) {
+	f := startFake(t, func(req string) string {
+		if req == `eval hl.bind([=[SUPER + SHIFT + D]=], hl.dsp.exec_cmd([=[/bin/steno record]=]), { description = [=[steno dictation (app)]=] })` {
+			return "ok"
+		}
+		if req == `eval hl.unbind([=[SUPER + SHIFT + D]=])` {
+			return "ok"
+		}
+		return "warning: " + req
+	})
+	c, err := New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	if err := c.Bind(ctx, "SUPER + SHIFT + D", "/bin/steno record", "steno dictation (app)"); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Unbind(ctx, "SUPER + SHIFT + D"); err != nil {
+		t.Fatal(err)
+	}
+	// Repeated requests are not retried (eval is not a dispatch dialect
+	// probe): exactly two calls reached the fake socket.
+	if reqs := f.requests(); len(reqs) != 2 {
+		t.Fatalf("requests = %q", reqs)
+	}
+}
+
+func TestEvalErrors(t *testing.T) {
+	f := startFake(t, func(string) string { return "warning: =[C]:-1: boom" })
+	c, err := New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Eval(context.Background(), "hl.bind()"); err == nil || !strings.Contains(err.Error(), "boom") {
+		t.Fatalf("err = %v", err)
+	}
+	if err := c.Eval(context.Background(), " "); err == nil {
+		t.Fatal("want empty eval error")
+	}
+	if n := len(f.requests()); n != 1 {
+		t.Fatalf("request count = %d, want 1", n)
+	}
+}
+
+func TestLuaStringGrowsDelimiter(t *testing.T) {
+	if got := luaString("a]]b"); got != "[=[a]]b]=]" {
+		t.Fatalf("luaString = %q", got)
+	}
+}

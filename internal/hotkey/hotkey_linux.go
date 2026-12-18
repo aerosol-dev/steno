@@ -43,9 +43,10 @@ func DefaultAutostartFile() string {
 	return filepath.Join(home, ".config", "hypr", "conf", "autostart.lua")
 }
 
-// Install writes (or replaces) the steno managed blocks: the bind + window
-// rule in bindsPath, and the resident-overlay autostart in autostartPath.
-// Returns the binds block for display.
+// Install writes (or replaces) the steno managed wiring: the window rules
+// in bindsPath (the hotkey itself is a runtime IPC bind owned by the app),
+// desktop entries, icon and login autostart. Returns the binds block for
+// display.
 func xdgAutostartFile() string {
 	base, err := os.UserConfigDir()
 	if err != nil {
@@ -99,15 +100,13 @@ func Install(bindsPath, autostartPath, exe string, p Parsed) (string, error) {
 	}
 
 	liveBin := filepath.Join(filepath.Dir(exe), "steno-live")
-	// The block owns session WIRING only: window rule + autostart hook
-	// live here too. The hotkey itself is app-owned (GlobalShortcuts
-	// portal, registered by steno-live at startup) - no bind line, and
-	// replacing this block strips any legacy steno bind from older
-	// installs (the whole managed block is rewritten).
-	_ = liveBin
+	// The block owns session WIRING only: window rules live here. The
+	// hotkey itself is bound at runtime over Hyprland IPC (hl.bind) by the
+	// dashboard while the app is open, so it works with no host config
+	// writes (including inside Flatpak). Replacing this block also strips
+	// any legacy static steno bind from older installs.
+	_ = p
 	block := beginMarker + "\n" +
-		"hl.unbind(" + quote(p.String()) + ")\n" +
-		BindLine(p, exe) + "\n" +
 		// no size rule: Hyprland re-enforces size rules on every client
 		// resize request - it would pin the bar and block expand/collapse.
 		// Initial geometry comes from the app (440x54).
@@ -242,10 +241,6 @@ func replaceBlock(content, block, beginMarker, endMarker string) string {
 func homeDir() string {
 	home, _ := os.UserHomeDir()
 	return home
-}
-
-func quote(s string) string {
-	return "\"" + strings.ReplaceAll(s, `"`, `\"`) + "\""
 }
 
 // stenoIconSVG: the launcher icon - dark glass pill with the emerald

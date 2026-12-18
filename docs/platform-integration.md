@@ -32,10 +32,13 @@ running (at login or launched from the launcher) for the hotkey to work.
 
 ### Hyprland (Linux Wayland)
 
-Automatic. Set the hotkey in Settings > Dictation and click Apply. This
-saves `config.hotkey` and runs `steno hotkey --install`, which writes the
-managed bind block into `~/.config/hypr/dms/binds-user.lua` (and window
-rules for the bar and the dashboard) and reloads Hyprland.
+Automatic. While the steno app is open it binds the hotkey over Hyprland
+IPC (`hl.bind`, removed on close), including inside Flatpak, so no host
+config edit is needed. Set the hotkey in Settings > Dictation and click
+Apply: this saves `config.hotkey` and re-binds at runtime. On the host,
+`steno hotkey --install` also writes the managed window-rule block into
+`~/.config/hypr/dms/binds-user.lua`, desktop entries, and login autostart
+and reloads Hyprland (then binds the hotkey).
 
 ### Cinnamon (Linux Mint)
 
@@ -127,8 +130,9 @@ ported:
   engines, wl-clipboard, model download in the sandbox, Hyprland IPC chord
   with no uinput). Build and run steps:
   [../packaging/flatpak/README.md](../packaging/flatpak/README.md). Inside
-  Flatpak the Settings Dictation card shows copyable Hyprland bind and
-  autostart lines because the sandbox cannot write host config. See
+  Flatpak the hotkey is bound automatically over Hyprland IPC while the
+  app is open; Settings Dictation shows only an optional copyable login
+  autostart line because the sandbox cannot write host config. See
   [research/flatpak-packaging.md](research/flatpak-packaging.md) and
   [plan-hyprland-ipc.md](plan-hyprland-ipc.md). Flathub publication and
   X11 backends remain future work; AppImage is an alternate.

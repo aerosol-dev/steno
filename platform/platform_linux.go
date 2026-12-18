@@ -23,11 +23,15 @@ func detect() Info {
 		i.Flatpak = true
 		i.FlatpakID = id
 	}
-	if i.Desktop == "Hyprland" && !i.Flatpak {
+	if i.Desktop == "Hyprland" {
+		// The app binds the hotkey over Hyprland IPC while open, which
+		// works both on the host and inside Flatpak (no config writes).
 		i.CanAutoHotkey = true
 		return i
 	}
-	if !i.Flatpak {
+	if i.Flatpak {
+		i.HotkeyNote = "Automatic hotkey setup is Hyprland-only right now."
+	} else {
 		i.HotkeyNote = hotkeyNote(i.Desktop)
 	}
 	return i

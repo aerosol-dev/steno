@@ -218,13 +218,19 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   Settings bindings: `LoadSettings()` (never returns secrets, only
   `keyStored` + env), `SaveCleanup`, `SaveDictation` (restarts bar on
   model/language change), `SaveAdvanced`, `SaveDanger`, `ApplyHotkey`
-  (runs sibling `steno hotkey --install` on Hyprland only), `FetchModels`
+  (saves config + runtime bind in Flatpak; on host runs sibling
+  `steno hotkey --install`), `DownloadModel`/`DeleteModel`, `FetchModels`
   (llm.ListModels with current form key), `TestCleanup` (current form
-  values). Frontend: `panel/dashboard/frontend/dist/` (vanilla HTML/CSS/JS).
+  values). Startup also binds the hotkey at runtime over Hyprland IPC
+  (`hl.bind`, description `steno dictation (app)`), Shutdown clears it.
+  Frontend: `panel/dashboard/frontend/dist/` (vanilla HTML/CSS/JS).
 - `hyprland/` - Hyprland IPC client over `.socket.sock` (no hyprctl
   spawning): `ActiveWindow`, `Monitors`, `Clients`, `Version`,
-  `FocusWindow`, `SendShortcut`, `Reload`. Lua/classic dispatch dialect
-  cached. `client_linux.go` + `client_other.go` stub + fake-socket tests.
+  `FocusWindow`, `SendShortcut`, `Reload`, `Binds`, `Eval`, `Bind`,
+  `Unbind`. Lua/classic dispatch dialect cached; `Eval`/`Bind`/`Unbind`
+  use Lua `hl.bind`/`hl.unbind` long-bracket strings and only exact `ok`
+  succeeds. Runtime binds are session-scoped (a config reload clears
+  them). `client_linux.go` + `client_other.go` stub + fake-socket tests.
 - `model/` - model resolution and download: `Resolve` (configured path, app
   data dir, bundled `/app/share/steno/models`, ../share, /usr/share),
   `Parakeet.Download` (HTTP + SHA-256 + atomic rename + progress),
@@ -247,15 +253,18 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
 - `secrets/` - OS keyring facade (`Get/Set/Delete`, Linux `secret-tool`,
   other-OS stubs).
 - `cmd/steno` - CLI: `record` (toggle only), `hotkey --install|--uninstall`
-  (writes managed blocks: bind + rule in `dms/binds-user.lua`, autostart in
-  `conf/autostart.lua`, desktop entry + icon; uninstall strips all + kills
-  resident), `version`, `config`, `say`, `capture`, `asr-check`,
-  `live-demo`. `cmd/stenod` - daemon (gated WIP).
+  (host: managed window-rule block in `dms/binds-user.lua`, legacy static
+  bind strip, desktop entry + icon, login autostart, reload, then runtime
+  bind; Flatpak: runtime bind for this session + prints optional autostart
+  line, uninstall clears + prints instructions), `version`, `config`, `say`,
+  `capture`, `asr-check`, `model download`, `live-demo`. `cmd/stenod` -
+  daemon (gated WIP).
 - `internal/record` - lockfile + SpawnChild + StopOverlayChild (signal 36
-  fallback); `internal/hotkey` (installer: managed binds/rule/autostart
-  blocks + desktop entries: steno-dashboard.desktop = visible "steno"
-  launcher, steno-live.desktop = NoDisplay helper for the portal router;
-  window rules for steno-live and steno-dashboard), `internal/clipboard`.
+  fallback); `internal/hotkey` (installer window rules/desktop entries/
+  autostart + `runtime_linux.go`: `EnsureRuntimeBind` / `ClearRuntimeBind`
+  over Hyprland IPC, skips a combo already owned by a legacy static or
+  user bind, only removes its `steno dictation (app)` description; runtime
+  stubs off Linux), `internal/clipboard`.
 - Tests use fake engines; never touch user config/network/keyring.
   `live/live_test.go` pins first-word latency, silence gate, overlap strip.
 
@@ -341,17 +350,19 @@ and [docs/research/overlay-dictation-architecture.md](docs/research/overlay-dict
   DLL builds, NSIS packaging. macOS is not scoped yet.
 - **Portability / packaging**: Phase 0 (Hyprland IPC client, no hyprctl
   spawns, `STENO_CHORD=compositor` chord without uinput) and Phase 1
-  (model resolver/downloader, Flatpak mode UI with copyable bind and
-  autostart lines, `packaging/flatpak` manifest built and verified with
-  org.flatpak.Builder) are done. Still Hyprland-only runtime pieces:
+  (model resolver/downloader, Flatpak hotkey bound automatically at
+  runtime via Hyprland IPC with optional copyable login autostart line,
+  `packaging/flatpak` manifest built and verified with org.flatpak.Builder)
+  are done. Still Hyprland-only runtime pieces:
   clipboard (`wl-copy`/`wl-paste`/cliphist), X11 focus/positioning and
   X11 paste chord (`xdotool`), `/dev/uinput` udev rule for non-Flatpak
   installs. Flatpak publication (public source URL, Flathub metadata) and
   AppImage are future work. See `docs/plan-hyprland-ipc.md` and
   `docs/research/flatpak-packaging.md`.
 - **Dashboard modules**: Home + Settings are live (cleanup, dictation,
-  advanced, danger zone). Next: History module, then Meetings/Agents when
-  phase 2 lands.
+  advanced, danger zone). Home fills any window size, has a Download model
+  / Delete model flow for testing downloads, and status names the hotkey.
+  Next: History module, then Meetings/Agents when phase 2 lands.
 - **Cleanup follow-ups**: prompt tuning after real use, a filler-only
   toggle separate from LLM cleanup if still wanted, full multi-profile UI
   when a second feature (meeting notes) needs its own profile. Base

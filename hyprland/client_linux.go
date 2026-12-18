@@ -259,6 +259,58 @@ func (c *Client) Version(ctx context.Context) (Version, error) {
 	return v, nil
 }
 
+// Binds returns the active key bindings (`j/binds`).
+func (c *Client) Binds(ctx context.Context) ([]Binding, error) {
+	var out []Binding
+	if err := c.query(ctx, "binds", &out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// Eval evaluates a Lua expression in the Hyprland Lua config runtime
+// (`eval <lua>`). Only an exact "ok" reply is success. Runtime binds
+// created with hl.bind are session-scoped: a config reload clears them.
+func (c *Client) Eval(ctx context.Context, lua string) error {
+	if strings.TrimSpace(lua) == "" {
+		return errors.New("hyprland: empty eval")
+	}
+	reply, err := c.request(ctx, "eval "+lua)
+	if err != nil {
+		return err
+	}
+	trimmed := strings.TrimSpace(reply)
+	if trimmed != "ok" {
+		return fmt.Errorf("hyprland: eval: %s", trimmed)
+	}
+	return nil
+}
+
+// Bind adds a runtime key binding for combo ("SUPER + SHIFT + D") that
+// runs command, tagged with description for later cleanup.
+func (c *Client) Bind(ctx context.Context, combo, command, description string) error {
+	lua := fmt.Sprintf(
+		"hl.bind(%s, hl.dsp.exec_cmd(%s), { description = %s })",
+		luaString(combo), luaString(command), luaString(description),
+	)
+	return c.Eval(ctx, lua)
+}
+
+// Unbind removes runtime bind(s) for combo.
+func (c *Client) Unbind(ctx context.Context, combo string) error {
+	return c.Eval(ctx, "hl.unbind("+luaString(combo)+")")
+}
+
+// luaString quotes s as a Lua long-bracket string, growing the equals
+// delimiter until the closing bracket cannot appear inside s.
+func luaString(s string) string {
+	level := "="
+	for strings.Contains(s, "]"+level+"]") {
+		level += "="
+	}
+	return "[" + level + "[" + s + "]" + level + "]"
+}
+
 // Reload is the convenience form for one-shot callers (steno hotkey
 // --install / --uninstall) that just need to reload the compositor config.
 func Reload(ctx context.Context) error {

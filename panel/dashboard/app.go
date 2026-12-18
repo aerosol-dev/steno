@@ -36,6 +36,9 @@ func NewApp() *App { return &App{} }
 // starts.
 func (a *App) Startup(ctx context.Context) {
 	a.ctx = ctx
+	// Bind the hotkey at runtime over Hyprland IPC while the app is open.
+	// No host config edit is needed, which also makes it work in Flatpak.
+	go func() { _ = a.bindRuntimeHotkey() }()
 	go func() {
 		time.Sleep(150 * time.Millisecond)
 		if !residentRunning() {
@@ -46,9 +49,47 @@ func (a *App) Startup(ctx context.Context) {
 	}()
 }
 
+// dictationRecordCommand is the command a Hyprland hotkey runs. In Flatpak
+// the host has no steno binary, so the bind starts the Flatpak CLI (which
+// reaches the running app's sandbox socket). On the host it is the sibling
+// steno binary next to the dashboard executable.
+func dictationRecordCommand() string {
+	if id := os.Getenv("FLATPAK_ID"); id != "" {
+		return "flatpak run --command=steno " + id + " record"
+	}
+	if exe, err := os.Executable(); err == nil {
+		sib := filepath.Join(filepath.Dir(exe), "steno")
+		if _, serr := os.Stat(sib); serr == nil {
+			return sib + " record"
+		}
+	}
+	return "steno record"
+}
+
+// bindRuntimeHotkey reads the configured hotkey and ensures the Hyprland
+// runtime bind points at this app's record command.
+func (a *App) bindRuntimeHotkey() error {
+	cfg, err := config.Load("")
+	if err != nil {
+		return err
+	}
+	p, err := hotkey.Parse(cfg.Hotkey)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	return hotkey.EnsureRuntimeBind(ctx, p, dictationRecordCommand())
+}
+
 // Shutdown implements wails OnShutdown: closing the steno app stops the
 // resident bar too. The bar never runs standalone.
 func (a *App) Shutdown(ctx context.Context) {
+	// Remove the session hotkey bind the app added (hyprland IPC only;
+	// missing/closed IPC is ignored).
+	bctx, bcancel := context.WithTimeout(context.Background(), 1500*time.Millisecond)
+	_ = hotkey.ClearRuntimeBind(bctx)
+	bcancel()
 	if residentRunning() {
 		_ = livecontrol.SendQuit()
 		deadline := time.Now().Add(2 * time.Second)
@@ -190,7 +231,6 @@ type DictationView struct {
 	ModelPath        string   `json:"modelPath"`
 	Models           []string `json:"models"`
 	ModelExists      bool     `json:"modelExists"`
-	FlatpakBind      string   `json:"flatpakBind,omitempty"`
 	FlatpakAutostart string   `json:"flatpakAutostart,omitempty"`
 }
 
@@ -287,7 +327,7 @@ func (a *App) LoadSettings() SettingsView {
 	v.Dictation.Models = localModels(cfg.Asr.ParakeetModelPath)
 	v.Dictation.ModelExists = model.Exists(model.Resolve(cfg.Asr.ParakeetModelPath))
 	if v.Env.Flatpak {
-		v.Dictation.FlatpakBind, v.Dictation.FlatpakAutostart =
+		_, v.Dictation.FlatpakAutostart =
 			platform.FlatpakBindLines(cfg.Hotkey, v.Env.FlatpakID)
 	}
 	v.Advanced.EngineCommand = cfg.Engine.Command
@@ -463,6 +503,13 @@ func (a *App) ApplyHotkey(hotkeyStr string) string {
 	cfg.Hotkey = parsed.String()
 	if err := config.Save("", cfg); err != nil {
 		return err.Error()
+	}
+	if env.Flatpak {
+		// No host config writes in the sandbox: re-bind at runtime.
+		if err := a.bindRuntimeHotkey(); err != nil {
+			return "bind hotkey: " + err.Error()
+		}
+		return ""
 	}
 	exe, err := os.Executable()
 	if err != nil {

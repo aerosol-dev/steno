@@ -403,22 +403,18 @@ document.addEventListener('click', (e) => {
 // ---------------- settings: load ----------------
 function renderHotkeySection(v) {
   const env = v.env || {};
+  $('hotkeyInput').value = v.dictation.hotkey || '';
+  $('flatpakHotkey').classList.toggle('hidden', !env.flatpak);
   if (env.flatpak) {
     $('hotkeyEnv').textContent = 'Flatpak';
-    $('hotkeyEditRow').classList.add('hidden');
-    $('hotkeyReadonly').classList.add('hidden');
-    $('hotkeyNote').classList.add('hidden');
-    $('flatpakHotkey').classList.remove('hidden');
-    $('flatpakBind').textContent = v.dictation.flatpakBind || '';
     $('flatpakAutostart').textContent = v.dictation.flatpakAutostart || '';
-    return;
+    $('flatpakHotkeyStatus').textContent = '';
+  } else {
+    $('hotkeyEnv').textContent = env.desktop && env.desktop !== 'unknown'
+      ? env.desktop + ' (' + env.os + ')'
+      : env.os;
   }
-  $('flatpakHotkey').classList.add('hidden');
-  $('hotkeyEnv').textContent = env.desktop && env.desktop !== 'unknown'
-    ? env.desktop + ' (' + env.os + ')'
-    : env.os;
 
-  $('hotkeyInput').value = v.dictation.hotkey || '';
   if (env.canAutoHotkey) {
     $('hotkeyEditRow').classList.remove('hidden');
     $('hotkeyReadonly').classList.add('hidden');
@@ -718,7 +714,6 @@ $('test').addEventListener('click', testCleanup);
 $('saveDictation').addEventListener('click', saveDictation);
 $('downloadModel').addEventListener('click', downloadModel);
 $('deleteModel').addEventListener('click', deleteModel);
-$('copyBind').addEventListener('click', () => copyText($('flatpakBind').textContent, $('flatpakHotkeyStatus')));
 $('copyAutostart').addEventListener('click', () => copyText($('flatpakAutostart').textContent, $('flatpakHotkeyStatus')));
 $('applyHotkey').addEventListener('click', applyHotkey);
 $('saveAdvanced').addEventListener('click', saveAdvanced);

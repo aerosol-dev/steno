@@ -5,8 +5,9 @@ Status: implemented (2026-12-18). Manifest lives at
 `packaging/flatpak/README.md`. Verified with org.flatpak.Builder:
 CPU engines + wl-clipboard bundled, GNOME 50 runtime supplies GTK/WebKit,
 secret-tool, pw-record/parec and notify-send, model downloads inside the
-sandbox with SHA-256 check, and dictation delivers via the Hyprland IPC
-chord with no `/dev/uinput` permission. Remaining: Flathub publication
+sandbox with SHA-256 check, the hotkey is bound at runtime over Hyprland
+IPC while the app is open (no manual bind config edit), and dictation
+delivers via the Hyprland IPC chord with no `/dev/uinput` permission. Remaining: Flathub publication
 (public source URL, screenshots, appdata polish) and the X11/generic
 compositor work.
 Goal: a self-contained Flatpak for steno, the steno app (Home + Settings),
@@ -65,9 +66,11 @@ ICD matching, which is simpler and matches what is tested today.
 - Login autostart: Flatpak cannot write the host `~/.config/autostart`
   without exposing `xdg-config/autostart`, and `steno hotkey --install`
   cannot write Hyprland config without exposing the config directory. The
-  practical path is a documented host snippet that runs
-  `flatpak run --command=steno <app-id> record` in the Hyprland bind and
-  `flatpak run <app-id>` in Hyprland autostart.
+  app binds the hotkey at runtime over Hyprland IPC while open (`hl.bind`
+  with `flatpak run --command=steno <app-id> record`, removed on close),
+  so no bind config edit is needed; login autostart stays a documented
+  copyable `hl.on("hyprland.start", ...)` snippet running
+  `flatpak run <app-id>`.
 
 ## Proposed Flatpak shape
 
@@ -130,12 +133,14 @@ doc depends on live in [../plan-hyprland-ipc.md](../plan-hyprland-ipc.md).
    document the host udev rule and add `--device=all`. Hyprland IPC is the
    zero-setup option for the Flatpak.
 3. **Hotkey install and autostart**: inside the sandbox the Hyprland config
-   is not writable by default. Options: print copy-paste bind lines in the
-   Home card when running under Flatpak (`FLATPAK_ID` is set), use
+   is not writable by default. Options: bind at runtime over Hyprland IPC
+   (`hl.bind`/`hl.unbind` via `eval`, session-scoped, no host writes),
+   print copy-paste bind lines (`FLATPAK_ID` set), use
    `--filesystem=xdg-config/hypr` + direct Lua writes (riskier), or invoke
    host `hyprctl dispatch` and host autostart via `flatpak-spawn --host`
-   (strong permission). Recommendation: Flatpak build shows the exact bind
-   command in the UI and README, no host filesystem writes.
+   (strong permission). Implemented: runtime `hl.bind` owned by the app
+   while open, with an optional copyable login autostart line in Settings;
+   no host filesystem writes.
 
 ## What this means for the "no dependencies installed" goal
 

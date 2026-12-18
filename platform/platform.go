@@ -26,9 +26,10 @@ type Info struct {
 // FLATPAK_ID is not set.
 const DefaultFlatpakAppID = "org.autoschool.Steno"
 
-// FlatpakBindLines returns the Hyprland bind and autostart lines a Flatpak
-// install must add to the host config. The sandbox cannot write
-// ~/.config/hypr, so the UI and CLI print these for the user to copy.
+// FlatpakBindLines returns the Hyprland bind and autostart lines for a
+// Flatpak install. The app binds the hotkey at runtime over Hyprland IPC,
+// so the bind line is only a manual fallback; the autostart line is shown
+// in Settings as an optional copy-paste for starting steno at login.
 func FlatpakBindLines(hotkey, appID string) (bind, autostart string) {
 	if appID == "" {
 		appID = DefaultFlatpakAppID

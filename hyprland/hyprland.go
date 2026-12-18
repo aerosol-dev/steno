@@ -55,3 +55,12 @@ type Version struct {
 	Commit  string `json:"commit"`
 	Version string `json:"version"`
 }
+
+// Binding is the subset of `j/binds` fields used to find and clean up
+// runtime binds (key combination + description).
+type Binding struct {
+	Key         string `json:"key"`
+	ModMask     int    `json:"modmask"`
+	Submap      string `json:"submap"`
+	Description string `json:"description"`
+}

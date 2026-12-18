@@ -209,9 +209,9 @@ calls to `hyprctl`, `go test ./...` and `golangci-lint run` green.
    CPU-only Parakeet/whisper libraries, wl-clipboard, libsecret (or direct
    Secret Service client), model handling.
 4. Flatpak mode detection (`FLATPAK_ID` set): hide host-writing actions
-   (`steno hotkey --install`, autostart writes, cliphist scrubbing) and
-   show copyable `hl.bind(... flatpak run --command=steno <id> record)` and
-   autostart lines in Home/Settings.
+   (autostart writes, cliphist scrubbing), bind the hotkey at runtime over
+   Hyprland IPC (`hl.bind` with `flatpak run --command=steno <id> record`,
+   removed on app close), and show an optional copyable autostart line.
 5. Build the manifest (GNOME runtime, Go SDK extension, CMake engine module,
    finish-args from the Flatpak doc) and run the verification checklist.
 
@@ -231,11 +231,16 @@ Implementation notes (verified):
   shows a Download model button when missing (Wails `model-progress`
   events stream percent/bytes), and `steno model download` does the same
   from the CLI. Success restarts the resident warm.
-- `platform.Info` reports `flatpak` / `flatpakID`; when `FLATPAK_ID` is set
-  the Settings Dictation card shows copyable `hl.bind(...)` and
-  `hl.on("hyprland.start", ...)` lines instead of Apply, and
-  `steno hotkey --install` prints the same lines without touching host
-  config. `STENO_CHORD` defaults to `compositor` under Flatpak.
+- `platform.Info` reports `flatpak` / `flatpakID`; Hyprland (host or
+  Flatpak) reports `canAutoHotkey`. The dashboard binds the hotkey at
+  runtime over Hyprland IPC on startup (`internal/hotkey.EnsureRuntimeBind`
+  -> `hl.bind`, description `steno dictation (app)`), re-binds on Apply and
+  clears it on shutdown; inside Flatpak the command is `flatpak run
+  --command=steno <id> record`. The host installer no longer writes a
+  static bind line (managed block is window rules only) and reloads then
+  re-binds at runtime. Settings > Dictation in Flatpak shows an editable
+  hotkey + Apply and an optional copyable `hl.on("hyprland.start", ...)`
+  autostart line. `STENO_CHORD` defaults to `compositor` under Flatpak.
 - Manifest at `packaging/flatpak/org.autoschool.Steno.yml`: GNOME 50
   runtime (has GTK3, WebKitGTK 4.1, secret-tool, pw-record/parec,
   notify-send) + Go extension 25.08; CPU-only whisper/parakeet CMake
@@ -247,7 +252,8 @@ Implementation notes (verified):
   model downloaded inside the sandbox with matching SHA-256, dashboard
   opened, resident bar preloaded the model, `flatpak run --command=steno
   org.autoschool.Steno record` captured audio and delivered through the
-  Hyprland IPC chord with no `/dev/uinput`.
+  Hyprland IPC chord with no `/dev/uinput`; hotkey runtime bind verified
+  to appear on app start and clear on shutdown.
 
 ### Phase 2: Windows port
 
