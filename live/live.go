@@ -33,11 +33,11 @@ import (
 
 // Live tuning knobs. Seconds of audio, not samples — humans reason in time.
 const (
-	liveTick     = 900 * time.Millisecond // preview refresh cadence
-	liveWindow   = 6                      // seconds re-decoded per tick
-	liveOverlap  = 1                      // seconds re-included behind the confirmed edge
-	liveMinNew   = 2                      // seconds of fresh audio needed before a tick does work
-	liveStableN  = 2                      // identical consecutive ticks commit the tail
+	liveTick    = 350 * time.Millisecond // preview refresh cadence (was 900ms — first words took ~3s)
+	liveWindow  = 6                      // seconds re-decoded per tick
+	liveOverlap = 1                      // seconds re-included behind the confirmed edge
+	liveMinNew  = 0.3                    // seconds of fresh audio before a tick does work (was 2s!)
+	liveStableN = 2                      // identical consecutive ticks commit the tail
 )
 
 // Callbacks receives live updates. OnUpdate always carries the FULL
@@ -52,16 +52,16 @@ type Session struct {
 	rate int
 	cbs  Callbacks
 
-	mu              sync.Mutex
-	pcm             []byte
-	confirmedText   string
-	confirmedBytes  int // PCM bytes already covered by confirmedText
-	lastTail        string
-	stable          int
-	running         bool
-	stopOnce        sync.Once
-	stop            chan struct{}
-	done            chan struct{}
+	mu             sync.Mutex
+	pcm            []byte
+	confirmedText  string
+	confirmedBytes int // PCM bytes already covered by confirmedText
+	lastTail       string
+	stable         int
+	running        bool
+	stopOnce       sync.Once
+	stop           chan struct{}
+	done           chan struct{}
 }
 
 // Start begins the live tick loop over a LOADED transcriber. The caller
@@ -153,7 +153,7 @@ func (s *Session) tick() {
 	s.mu.Lock()
 	total := len(s.pcm)
 	bps := s.rate * 2 // bytes per second (s16 mono)
-	if total-s.confirmedBytes < bps*liveMinNew {
+	if total-s.confirmedBytes < int(float64(bps)*liveMinNew) {
 		s.mu.Unlock()
 		return // not enough fresh audio yet
 	}
