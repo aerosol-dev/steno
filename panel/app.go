@@ -464,6 +464,13 @@ func (a *App) startSession(target, device string) {
 	}
 	<-feedDone
 
+	// Diagnostic dump (opt-in via STENO_SAVE_AUDIO=1): write the session
+	// audio as a wav into the runtime dir so we can inspect what the
+	// model actually heard when hunting hallucinations.
+	if os.Getenv("STENO_SAVE_AUDIO") != "" {
+		saveDiagnosticAudio(sess.PCM())
+	}
+
 	// ONE full-accuracy decode, inside the session: Stop halts the tick
 	// loop and WAITS for any in-flight tick before decoding. The model
 	// context is never used concurrently.
@@ -782,4 +789,25 @@ func setClipboard(text string) error {
 	cmd := exec.Command("wl-copy")
 	cmd.Stdin = strings.NewReader(text)
 	return cmd.Run()
+}
+
+// saveDiagnosticAudio writes the recording to
+// $XDG_RUNTIME_DIR/steno/last-<hhmmss>.wav (STENO_SAVE_AUDIO=1 only).
+func saveDiagnosticAudio(pcm []byte) {
+	dir := os.Getenv("XDG_RUNTIME_DIR")
+	if dir == "" {
+		dir = os.TempDir()
+	}
+	dir = filepath.Join(dir, "steno")
+	_ = os.MkdirAll(dir, 0o700)
+	p := filepath.Join(dir, "last-"+time.Now().Format("150405")+".wav")
+	f, err := os.Create(p)
+	if err != nil {
+		return
+	}
+	defer f.Close()
+	if err := audio.WriteWAV(f, pcm, 16000, 1); err != nil {
+		return
+	}
+	liveLog("saved diagnostic audio: %s (%d bytes)", p, len(pcm))
 }

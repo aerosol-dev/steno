@@ -40,6 +40,12 @@ const (
 	liveOverlap = 1                      // seconds re-included behind the confirmed edge
 	liveMinNew  = 0.15                   // seconds of fresh audio before a tick does work
 	liveStableN = 2                      // identical consecutive ticks commit the tail
+
+	// voiceFrameRMS: a 20ms frame is "voiced" above this RMS (0.006 ≈ 197
+	// of 32768; measured ambient mic floor ~50–120). Speech is ≥ 0.02.
+	voiceFrameRMS = 0.006
+	// voiceFrameBytes: 20ms s16 mono at 16kHz.
+	voiceFrameBytes = 640
 )
 
 // Callbacks receives live updates. OnUpdate always carries the FULL
@@ -116,23 +122,34 @@ func (s *Session) Stop() string {
 	if len(all) == 0 {
 		return fallback
 	}
-	result, err := s.t.Transcribe(context.Background(), all, steno.AudioFormat{
-		SampleRate: s.rate,
-		Channels:   1,
-	})
-	if err != nil || len(result.Segments) == 0 {
+
+	// FINAL PASS: VAD-segment the recording — drop the silent gaps so the
+	// model has no pauses to hallucinate into (Parakeet emits "Yeah."/
+	// "Thank you." inside pauses), then decode each speech piece at full
+	// accuracy and join. No voiced audio at all → nothing was said.
+	pieces := speechSegments(all, s.rate)
+	if len(pieces) == 0 {
 		return fallback
 	}
-	segs := result.Segments
-	if err != nil || len(segs) == 0 {
+	var b strings.Builder
+	for _, seg := range pieces {
+		result, err := s.t.Transcribe(context.Background(), seg, steno.AudioFormat{
+			SampleRate: s.rate,
+			Channels:   1,
+		})
+		if err != nil || len(result.Segments) == 0 {
+			continue
+		}
+		for _, sg := range result.Segments {
+			b.WriteString(strings.TrimSpace(sg.Text))
+			b.WriteString(" ")
+		}
+	}
+	out := strings.TrimSpace(b.String())
+	if out == "" {
 		return fallback // preview text is better than nothing
 	}
-	var b strings.Builder
-	for _, sg := range segs {
-		b.WriteString(strings.TrimSpace(sg.Text))
-		b.WriteString(" ")
-	}
-	return strings.TrimSpace(b.String())
+	return out
 }
 
 // loop is the live tick goroutine.
@@ -170,7 +187,8 @@ func (s *Session) tick() {
 	// ("Yeah.", "Thank you." — measured: ambient RMS ≈ 0.002–0.004,
 	// speech RMS ≥ ~0.02). Skip ticks whose window has no voiced frames
 	// (≥3 frames of 20ms above 0.006 RMS) — no decode, no ghost text.
-	if !hasSpeechEnergy(window) {
+	vf := voicedFrames(window)
+	if vf < 3 {
 		return
 	}
 
@@ -191,6 +209,14 @@ func (s *Session) tick() {
 	}
 	text := strings.Join(parts, " ")
 	text = stripOverlapPrefix(text, s.confirmedText)
+
+	// ONSET BLIP GUARD: a lone short word decoded from <160ms of voiced
+	// audio is almost always a hallucination of the speech attack
+	// ("Yeah." flashing before the real first words). Wait for the next
+	// tick instead of showing it.
+	if s.confirmedText == "" && vf < 8 && len(strings.Fields(text)) <= 1 {
+		return
+	}
 
 	s.mu.Lock()
 	if text == s.lastTail {
@@ -252,29 +278,79 @@ func normWord(w string) string {
 	return strings.Trim(strings.ToLower(w), ".,!?;:\"'()[]{}…—–-")
 }
 
-// hasSpeechEnergy: true when the window contains speech-like energy.
-// 20ms s16 frames; a frame is voiced above VOICE_FRAME_RMS (0.006 ≈ 197
-// raw, ambient mic floor measured ~50–120); ≥3 voiced frames (60ms)
-// count as speech. Cheap (ushort scan) and only runs per tick.
-func hasSpeechEnergy(pcm []byte) bool {
-	const frameBytes = 640 // 20ms @16kHz s16 mono
-	const frameSamples = frameBytes / 2
-	const thresh = 0.006
-	voiced := 0
-	for off := 0; off+frameBytes <= len(pcm); off += frameBytes {
-		var sum float64
-		for i := 0; i < frameSamples; i++ {
-			v := float64(int16(binary.LittleEndian.Uint16(pcm[off+i*2:]))) / 32768
-			sum += v * v
-		}
-		if math.Sqrt(sum/frameSamples) > thresh {
-			voiced++
-			if voiced >= 3 {
-				return true
-			}
+// voicedFrames counts 20ms frames whose RMS exceeds voiceFrameRMS.
+func voicedFrames(pcm []byte) int {
+	n := 0
+	for off := 0; off+voiceFrameBytes <= len(pcm); off += voiceFrameBytes {
+		if frameRMS(pcm[off:off+voiceFrameBytes]) > voiceFrameRMS {
+			n++
 		}
 	}
-	return false
+	return n
+}
+
+func frameRMS(f []byte) float64 {
+	var sum float64
+	n := len(f) / 2
+	for i := 0; i < n; i++ {
+		v := float64(int16(binary.LittleEndian.Uint16(f[i*2:]))) / 32768
+		sum += v * v
+	}
+	if n == 0 {
+		return 0
+	}
+	return math.Sqrt(sum / float64(n))
+}
+
+// speechSegments splits PCM into speech pieces: runs of voiced frames,
+// padded 160ms, merging runs closer than 500ms apart; long silences are
+// dropped. Returns nil when nothing is voiced.
+func speechSegments(pcm []byte, rate int) [][]byte {
+	frameBytes := rate * 2 / 50 // 20ms
+	if frameBytes <= 0 {
+		return nil
+	}
+	n := len(pcm) / frameBytes
+	if n == 0 {
+		return nil
+	}
+	type rng struct{ a, b int } // frame indices, inclusive
+	const pad = 8               // 160ms worth of frames
+	const maxGap = 25           // merge voiced runs closer than 500ms
+	var runs []rng
+	for i := 0; i < n; {
+		if frameRMS(pcm[i*frameBytes:(i+1)*frameBytes]) <= voiceFrameRMS {
+			i++
+			continue
+		}
+		j := i
+		for j+1 < n && frameRMS(pcm[(j+1)*frameBytes:(j+2)*frameBytes]) > voiceFrameRMS {
+			j++
+		}
+		a, b := i-pad, j+pad
+		if a < 0 {
+			a = 0
+		}
+		if b >= n {
+			b = n - 1
+		}
+		if len(runs) > 0 && a-runs[len(runs)-1].b <= maxGap {
+			if b > runs[len(runs)-1].b {
+				runs[len(runs)-1].b = b
+			}
+		} else {
+			runs = append(runs, rng{a, b})
+		}
+		i = j + 1
+	}
+	if len(runs) == 0 {
+		return nil
+	}
+	out := make([][]byte, 0, len(runs))
+	for _, r := range runs {
+		out = append(out, pcm[r.a*frameBytes:(r.b+1)*frameBytes])
+	}
+	return out
 }
 
 // endsWithSentence reports whether text looks finished: sentence-final

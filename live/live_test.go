@@ -131,3 +131,68 @@ func TestSilenceGateBlocksHallucinations(t *testing.T) {
 	}
 	sess.Stop()
 }
+
+func tonePCM(sec float64) []byte {
+	n := int(16000 * sec)
+	buf := make([]byte, n*2)
+	for i := 0; i < n; i++ {
+		v := int16(4000 * math.Sin(2*math.Pi*220*float64(i)/16000))
+		binary.LittleEndian.PutUint16(buf[i*2:], uint16(v))
+	}
+	return buf
+}
+
+func TestSpeechSegmentsSplitsOnLongSilence(t *testing.T) {
+	pcm := append(append(tonePCM(0.5), make([]byte, 32000)...), tonePCM(0.5)...)
+	segs := speechSegments(pcm, 16000)
+	if len(segs) != 2 {
+		t.Fatalf("got %d segments, want 2", len(segs))
+	}
+	// each piece ~0.5s + 0.16s padding
+	for i, s := range segs {
+		if len(s) < 15000 || len(s) > 22000 {
+			t.Errorf("seg %d len %d, want ~0.5s + padding", i, len(s))
+		}
+	}
+	if n := speechSegments(make([]byte, 32000), 16000); n != nil {
+		t.Fatalf("silence returned %d segments, want nil", len(n))
+	}
+}
+
+// pauseHallucTx hallucinates "Yeah." whenever the window still contains a
+// long silent gap (>0.35s) — mimicking Parakeet's pause hallucination.
+type pauseHallucTx struct{}
+
+func (pauseHallucTx) Transcribe(_ context.Context, pcm []byte, _ steno.AudioFormat) (steno.Transcript, error) {
+	run, max := 0, 0
+	for i := 0; i+1 < len(pcm); i += 2 {
+		v := int16(binary.LittleEndian.Uint16(pcm[i:]))
+		if v > -300 && v < 300 {
+			run += 2
+			if run > max {
+				max = run
+			}
+		} else {
+			run = 0
+		}
+	}
+	text := "hello"
+	if max > 11200 { // >0.35s pause left in the audio
+		text = "Yeah."
+	}
+	return steno.Transcript{Text: text, Segments: []steno.Segment{{Text: text}}}, nil
+}
+
+func TestFinalDecodeDropsSilenceGaps(t *testing.T) {
+	sess, err := Start(pauseHallucTx{}, 16000, Callbacks{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sess.Feed(tonePCM(0.5))
+	sess.Feed(make([]byte, 32000)) // 1s pause
+	sess.Feed(tonePCM(0.5))
+	got := sess.Stop()
+	if got != "hello hello" {
+		t.Fatalf("final = %q, want %q (silence gaps must be cut before decode)", got, "hello hello")
+	}
+}
