@@ -7,10 +7,14 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"sort"
 	"strings"
 )
 
-func init() { DefaultSystemSource = defaultSystemSourceLinux }
+func init() {
+	DefaultSystemSource = defaultSystemSourceLinux
+	SystemSources = systemSourcesLinux
+}
 
 // defaultSystemSourceLinux asks PulseAudio/PipeWire for the default sink
 // and returns its `.monitor` source name. This works on both the host and
@@ -35,4 +39,36 @@ func defaultSystemSourceLinux(ctx context.Context) (string, error) {
 		return "", fmt.Errorf("audio: default sink (pactl): %w", err)
 	}
 	return "", errors.New("audio: pactl reported no default sink")
+}
+
+func defaultSinkLinux(ctx context.Context) string {
+	if out, err := exec.CommandContext(ctx, "pactl", "get-default-sink").Output(); err == nil {
+		if sink := strings.TrimSpace(string(out)); sink != "" {
+			return sink
+		}
+	}
+	if info, err := exec.CommandContext(ctx, "pactl", "info").Output(); err == nil {
+		return parsePactlInfoDefaultSink(string(info))
+	}
+	return ""
+}
+
+// systemSourcesLinux lists output sinks (via pactl JSON) as selectable
+// monitor sources; the default output is marked and sorted first.
+func systemSourcesLinux(ctx context.Context) ([]SystemSource, error) {
+	out, err := exec.CommandContext(ctx, "pactl", "-f", "json", "list", "sinks").Output()
+	if err != nil {
+		return nil, fmt.Errorf("audio: list sinks: %w", err)
+	}
+	srcs, err := parsePactlSinksJSON(out, defaultSinkLinux(ctx))
+	if err != nil {
+		return nil, err
+	}
+	sort.SliceStable(srcs, func(i, j int) bool {
+		if srcs[i].Default != srcs[j].Default {
+			return srcs[i].Default
+		}
+		return strings.ToLower(srcs[i].Label) < strings.ToLower(srcs[j].Label)
+	})
+	return srcs, nil
 }

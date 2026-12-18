@@ -81,10 +81,11 @@ honored on the next load).
   "asr": {
     "mode": "local",
     "dictation": "parakeet",
-    "meetings": "whispercpp",
+    "meetings": "parakeet",
     "parakeet_model_path": "/home/lochis/.local/share/steno/models/ggml-parakeet-tdt-0.6b-v3-q8_0.bin",
     "vad_sensitivity": 2.2
   },
+  "meetings": { "system_audio_device": "" },
   "delivery": { "grace_ms": 200 }
 }
 ```
@@ -97,6 +98,9 @@ honored on the next load).
 - `asr.mode` - `local` today. `cloud` is a stub in the UI (coming soon).
 - `asr.vad_sensitivity` - adaptive VAD threshold multiplier (1 to 6, default
   2.2).
+- `meetings.system_audio_device` - Pulse/PipeWire monitor source captured as
+  `other` (e.g. `alsa_output.usb-...monitor`). Empty follows the current
+  default output monitor. Selectable in Settings > Meetings.
 - `delivery.grace_ms` - pause between finish and the paste chord (0 to 2000,
   default 200). `STENO_GRACE_MS` env still overrides.
 - `cleanup` + `llm[]` - optional LLM cleanup profile. API keys live in the
@@ -112,11 +116,15 @@ Local-first: everything is captured and stored on disk, no network or login.
 ./bin/steno meet capture -duration 5s -title "Test lecture"
 ```
 
-Records the mic (`me`) and the default output sink monitor (`other`) to two
-16 kHz WAVs under the data dir plus a SQLite session row in
-`<data dir>/steno.db` (channel-labelled `segments` schema ready for chunked
-ASR; dashboard Meetings module is next). Details and the future auto-school
-ingest/auth seam: [docs/meetings.md](docs/meetings.md).
+Records the mic (`me`) and the configured system loopback output (`other`,
+default: current output sink monitor) to two 16 kHz WAVs under the data dir,
+stores a SQLite session row in `<data dir>/steno.db`, then runs final-pass
+Parakeet ASR (VAD spans, 10s windows with 1s overlap) into channel-labelled
+`segments`. Pick a specific output device in **Settings > Meetings**
+(`meetings.system_audio_device` in config, empty = follow system default).
+Re-run ASR with `./bin/steno meet transcribe -session <id>`. Details and the
+future auto-school ingest/auth seam:
+[docs/meetings.md](docs/meetings.md).
 
 ## Flatpak (beta, Hyprland)
 

@@ -2,7 +2,7 @@
 // Bindings (window.go.main.App.*):
 //   State() / SetDictation(on) / OpenDictationBar()
 //   LoadSettings()
-//   SaveCleanup(input) / SaveDictation(input) / SaveAdvanced(input) / SaveDanger(input)
+//   SaveCleanup(input) / SaveDictation(input) / SaveMeetings(input) / SaveAdvanced(input) / SaveDanger(input)
 //   ApplyHotkey(hotkey) / FetchModels(url, apiKey) / TestCleanup(sample, url, model, apiKey)
 
 const $ = (id) => document.getElementById(id);
@@ -57,7 +57,7 @@ function setActiveAnchor(id) {
   });
 }
 
-const anchorIDs = ['sec-cleanup', 'sec-dictation', 'sec-advanced', 'sec-danger'];
+const anchorIDs = ['sec-cleanup', 'sec-dictation', 'sec-meetings', 'sec-advanced', 'sec-danger'];
 function updateAnchorHighlight() {
   if (!$('page-settings').classList.contains('active')) return;
   let current = anchorIDs[0];
@@ -304,6 +304,7 @@ $('openBar').addEventListener('click', async () => {
 
 // ---------------- settings controls ----------------
 const dictModelSelect = makeSelect($('dictModelSelect'));
+const systemAudioSelect = makeSelect($('systemAudioSelect'));
 const asrModeSelectRoot = $('asrModeSelect');
 // ASR mode is a stub control: Local works, Cloud shows as coming soon.
 const asrModeSelect = makeSelect(asrModeSelectRoot, (v) => {
@@ -466,6 +467,25 @@ async function loadSettings() {
       $('downloadStatus').textContent = '';
       $('modelStatus').textContent = '';
     }
+
+    // meetings: system audio output monitor
+    const meetings = v.meetings || {};
+    const audioDevices = meetings.systemAudioDevices || [];
+    const audioOpts = [{ value: '', label: 'Default output (follow system)' }];
+    audioDevices.forEach((d) => {
+      audioOpts.push({
+        value: d.id,
+        label: (d.label || d.id) + (d.default ? ' (default)' : ''),
+      });
+    });
+    const currentAudio = meetings.systemAudioDevice || '';
+    if (currentAudio && !audioDevices.some((d) => d.id === currentAudio)) {
+      audioOpts.push({ value: currentAudio, label: currentAudio + ' (unavailable)' });
+    }
+    systemAudioSelect.setOptions(audioOpts, currentAudio);
+    $('systemAudioHint').textContent = meetings.devicesError
+      ? 'Could not list output devices (' + meetings.devicesError + '). Default follows the current output monitor.'
+      : 'Default follows the current output device monitor. Pick an output device to always capture its system audio as "other".';
 
     // advanced
     $('engineCommand').value = v.advanced.engineCommand || '';
@@ -672,6 +692,27 @@ async function applyHotkey() {
   }
 }
 
+async function saveMeetings() {
+  const btn = $('saveMeetings');
+  btn.disabled = true;
+  setStatus($('meetingsStatus'), 'saving...');
+  try {
+    const err = await window.go.main.App.SaveMeetings({
+      systemAudioDevice: systemAudioSelect.getValue(),
+    });
+    if (err) {
+      setStatus($('meetingsStatus'), err, 'err');
+    } else {
+      await loadSettings();
+      setStatus($('meetingsStatus'), 'saved', 'ok');
+    }
+  } catch (e) {
+    setStatus($('meetingsStatus'), 'save failed: ' + e, 'err');
+  } finally {
+    btn.disabled = false;
+  }
+}
+
 async function saveAdvanced() {
   const btn = $('saveAdvanced');
   btn.disabled = true;
@@ -712,6 +753,7 @@ $('clearKey').addEventListener('click', () => saveCleanup(true));
 $('fetchModels').addEventListener('click', fetchModels);
 $('test').addEventListener('click', testCleanup);
 $('saveDictation').addEventListener('click', saveDictation);
+$('saveMeetings').addEventListener('click', saveMeetings);
 $('downloadModel').addEventListener('click', downloadModel);
 $('deleteModel').addEventListener('click', deleteModel);
 $('copyAutostart').addEventListener('click', () => copyText($('flatpakAutostart').textContent, $('flatpakHotkeyStatus')));

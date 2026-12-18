@@ -25,3 +25,23 @@ func TestParsePactlInfoDefaultSink(t *testing.T) {
 		t.Fatalf("missing sink = %q", got)
 	}
 }
+
+func TestParsePactlSinksJSON(t *testing.T) {
+	data := []byte(`[
+		{"name":"alsa_output.headset","description":"G733 Headset","monitor_source":"alsa_output.headset.monitor"},
+		{"name":"null.sink","description":"","monitor_source":""}
+	]`)
+	srcs, err := parsePactlSinksJSON(data, "alsa_output.headset")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(srcs) != 2 {
+		t.Fatalf("sources = %+v", srcs)
+	}
+	if srcs[0].ID != "alsa_output.headset.monitor" || srcs[0].Label != "G733 Headset" || !srcs[0].Default {
+		t.Fatalf("src0 = %+v", srcs[0])
+	}
+	if srcs[1].ID != "null.sink.monitor" || srcs[1].Default {
+		t.Fatalf("src1 = %+v", srcs[1])
+	}
+}

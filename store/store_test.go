@@ -127,3 +127,44 @@ func TestValidation(t *testing.T) {
 		t.Fatal("want invalid end status error")
 	}
 }
+
+func TestReplaceSegmentsAtomic(t *testing.T) {
+	ctx := context.Background()
+	st, err := Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = st.Close() }()
+	sess, err := st.CreateSession(ctx, Session{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.AppendSegment(ctx, Segment{SessionID: sess.ID, Channel: ChannelMe, T1MS: 1, Text: "old"}); err != nil {
+		t.Fatal(err)
+	}
+	// Invalid input must not delete the old segment.
+	if err := st.ReplaceSegments(ctx, sess.ID, []Segment{{Channel: "bad"}}); err == nil {
+		t.Fatal("want invalid channel error")
+	}
+	got, err := st.GetSession(ctx, sess.ID)
+	if err != nil || len(got.Segments) != 1 || got.Segments[0].Text != "old" {
+		t.Fatalf("after failed replace = %+v err=%v", got.Segments, err)
+	}
+	segs := []Segment{
+		{Channel: ChannelMe, T0MS: 0, T1MS: 500, Text: "me first"},
+		{Channel: ChannelOther, T0MS: 500, T1MS: 1000, Text: "other next"},
+	}
+	if err := st.ReplaceSegments(ctx, sess.ID, segs); err != nil {
+		t.Fatal(err)
+	}
+	got, err = st.GetSession(ctx, sess.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Segments) != 2 || got.Segments[0].Text != "me first" || got.Segments[1].Channel != ChannelOther {
+		t.Fatalf("replaced = %+v", got.Segments)
+	}
+	if err := st.ReplaceSegments(ctx, "missing", nil); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("missing session err = %v", err)
+	}
+}

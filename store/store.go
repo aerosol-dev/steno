@@ -350,6 +350,58 @@ FROM sessions ORDER BY started_at DESC LIMIT ?`, limit)
 	return out, nil
 }
 
+// ReplaceSegments atomically swaps all transcript segments for a session
+// (used by the final ASR pass: live chunks are provisional, final replaces
+// them). Validation happens before the transaction; any error leaves the
+// previous segments untouched.
+func (s *Store) ReplaceSegments(ctx context.Context, sessionID string, segs []Segment) error {
+	for i := range segs {
+		seg := &segs[i]
+		seg.SessionID = sessionID
+		if seg.Channel != ChannelMe && seg.Channel != ChannelOther {
+			return fmt.Errorf("store: invalid channel %q", seg.Channel)
+		}
+		if seg.T0MS < 0 || seg.T1MS < seg.T0MS {
+			return fmt.Errorf("store: invalid segment times %d..%d", seg.T0MS, seg.T1MS)
+		}
+		if seg.CreatedAt.IsZero() {
+			seg.CreatedAt = time.Now()
+		}
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("store: replace segments: begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	var exists int
+	if err := tx.QueryRowContext(ctx, `SELECT 1 FROM sessions WHERE id = ?`, sessionID).Scan(&exists); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		return fmt.Errorf("store: replace segments: session: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM segments WHERE session_id = ?`, sessionID); err != nil {
+		return fmt.Errorf("store: replace segments: delete: %w", err)
+	}
+	stmt, err := tx.PrepareContext(ctx, `
+INSERT INTO segments (session_id, channel, t0_ms, t1_ms, text, raw_text, model, created_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+	if err != nil {
+		return fmt.Errorf("store: replace segments: prepare: %w", err)
+	}
+	defer func() { _ = stmt.Close() }()
+	for _, seg := range segs {
+		if _, err := stmt.ExecContext(ctx, sessionID, string(seg.Channel), seg.T0MS, seg.T1MS,
+			seg.Text, seg.RawText, seg.Model, seg.CreatedAt.UnixMilli()); err != nil {
+			return fmt.Errorf("store: replace segments: insert: %w", err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("store: replace segments: commit: %w", err)
+	}
+	return nil
+}
+
 // DeleteSession removes a session and its segments (ON DELETE CASCADE).
 func (s *Store) DeleteSession(ctx context.Context, id string) error {
 	res, err := s.db.ExecContext(ctx, `DELETE FROM sessions WHERE id = ?`, id)

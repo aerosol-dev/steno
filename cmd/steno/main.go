@@ -762,34 +762,56 @@ func runLiveDemo(device string, duration time.Duration) error {
 }
 
 func runMeet(args []string) int {
-	if len(args) == 0 || args[0] != "capture" {
-		fmt.Fprintln(os.Stderr, "usage: steno meet capture [-duration 5s] [-title t] [-mic d] [-system s]")
+	if len(args) == 0 {
+		fmt.Fprintln(os.Stderr, "usage: steno meet capture|transcribe ...")
 		return 2
 	}
-	fs := flag.NewFlagSet("meet capture", flag.ContinueOnError)
-	title := fs.String("title", "", "session title (default: Meeting <date time>)")
-	dur := fs.Duration("duration", 5*time.Second, "record this long (Ctrl+C stops early)")
-	mic := fs.String("mic", "", "mic capture target (empty = default source)")
-	system := fs.String("system", "", "system loopback source (empty = default sink monitor)")
-	dbPath := fs.String("db", "", "session database path (default: per-OS data dir steno.db)")
-	outDir := fs.String("out-dir", "", "audio directory (default: per-OS data dir meetings/<session-id>)")
-	if err := fs.Parse(args[1:]); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
+	switch args[0] {
+	case "capture":
+		fs := flag.NewFlagSet("meet capture", flag.ContinueOnError)
+		title := fs.String("title", "", "session title (default: Meeting <date time>)")
+		dur := fs.Duration("duration", 5*time.Second, "record this long (Ctrl+C stops early)")
+		mic := fs.String("mic", "", "mic capture target (empty = default source)")
+		system := fs.String("system", "", "system loopback source (empty = default sink monitor)")
+		dbPath := fs.String("db", "", "session database path (default: per-OS data dir steno.db)")
+		outDir := fs.String("out-dir", "", "audio directory (default: per-OS data dir meetings/<session-id>)")
+		transcribe := fs.Bool("transcribe", true, "run final-pass chunked Parakeet ASR after capture")
+		if err := fs.Parse(args[1:]); err != nil {
+			if errors.Is(err, flag.ErrHelp) {
+				return 0
+			}
+			return 2
 		}
+		if err := runMeetCapture(*title, *dur, *mic, *system, *dbPath, *outDir, *transcribe); err != nil {
+			fmt.Fprintln(os.Stderr, "steno:", err)
+			return 1
+		}
+		return 0
+	case "transcribe":
+		fs := flag.NewFlagSet("meet transcribe", flag.ContinueOnError)
+		sessionID := fs.String("session", "", "session id printed by meet capture")
+		dbPath := fs.String("db", "", "session database path (default: per-OS data dir steno.db)")
+		if err := fs.Parse(args[1:]); err != nil {
+			if errors.Is(err, flag.ErrHelp) {
+				return 0
+			}
+			return 2
+		}
+		if err := runMeetTranscribe(*sessionID, *dbPath); err != nil {
+			fmt.Fprintln(os.Stderr, "steno:", err)
+			return 1
+		}
+		return 0
+	default:
+		fmt.Fprintln(os.Stderr, "usage: steno meet capture|transcribe ...")
 		return 2
 	}
-	if err := runMeetCapture(*title, *dur, *mic, *system, *dbPath, *outDir); err != nil {
-		fmt.Fprintln(os.Stderr, "steno:", err)
-		return 1
-	}
-	return 0
 }
 
-// runMeetCapture is the phase 2 capture spike: record both channels to
-// WAVs and persist a session row. ASR segments, dashboard UI, and Ingest
-// v2 land on top of this.
-func runMeetCapture(title string, dur time.Duration, mic, system, dbPath, outDir string) error {
+// runMeetCapture is the phase 2 capture + final-pass ASR slice: record
+// both channels to WAVs, persist the session row, then transcribe each
+// channel with Parakeet into channel-labelled segments (unless disabled).
+func runMeetCapture(title string, dur time.Duration, mic, system, dbPath, outDir string, transcribe bool) error {
 	if dur <= 0 {
 		return errors.New("duration must be positive")
 	}
@@ -815,6 +837,14 @@ func runMeetCapture(title string, dur time.Duration, mic, system, dbPath, outDir
 	sess, err := st.CreateSession(ctx, store.Session{Title: title, Kind: store.KindMeeting})
 	if err != nil {
 		return err
+	}
+	if system == "" {
+		cfg, cfgErr := config.Load("")
+		if cfgErr != nil {
+			_ = st.EndSession(context.Background(), sess.ID, 0, store.StatusFailed)
+			return cfgErr
+		}
+		system = cfg.Meetings.SystemAudioDevice
 	}
 	cap, err := meetings.Start(ctx, meetings.CaptureOptions{MicDevice: mic, SystemDevice: system})
 	if err != nil {
@@ -863,9 +893,85 @@ func runMeetCapture(title string, dur time.Duration, mic, system, dbPath, outDir
 	if err := st.EndSession(context.Background(), sess.ID, res.Duration.Milliseconds(), store.StatusCompleted); err != nil {
 		return err
 	}
-	fmt.Printf("session %s saved\n  database: %s\n  duration: %s\n  mic (me): %s (%d bytes)\n  system (other): %s (%d bytes)\n  segments: 0 (ASR next)\n",
+	fmt.Printf("session %s saved\n  database: %s\n  duration: %s\n  mic (me): %s (%d bytes)\n  system (other): %s (%d bytes)\n",
 		sess.ID, dbPath, res.Duration.Round(time.Millisecond),
 		micPath, len(res.MicPCM), sysPath, len(res.SystemPCM))
+	if !transcribe {
+		return nil
+	}
+	fmt.Println("transcribing both channels (Parakeet, VAD chunks)...")
+	if err := transcribeSessionFromStore(context.Background(), st, sess.ID); err != nil {
+		return fmt.Errorf("transcribe session %s: %w (audio and session row are saved; retry with meet transcribe)", sess.ID, err)
+	}
+	return nil
+}
+
+func runMeetTranscribe(sessionID, dbPath string) error {
+	sessionID = strings.TrimSpace(sessionID)
+	if sessionID == "" {
+		return errors.New("session id required (see meet capture output)")
+	}
+	if dbPath == "" {
+		p, err := store.DefaultPath()
+		if err != nil {
+			return err
+		}
+		dbPath = p
+	}
+	st, err := store.Open(dbPath)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = st.Close() }()
+	return transcribeSessionFromStore(context.Background(), st, sessionID)
+}
+
+// transcribeSessionFromStore loads the configured meetings engine (default
+// Parakeet) and runs final-pass chunked ASR over a stored session.
+func transcribeSessionFromStore(ctx context.Context, st *store.Store, sessionID string) error {
+	cfg, err := config.Load("")
+	if err != nil {
+		return err
+	}
+	eng, err := engines.BuildMeetings(cfg)
+	if err != nil {
+		return err
+	}
+	loadCtx, loadCancel := context.WithTimeout(context.Background(), 120*time.Second)
+	tx, err := eng.Load(loadCtx)
+	loadCancel()
+	if err != nil {
+		return fmt.Errorf("engine load: %w", err)
+	}
+	defer func() { _ = eng.Unload() }()
+
+	txCtx, txCancel := context.WithTimeout(ctx, 30*time.Minute)
+	defer txCancel()
+	opts := meetings.TranscribeOptions{
+		MaxChunk:       10 * time.Second,
+		Overlap:        time.Second,
+		VadSensitivity: cfg.Asr.VadSensitivity,
+		Model:          eng.Name(),
+	}
+	segs, err := meetings.TranscribeSession(txCtx, st, tx, sessionID, opts)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("segments: %d\n", len(segs))
+	for _, ch := range []store.Channel{store.ChannelMe, store.ChannelOther} {
+		var parts []string
+		for _, s := range segs {
+			if s.Channel == ch {
+				parts = append(parts, s.Text)
+			}
+		}
+		label := string(ch)
+		if len(parts) == 0 {
+			fmt.Printf("[%s] (no speech)\n", label)
+			continue
+		}
+		fmt.Printf("[%s] %s\n", label, strings.Join(parts, " "))
+	}
 	return nil
 }
 
@@ -906,9 +1012,12 @@ Commands:
   record [--child] [-device d]
                    hotkey toggle: press = start, press again = transcribe+paste.
                    Exec this from a compositor bind.
-  meet capture [-duration 5s] [-title t] [-mic d] [-system s]
+  meet capture [-duration 5s] [-title t] [-mic d] [-system s] [-transcribe=false]
                    record mic (me) + default sink monitor (other) to two WAVs
-                   and a local SQLite session row (no ASR yet)
+                   and a local SQLite session row, then run chunked Parakeet
+                   ASR on both channels into segments
+  meet transcribe -session <id> [-db path]
+                   re-run final-pass chunked ASR on a saved session's WAVs
   asr-check [-model path]
                    load the local whisper.cpp engine and report diagnostics
 

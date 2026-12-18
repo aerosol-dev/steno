@@ -24,7 +24,7 @@ an ingest connection.
 
 ## Local data model (v1 schema)
 
-`store/` package, pure-Go `modernc.org/sqlite`):
+`store/` package (pure-Go `modernc.org/sqlite`):
 
 - `sessions`: `id`, `kind` (`meeting` or `dictation`), `title`,
   `started_at`/`ended_at` (Unix ms), `duration_ms`, `status`
@@ -37,30 +37,85 @@ an ingest connection.
 Dictation history stays deferred; later dictations can be inserted as
 `kind = 'dictation'` sessions using the same channel/segment tables.
 
-## Capture spike (done)
+## Capture
 
-`meetings/` starts both channels with the shared `audio` facade
-(`pw-record` / `parec`), resolves the system source from the default sink's
-`.monitor` via `pactl` (`audio.DefaultSystemSource`), and stops both into
-mono 16 kHz s16le PCM. CLI:
+`meetings/` starts both channels with the shared `audio` facade and stops
+them into mono 16 kHz s16le PCM:
+
+- **Mic (`me`)**: default source, or `CaptureOptions.MicDevice`.
+- **System loopback (`other`)**: Pulse/PipeWire monitor source. Default is
+  the current output sink's `.monitor`, resolved with `pactl get-default-sink`.
+  Config can pin a specific monitor source:
+
+  ```json
+  "meetings": { "system_audio_device": "alsa_output.usb-...monitor" }
+  ```
+
+  Dashboard **Settings > Meetings** lists output devices (via
+  `pactl -f json list sinks`, default marked) with a "Default output (follow
+  system)" choice. Language: the selector shows output device descriptions,
+  stores the monitor source id.
+- **Tool selection / monitor capture**: microphone capture uses
+  `pw-record`. For a `.monitor` target, `commandFor` converts
+  `<sink>.monitor` -> sink node `<sink>` and adds
+  `--properties stream.capture.sink=true` to `pw-record` (PipeWire's native
+  sink capture). This streams continuously, silence included, so timestamps
+  stay aligned; passing `.monitor` directly to `pw-record --target` falls
+  back to the default source, and `parec` on a suspended monitor drops
+  silent frames. `parec` remains the fallback only when `pw-record` is
+  absent.
+
+CLI:
 
 ```bash
 ./bin/steno meet capture -duration 5s -title "Test lecture"
 ```
 
-It writes two WAVs under the data dir and a completed session row in the
-SQLite store, then prints the session id, database path, and byte counts.
-Both channels were verified live on Hyprland (default mic + headset monitor
-produced ~2s WAVs).
+Writes both WAVs under `<data dir>/meetings/<session-id>/`, a completed
+session row, then runs final-pass ASR unless `-transcribe=false`.
+
+## Final-pass chunked ASR (done)
+
+One engine for everything: **Parakeet** (`asr.dictation` and `asr.meetings`
+default `parakeet`). Whisper support stays available in code/config for
+later comparison, not the default.
+
+Per channel, `meetings.TranscribeChannel`:
+
+1. Shared `vad/` package (also used by `live/`): 20ms frame RMS, adaptive
+   threshold `max(0.006, p10(10s) × vad_sensitivity)`, voiced runs padded
+   160ms and merged under 500ms gaps, minimum 8 voiced frames, spans
+   returned as byte ranges.
+2. Low-energy guard: skip a window unless `vad.HasSpeechEnergy` finds at
+   least `MinVoicedFrames` (8 x 20ms = 160ms) frames above
+   `vad.MinSpeechPeak` (0.020). Ambient noise bursts pass the 0.006 adaptive
+   floor and Parakeet decodes them as "Yeah."/"Thank you."; real speech
+   peaks measured 0.05-0.27. This dropped a false `[me] Yeah.` on a silent
+   mic during testing and a silent null-sink run produced 0 segments.
+3. Split each speech span into overlapping windows: max 10s, 1s overlap.
+   Decode with Parakeet; strip normalized opening words that repeat the
+   previous window's tail (up to 12 words); assign contiguous timestamps
+   covering fresh audio only.
+4. Store segments transactionally with `store.ReplaceSegments` (final pass
+   replaces any provisional live segments later). Channel label is the
+   capture channel; no diarization model.
+
+CLI re-run on a saved session:
+
+```bash
+./bin/steno meet transcribe -session <id> [-db path]
+```
+
+Output prints `[me] ...` and `[other] ...` joined transcript lines.
 
 ## Next in Phase 2
 
-1. Chunked ASR on both channels: 5-10s windows with 1s overlap feeding
-   `segments` rows (`channel`, `t0_ms`, `t1_ms`, text, model), using the
-   local whisper/parakeet engines.
-2. Dashboard Meetings module: start/stop, live channel-labelled transcript,
-   session list/detail from the store, audio playback.
-3. Notes/LLM profile for meetings, then Ingest v2 client + resumable queue
-   and auto-school auth provisioning seam.
-4. Windows facade later: WASAPI capture + loopback behind `audio` and the
-   `meetings` capture seam.
+1. **Live pass**: feed growing channel buffers through the same
+   `TranscribeChannel` chunk/commit logic while recording; final pass
+   replaces the loops' provisional segments at stop.
+2. **Dashboard Meetings module**: start/stop, live channel-labelled
+   transcript, session list/detail from the store, audio playback.
+3. **Notes/LLM profile** for meetings, then Ingest v2 client + resumable
+   queue and auto-school auth provisioning seam.
+4. **Windows facade later**: WASAPI capture + loopback behind `audio` and
+   the `meetings` capture seam.

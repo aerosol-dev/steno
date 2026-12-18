@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"strings"
 	"syscall"
 )
 
@@ -25,7 +26,7 @@ func sigInt() os.Signal { return syscall.SIGINT }
 // It is the ONLY platform-specific function this package needs; everything
 // else is shared.
 func startCommand(ctx context.Context, opts Options) (*exec.Cmd, error) {
-	tool, err := pickTool()
+	tool, err := pickToolFor(opts)
 	if err != nil {
 		return nil, err
 	}
@@ -39,18 +40,34 @@ func startCommand(ctx context.Context, opts Options) (*exec.Cmd, error) {
 	return cmd, nil
 }
 
-// pickTool returns the NAME of the best available capture tool.
-// The name is what commandFor switches on - returning LookPath's absolute
-// path here caused a real bug: the switch missed and built parec-style args
-// for pw-record. exec.CommandContext resolves PATH itself; we never need the
-// absolute path.
-func pickTool() (string, error) {
+// pickToolFor returns the NAME of the best available capture tool.
+// pw-record is preferred; parec is the PulseAudio-only fallback.
+//
+// Monitor sources ("<sink>.monitor") are Pulse compat names. PipeWire's
+// native way to record system audio is capturing the sink node with
+// stream.capture.sink=true (commandFor converts ".monitor" to its sink
+// node + that property). Passing ".monitor" to pw-record --target silently
+// falls back to the default source (it is not a PipeWire node), and parec
+// on a suspended monitor produces no frames during silence, which shifts
+// timestamps. So native pw-record sink capture keeps the stream continuous
+// (silence included).
+func pickToolFor(opts Options) (string, error) {
+	_ = opts
 	for _, tool := range []string{"pw-record", "parec"} {
 		if _, err := exec.LookPath(tool); err == nil {
 			return tool, nil
 		}
 	}
 	return "", errors.New("audio: neither pw-record (pipewire) nor parec (pulseaudio) found in PATH")
+}
+
+// captureTarget converts a Pulse monitor source name ("<sink>.monitor")
+// into a PipeWire sink node target + whether it needs stream.capture.sink.
+func captureTarget(device string) (target string, sinkCapture bool) {
+	if strings.HasSuffix(device, ".monitor") {
+		return strings.TrimSuffix(device, ".monitor"), true
+	}
+	return device, false
 }
 
 // commandFor builds the exec.Cmd for a specific tool. Split from
@@ -73,7 +90,11 @@ func commandFor(ctx context.Context, tool string, opts Options) *exec.Cmd {
 			"--channels", channels,
 		}
 		if opts.Device != "" {
-			args = append(args, "--target", opts.Device)
+			target, sinkCapture := captureTarget(opts.Device)
+			args = append(args, "--target", target)
+			if sinkCapture {
+				args = append(args, "--properties", "stream.capture.sink=true")
+			}
 		}
 		args = append(args, "-")
 	case "parec":
@@ -85,7 +106,7 @@ func commandFor(ctx context.Context, tool string, opts Options) *exec.Cmd {
 			"--channels=" + channels,
 		}
 		if opts.Device != "" {
-			args = append(args, "--device=" + opts.Device)
+			args = append(args, "--device="+opts.Device)
 		}
 	default:
 		// Unknown tools must fail loudly, never fall into a guess.

@@ -47,6 +47,9 @@ func TestDefaultsDeliveryAndVad(t *testing.T) {
 	if d.Asr.VadSensitivity != 2.2 {
 		t.Fatalf("vad default = %v", d.Asr.VadSensitivity)
 	}
+	if d.Asr.Dictation != "parakeet" || d.Asr.Meetings != "parakeet" {
+		t.Fatalf("engine defaults = dictation %q meetings %q, want parakeet both", d.Asr.Dictation, d.Asr.Meetings)
+	}
 }
 
 func TestLoadKeepsNewDefaultsWhenAbsent(t *testing.T) {
@@ -77,5 +80,31 @@ func TestValidateRejectsDangerBounds(t *testing.T) {
 	cfg.Asr.VadSensitivity = 0.5
 	if err := cfg.Validate(); err == nil {
 		t.Fatal("want error for vad < 1")
+	}
+}
+
+func TestMeetingsSystemAudioDeviceRoundtrip(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, "config.json")
+	cfg := Defaults()
+	if cfg.Meetings.SystemAudioDevice != "" {
+		t.Fatalf("default system audio device = %q, want empty (default sink monitor)", cfg.Meetings.SystemAudioDevice)
+	}
+	cfg.Meetings.SystemAudioDevice = "  alsa_output.headset.monitor  "
+	if err := cfg.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Meetings.SystemAudioDevice != "alsa_output.headset.monitor" {
+		t.Fatalf("not trimmed: %q", cfg.Meetings.SystemAudioDevice)
+	}
+	if err := Save(p, cfg); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Load(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Meetings.SystemAudioDevice != "alsa_output.headset.monitor" {
+		t.Fatalf("roundtrip = %q", got.Meetings.SystemAudioDevice)
 	}
 }

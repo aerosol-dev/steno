@@ -32,7 +32,7 @@
 | [docs/research/go-speech-standards-cheatsheet.md](docs/research/go-speech-standards-cheatsheet.md) | Layout/config/logging/cgo/testing conventions from peer Go speech projects. |
 | [docs/plan-hyprland-ipc.md](docs/plan-hyprland-ipc.md) | Ordered plan and status: Hyprland IPC client design (verified 0.57.2 socket protocol, package API, dialect handling, migration map), Phase 1 packaging prep and Flatpak implementation notes, Windows phases. |
 | [packaging/flatpak/README.md](packaging/flatpak/README.md) | Flatpak build, run and Hyprland setup steps for `org.autoschool.Steno`. |
-| [docs/meetings.md](docs/meetings.md) | Phase 2 meetings: local-first SQLite store schema, dual capture spike (`steno meet capture`), auto-school auth/Ingest v2 seam (later), next steps. |
+| [docs/meetings.md](docs/meetings.md) | Phase 2 meetings: local-first SQLite store schema, dual capture + system audio selection, final-pass chunked Parakeet ASR, auto-school auth/Ingest v2 seam (later), next steps. |
 | [docs/research/flatpak-packaging.md](docs/research/flatpak-packaging.md) | Flatpak packaging research: what to bundle (engines, wl-clipboard, libsecret, model), sandbox facts (`/dev/uinput`, `xdg-run/hypr`, network, autostart), proposed manifest/finish-args, three integration decisions. |
 | [docs/research/windows-port.md](docs/research/windows-port.md) | Windows port research: current stub audit, Win32 facades (WASAPI, RegisterHotKey, clipboard/SendInput, Credential Manager, Run key, named pipe), engine DLL builds, Wails packaging and phasing. |
 | [third_party/PIN.md](third_party/PIN.md) | Vendored toolchain (whisper.cpp / parakeet), versions, rebuild commands. |
@@ -40,16 +40,28 @@
 
 ## Status (2026-12-17, late)
 
-**Phase 2 (meetings) STARTED - local session store + dual capture spike.**
+**Phase 2 (meetings) - capture + final-pass chunked Parakeet ASR working.**
 `steno meet capture -duration 5s -title "Test"` records the mic (`me`) and
-default sink monitor (`other`) to two 16 kHz WAVs under the per-OS data dir
-plus a `sessions` row in `<data dir>/steno.db` (pure-Go `modernc.org/sqlite`;
-`sessions` + channel-labelled `segments` schema in `store/`). Verified live
-on the host: ~2s mic + system WAVs and completed session row. Chunked ASR,
-dashboard Meetings module, notes, and Ingest v2 client/queue are next.
-Local-first is the rule: capture/transcription never require network or
-login; auto-school auth/ingest is an optional outbound seam later (per-user
-token from env/keyring, idempotent queue). See [docs/meetings.md](docs/meetings.md).
+system loopback (`other`, default sink monitor or `meetings.system_audio_device`)
+to two 16 kHz WAVs under the per-OS data dir, writes a `sessions` row in
+`<data dir>/steno.db`, then runs final-pass chunked ASR over both channels:
+shared `vad/` speech spans, 10s windows with 1s overlap, Parakeet decode,
+overlap-word dedupe, low-energy guard `vad.HasSpeechEnergy` (requires
+160ms above `vad.MinSpeechPeak=0.02`; ambient noise was decoded as "Yeah."
+without it), and transactional
+`store.ReplaceSegments`. One engine for all ASR: default `asr.dictation` and
+`asr.meetings` are both `parakeet` (whispercpp stays optional/legacy).
+System output device selectable in Settings > Meetings
+(`meetings.system_audio_device`, empty = default output monitor; monitor
+capture converts `<sink>.monitor` to `pw-record --target <sink>
+--properties stream.capture.sink=true`, with `parec` only as fallback when
+pw-record is absent). Verified live on host: dual WAVs, session row, system
+channel transcript written to store; silent null-sink + mic run produced 0
+segments. Next: live pass, Meetings dashboard module, notes, Ingest v2
+client/queue. Local-first is the rule: capture/transcription never require
+network or login; auto-school auth/ingest is an optional outbound seam later
+(per-user token from env/keyring, idempotent queue). See
+[docs/meetings.md](docs/meetings.md).
 
 **Phase 1 (dictation) WORKING - the steno app owns the resident bar.**
 `steno-dashboard` (the app, "Home" plus Settings) is the visible launcher
@@ -77,7 +89,8 @@ a portal helper, steno.svg is the icon, bar window rule float+pin.
 - **Dashboard + Settings**: one desktop app - `steno-dashboard`
   (launcher "steno", `make dashboard`): sidebar modules Home (dictation),
   Settings (expands in place to anchor children Cleanup, Dictation,
-  Advanced, Danger zone), and Soon placeholders (History, Meetings, Agents).
+  Meetings, Advanced, Danger zone), and Soon placeholders (History,
+  Meetings, Agents).
   Home has a Dictation card: resident status pill, on/off toggle for the
   resident bar, hotkey keycaps, "Open dictation bar" button. Settings
   cards: LLM cleanup (toggle, Base URL, model dropdown fetched from
@@ -137,10 +150,11 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   with channel labels + audio metadata; session kind meeting/dictation)
   serves meetings first and can record dictations as single-channel
   sessions later. Next real modules: Meetings (phase 2), then Agents.
-- **Phase 2 - meetings → auto-school**: started - `store/` SQLite
-  sessions/segments + `meetings/` dual capture spike
-  (`steno meet capture`) are in; next chunked ASR into channel-labelled
-  segments, Meetings dashboard module, notes, then optional outbound
+- **Phase 2 - meetings → auto-school**: capture + final-pass chunked
+  Parakeet ASR into channel-labelled segments working (`store/`, `vad/`,
+  `meetings/`, `steno meet capture` / `meet transcribe`), plus Settings >
+  Meetings system-audio device picker; next live pass + Meetings
+  dashboard module, notes, then optional outbound
   Ingest v2 (`POST /api/ingest/session`) + resumable `pending-uploads.jsonl`
   queue and auto-school auth seam (token from env/keyring; local-first,
   capture/ASR never require login/network); recorder v1 untouched until
@@ -168,7 +182,10 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   `engine.command` (cli bridge, `{{.file}}` placeholder, split on spaces,
   no shell), `asr.{mode,dictation,meetings,parakeet_model_path,
   vad_sensitivity}` (asr.mode shown as disabled stub "Cloud (coming
-  soon)"), `delivery.grace_ms`. Removed dead keys: `daemon`,
+  soon)"; dictation/meetings both default parakeet, whispercpp valid for
+  comparison), `meetings.system_audio_device` (empty = default output
+  monitor; Settings > Meetings picker from `pactl -f json list sinks`,
+  host + Flatpak), `delivery.grace_ms`. Removed dead keys: `daemon`,
   `asr.deliver`, `asr.overlay` (old files load fine, dropped on next
   save). `asr.parakeet_model_path` is the resident bar's dictation model
   path.
@@ -237,7 +254,8 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   `State()` / `SetDictation(on)` / `OpenDictationBar()` manage the bar.
   Settings bindings: `LoadSettings()` (never returns secrets, only
   `keyStored` + env), `SaveCleanup`, `SaveDictation` (restarts bar on
-  model/language change), `SaveAdvanced`, `SaveDanger`, `ApplyHotkey`
+  model/language change), `SaveMeetings` (persists
+  `meetings.system_audio_device`), `SaveAdvanced`, `SaveDanger`, `ApplyHotkey`
   (saves config + runtime bind in Flatpak; on host runs sibling
   `steno hotkey --install`), `DownloadModel`/`DeleteModel`, `FetchModels`
   (llm.ListModels with current form key), `TestCleanup` (current form
@@ -256,18 +274,34 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   `Parakeet.Download` (HTTP + SHA-256 + atomic rename + progress),
   `Exists`. Used by the resident, dashboard Download button and
   `steno model download`.
+- `vad/` - shared energy VAD (used by `live/` and `meetings/`): 20ms RMS,
+  adaptive `Threshold` (`max(0.006, p10(10s) x sensitivity)`),
+  `VoicedFrames`, `SpeechSpans` (160ms pad, 500ms merge, >=8 voiced frames),
+  `PeakRMS`, `MinSpeechPeak = 0.020`, `HasSpeechEnergy` (160ms above peak
+  floor; low-energy hallucination guard for meetings final pass).
 - `store/` - local SQLite session store (`modernc.org/sqlite`, pure Go):
   `Open` (creates parent dirs + schema), `CreateSession`,
-  `EndSession`, `SetSessionAudio`, `AppendSegment`, `GetSession`,
-  `ListSessions`, `DeleteSession`; tables `sessions` + `segments`
+  `EndSession`, `SetSessionAudio`, `AppendSegment`, `ReplaceSegments`
+  (transactional final-pass replacement), `GetSession`, `ListSessions`,
+  `DeleteSession`; tables `sessions` + `segments`
   (channel `me`/`other`); `DefaultPath()` is `<per-OS data dir>/steno.db`.
   `kind` allows later dictation rows; local-first source of truth.
-- `meetings/` - Phase 2 pipeline package starting with dual capture:
-  `Start(ctx, CaptureOptions)` spawns mic (`me`) + system loopback (`other`)
-  recorders concurrently (`audio.DefaultSystemSource` resolves the default
-  sink's `.monitor` via `pactl`), `Stop` returns both PCM buffers. CLI
-  `steno meet capture` writes both WAVs + a SQLite session row (no ASR
-  yet).
+- `meetings/` - Phase 2 pipeline: capture (`Start`/`Stop`, mic `me` +
+  system loopback `other` via `audio.DefaultSystemSource` or configured
+  `meetings.system_audio_device`) + final-pass ASR (`transcribe.go`:
+  `TranscribeChannel` VAD spans -> max 10s / 1s overlap windows ->
+  Parakeet -> overlap word strip -> timestamps, skips windows without
+  `vad.HasSpeechEnergy`; `TranscribeSession` reads WAVs via
+  `audio.ReadWAVFile` and stores segments transactionally). CLI
+  `steno meet capture` writes both WAVs, session row, then ASR; `meet
+  transcribe -session <id>` re-runs it.
+- `audio/sources*` - `DefaultSystemSource` (default sink `.monitor` via
+  `pactl`, `pactl info` fallback), `SystemSources` (output sink list from
+  `pactl -f json list sinks` for Settings > Meetings), `audio/readwav.go`
+  (`ReadWAV`/`ReadWAVFile`), `capture_linux.go` converts `.monitor` to
+  sink node + `pw-record --properties stream.capture.sink=true` (continuous
+  silence keeps timestamps aligned; `parec` fallback only without
+  pw-record).
 - `packaging/flatpak/` - Flatpak manifest (`org.autoschool.Steno.yml`),
   desktop entry, metainfo, icon, build/run README. Builds GNOME 50 runtime,
   CPU-only whisper/parakeet module, wl-clipboard module, steno binaries;
@@ -285,7 +319,8 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
 - `secrets/` - OS keyring facade (`Get/Set/Delete`, Linux `secret-tool`,
   other-OS stubs).
 - `cmd/steno` - CLI: `record` (toggle only), `meet capture` (dual mic +
-  system monitor WAVs + SQLite session row), `hotkey --install|--uninstall`
+  system WAVs + SQLite session row + final ASR), `meet transcribe`,
+  `hotkey --install|--uninstall`
   (host: managed window-rule block in `dms/binds-user.lua`, legacy static
   bind strip, desktop entry + icon, login autostart, reload, then runtime
   bind; Flatpak: runtime bind for this session + prints optional autostart
@@ -397,8 +432,9 @@ and [docs/research/overlay-dictation-architecture.md](docs/research/overlay-dict
   / Delete model flow for testing downloads, and status names the hotkey.
   Dictation History deferred (shared `store/` exists now; dictation rows
   later as a session kind). Phase 2 capture/store foundation landed
-  (`steno meet capture`, see [docs/meetings.md](docs/meetings.md)); next:
-  chunked ASR + Meetings dashboard module, then Agents.
+  (`steno meet capture`, see [docs/meetings.md](docs/meetings.md)) with
+  final-pass chunked Parakeet ASR and Settings > Meetings system-audio
+  picker; next live pass + Meetings dashboard module, then Agents.
 - **Cleanup follow-ups**: prompt tuning after real use, a filler-only
   toggle separate from LLM cleanup if still wanted, full multi-profile UI
   when a second feature (meeting notes) needs its own profile. Base

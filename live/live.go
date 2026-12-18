@@ -22,15 +22,13 @@ package live
 import (
 	"bytes"
 	"context"
-	"encoding/binary"
 	"errors"
-	"math"
-	"sort"
 	"strings"
 	"sync"
 	"time"
 
 	"steno"
+	"steno/vad"
 )
 
 // Live tuning knobs. Seconds of audio, not samples - humans reason in time.
@@ -41,23 +39,10 @@ const (
 	liveMinNew  = 0.15                   // seconds of fresh audio before a tick does work
 	liveStableN = 2                      // identical consecutive ticks commit the tail
 
-	// voiceFrameRMS: ABSOLUTE minimum voiced threshold (0.006 ≈ 197 of
-	// 32768). Real noise floors vary wildly (measured 50–120 in a quiet
-	// room, 300–390 with fans/ambient): a fixed threshold below the floor
-	// makes every frame "voiced" → pauses never trimmed → Parakeet
-	// hallucinates "Thank you." / "Thanks for watching." / "Продолжение
-	// следует..." into them. So the threshold is ADAPTIVE:
-	//   threshold = max(voiceFrameRMS, noiseFloor × voiceFloorMult)
-	voiceFrameRMS  = 0.006
-	voiceFloorMult = 2.2
-	// noise floor = p10 of frame RMS over the last voiceFloorSec seconds
-	voiceFloorSec = 10
-	// voiceFrameBytes: 20ms s16 mono at 16kHz.
-	voiceFrameBytes = 640
-	// minVoicedFrames: a merged speech segment needs at least this many
-	// voiced frames (8 × 20ms = 160ms), else it's a noise blip - a single
-	// frame padded to 400ms decoded as "Yeah." in real session audio.
-	minVoicedFrames = 8
+	// VAD constants live in steno/vad; aliases kept for live tests and
+	// readability here (absolute floor 0.006, noise-floor multiplier 2.2).
+	voiceFrameRMS  = vad.FrameRMSFloor
+	voiceFloorMult = vad.DefaultSensitivity
 )
 
 // Callbacks receives live updates. OnUpdate always carries the FULL
@@ -329,116 +314,28 @@ func normWord(w string) string {
 	return n
 }
 
-// voiceThreshold: adaptive voiced threshold = max(voiceFrameRMS,
-// p10(frameRMS over last ~10s) x mult). Rejecting a fixed threshold keeps
-// silence trimming working on loud-noise microphone setups. mult comes
-// from config asr.vad_sensitivity (default voiceFloorMult).
+// voiceThreshold delegates to the shared VAD package.
 func voiceThreshold(pcm []byte, rate int, mult float64) float64 {
-	frameBytes := rate * 2 / 50 // 20ms
-	if frameBytes <= 0 {
-		return voiceFrameRMS
-	}
-	n := len(pcm) / frameBytes
-	if n == 0 {
-		return voiceFrameRMS
-	}
-	maxFrames := voiceFloorSec * rate / 20
-	start := 0
-	if n > maxFrames {
-		start = n - maxFrames
-	}
-	vals := make([]float64, 0, n-start)
-	for i := start; i < n; i++ {
-		vals = append(vals, frameRMS(pcm[i*frameBytes:(i+1)*frameBytes]))
-	}
-	sort.Float64s(vals)
-	floor := vals[len(vals)/10]
-	th := floor * mult
-	if th < voiceFrameRMS {
-		th = voiceFrameRMS
-	}
-	return th
+	return vad.Threshold(pcm, rate, mult)
 }
 
 // voicedFrames counts 20ms frames whose RMS exceeds thresh.
 func voicedFrames(pcm []byte, thresh float64) int {
-	n := 0
-	for off := 0; off+voiceFrameBytes <= len(pcm); off += voiceFrameBytes {
-		if frameRMS(pcm[off:off+voiceFrameBytes]) > thresh {
-			n++
-		}
-	}
-	return n
+	return vad.VoicedFrames(pcm, 16000, thresh)
 }
 
-func frameRMS(f []byte) float64 {
-	var sum float64
-	n := len(f) / 2
-	for i := 0; i < n; i++ {
-		v := float64(int16(binary.LittleEndian.Uint16(f[i*2:]))) / 32768
-		sum += v * v
-	}
-	if n == 0 {
-		return 0
-	}
-	return math.Sqrt(sum / float64(n))
-}
-
-// speechSegments splits PCM into speech pieces: runs of voiced frames,
-// padded 160ms, merging runs closer than 500ms apart; long silences are
-// dropped. Returns nil when nothing is voiced.
-// speechSpan is a byte range within the source PCM.
+// speechSpan is the local byte range shape used by live's loops.
 type speechSpan struct{ start, end int }
 
+// speechSegments adapts vad.SpeechSpans to live's local span type.
 func speechSegments(pcm []byte, rate int, thresh float64) []speechSpan {
-	frameBytes := rate * 2 / 50 // 20ms
-	if frameBytes <= 0 {
+	spans := vad.SpeechSpans(pcm, rate, thresh)
+	if len(spans) == 0 {
 		return nil
 	}
-	n := len(pcm) / frameBytes
-	if n == 0 {
-		return nil
-	}
-	type rng struct{ a, b, voiced int } // frame indices, inclusive
-	const pad = 8                       // 160ms worth of frames
-	const maxGap = 25                   // merge voiced runs closer than 500ms
-	var runs []rng
-	for i := 0; i < n; {
-		if frameRMS(pcm[i*frameBytes:(i+1)*frameBytes]) <= thresh {
-			i++
-			continue
-		}
-		j := i
-		for j+1 < n && frameRMS(pcm[(j+1)*frameBytes:(j+2)*frameBytes]) > thresh {
-			j++
-		}
-		nv := j - i + 1
-		a, b := i-pad, j+pad
-		if a < 0 {
-			a = 0
-		}
-		if b >= n {
-			b = n - 1
-		}
-		if len(runs) > 0 && a-runs[len(runs)-1].b <= maxGap {
-			if b > runs[len(runs)-1].b {
-				runs[len(runs)-1].b = b
-			}
-			runs[len(runs)-1].voiced += nv
-		} else {
-			runs = append(runs, rng{a, b, nv})
-		}
-		i = j + 1
-	}
-	var out []speechSpan
-	for _, r := range runs {
-		if r.voiced < minVoicedFrames {
-			continue // noise blip (e.g. breath) - not speech
-		}
-		out = append(out, speechSpan{r.a * frameBytes, (r.b + 1) * frameBytes})
-	}
-	if len(out) == 0 {
-		return nil
+	out := make([]speechSpan, len(spans))
+	for i, sp := range spans {
+		out[i] = speechSpan{start: sp.Start, end: sp.End}
 	}
 	return out
 }

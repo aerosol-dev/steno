@@ -25,6 +25,7 @@
       <div class="nav-children" id="settingsChildren">
         <button class="nav-child" data-anchor="sec-cleanup">Cleanup</button>
         <button class="nav-child" data-anchor="sec-dictation">Dictation</button>
+        <button class="nav-child" data-anchor="sec-meetings">Meetings</button>
         <button class="nav-child" data-anchor="sec-advanced">Advanced</button>
         <button class="nav-child" data-anchor="sec-danger">Danger zone</button>
       </div>
@@ -205,6 +206,26 @@
         <div class="row actions">
           <button id="saveDictation" class="primary">Save</button>
           <span id="dictationStatus" class="status"></span>
+        </div>
+      </div>
+
+      <!-- Meetings -->
+      <div class="card" id="sec-meetings">
+        <h2>Meetings</h2>
+        <div class="field">
+          <span>System audio source <em>captured as "other"</em></span>
+          <div class="select" id="systemAudioSelect">
+            <button type="button" class="select-trigger" id="systemAudioTrigger" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="systemAudioList">
+              <span class="select-value" id="systemAudioValue"></span>
+              <svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+            <ul class="listbox" id="systemAudioList" role="listbox" hidden></ul>
+          </div>
+          <p id="systemAudioHint" class="hint">Default follows the current output device's monitor. Pick an output device to always capture its system audio.</p>
+        </div>
+        <div class="row actions">
+          <button id="saveMeetings" class="primary">Save</button>
+          <span id="meetingsStatus" class="status"></span>
         </div>
       </div>
 

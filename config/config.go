@@ -77,7 +77,16 @@ type Config struct {
 	Cleanup  CleanupConfig  `json:"cleanup"`
 	Engine   EngineConfig   `json:"engine"`
 	Asr      AsrConfig      `json:"asr"`
+	Meetings MeetingsConfig `json:"meetings"`
 	Delivery DeliveryConfig `json:"delivery"`
+}
+
+// MeetingsConfig controls meeting capture behavior.
+type MeetingsConfig struct {
+	// SystemAudioDevice is the Pulse/PipeWire monitor source used for the
+	// "other" channel (e.g. "alsa_output.usb-...monitor"). Empty follows
+	// the default output sink's monitor (default).
+	SystemAudioDevice string `json:"system_audio_device"`
 }
 
 // CleanupConfig controls the optional LLM cleanup pass over the final
@@ -181,7 +190,7 @@ func Defaults() *Config {
 		SampleRate: 16000,
 		Language:   "en",
 		Engine:     EngineConfig{Command: "/mnt/dev/Repos/steno/third_party/whisper.cpp/build/bin/parakeet-cli -m " + DefaultParakeetModelPath() + " {{.file}}"},
-		Asr:        AsrConfig{Mode: "local", Dictation: "parakeet", Meetings: "whispercpp", ParakeetModelPath: DefaultParakeetModelPath(), VadSensitivity: 2.2},
+		Asr:        AsrConfig{Mode: "local", Dictation: "parakeet", Meetings: "parakeet", ParakeetModelPath: DefaultParakeetModelPath(), VadSensitivity: 2.2},
 		Cleanup:    CleanupConfig{Enabled: false, Profile: "cleanup"},
 		Delivery:   DeliveryConfig{GraceMS: 200},
 	}
@@ -268,6 +277,7 @@ func (c *Config) Validate() error {
 	if c.SampleRate != 16000 {
 		return fmt.Errorf("sample_rate must be 16000 in v1 (engine contract), got %d", c.SampleRate)
 	}
+	c.Meetings.SystemAudioDevice = strings.TrimSpace(c.Meetings.SystemAudioDevice)
 	seen := map[string]bool{}
 	for i, p := range c.LLM {
 		if p.Name == "" {

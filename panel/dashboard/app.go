@@ -12,6 +12,7 @@ import (
 
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 
+	"steno/audio"
 	"steno/config"
 	"steno/internal/hotkey"
 	"steno/livecontrol"
@@ -234,6 +235,14 @@ type DictationView struct {
 	FlatpakAutostart string   `json:"flatpakAutostart,omitempty"`
 }
 
+// MeetingsView is the Meetings settings card: which system-audio monitor
+// source the "other" channel captures (empty = default output monitor).
+type MeetingsView struct {
+	SystemAudioDevice  string               `json:"systemAudioDevice"`
+	SystemAudioDevices []audio.SystemSource `json:"systemAudioDevices"`
+	DevicesError       string               `json:"devicesError,omitempty"`
+}
+
 // AdvancedView is the collapsed Advanced card (read/write where sensible).
 type AdvancedView struct {
 	EngineCommand    string `json:"engineCommand"`
@@ -258,6 +267,7 @@ type SettingsView struct {
 	ConfigPath string        `json:"configPath"`
 	Cleanup    CleanupView   `json:"cleanup"`
 	Dictation  DictationView `json:"dictation"`
+	Meetings   MeetingsView  `json:"meetings"`
 	Advanced   AdvancedView  `json:"advanced"`
 	Danger     DangerView    `json:"danger"`
 	Env        platform.Info `json:"env"`
@@ -329,6 +339,15 @@ func (a *App) LoadSettings() SettingsView {
 	if v.Env.Flatpak {
 		_, v.Dictation.FlatpakAutostart =
 			platform.FlatpakBindLines(cfg.Hotkey, v.Env.FlatpakID)
+	}
+	v.Meetings.SystemAudioDevice = cfg.Meetings.SystemAudioDevice
+	dctx, dcancel := context.WithTimeout(context.Background(), 1500*time.Millisecond)
+	devices, derr := audio.SystemSources(dctx)
+	dcancel()
+	if derr != nil {
+		v.Meetings.DevicesError = derr.Error()
+	} else {
+		v.Meetings.SystemAudioDevices = devices
 	}
 	v.Advanced.EngineCommand = cfg.Engine.Command
 	v.Advanced.WhisperModelPath = cfg.ModelPath
@@ -436,6 +455,25 @@ func (a *App) SaveDictation(in DictationInput) string {
 	}
 	if (model != oldModel || lang != oldLang) && residentRunning() {
 		go restartResident()
+	}
+	return ""
+}
+
+// MeetingsInput is the Meetings card save payload.
+type MeetingsInput struct {
+	SystemAudioDevice string `json:"systemAudioDevice"`
+}
+
+// SaveMeetings persists the selected system-audio monitor source ("" =
+// follow the default output sink's monitor).
+func (a *App) SaveMeetings(in MeetingsInput) string {
+	cfg, err := config.Load("")
+	if err != nil {
+		return err.Error()
+	}
+	cfg.Meetings.SystemAudioDevice = strings.TrimSpace(in.SystemAudioDevice)
+	if err := config.Save("", cfg); err != nil {
+		return err.Error()
 	}
 	return ""
 }
