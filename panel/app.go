@@ -300,6 +300,7 @@ func (a *App) setPhase(p phase) {
 // ORDER MATTERS inside: capture starts IMMEDIATELY (the first words after
 // the hotkey must be captured); the model is already warm from preload.
 func (a *App) startSession(target, device string) {
+	t0 := time.Now() // latency instrumentation (live.log timings below)
 	a.mu.Lock()
 	if a.busy {
 		a.mu.Unlock()
@@ -353,7 +354,7 @@ func (a *App) startSession(target, device string) {
 		a.fail("capture: " + err.Error())
 		return
 	}
-	liveLog("capture started, target=%q", target)
+	liveLog("capture started, target=%q (+%v)", target, time.Since(t0).Round(time.Millisecond))
 
 	_ = target
 	// 3. Live session over the warm transcriber; feed loop buffers chunks
@@ -393,8 +394,12 @@ func (a *App) startSession(target, device string) {
 		}
 	}()
 	// Build the live session directly (engine is warm).
+	var firstTick atomic.Bool // log the first preview latency once
 	liveSess, err := a.eng.StartLive(live.Callbacks{
 		OnUpdate: func(snapshot string) {
+			if firstTick.CompareAndSwap(false, true) {
+				liveLog("first live update at +%v: %q", time.Since(t0).Round(time.Millisecond), snapshot)
+			}
 			a.emit("live", snapshot)
 		},
 	})
@@ -418,7 +423,7 @@ func (a *App) startSession(target, device string) {
 	a.start = time.Now()
 	a.mu.Unlock()
 	a.setPhase(phaseRecording)
-	liveLog("live session ready, drained %d buffered bytes", drained)
+	liveLog("live session ready, drained %d buffered bytes (+%v)", drained, time.Since(t0).Round(time.Millisecond))
 
 	// Elapsed timer for the UI.
 	go func() {
