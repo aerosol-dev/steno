@@ -371,7 +371,6 @@ func (a *App) startSession(target, device string) {
 		a.mu.Lock()
 		a.tx = loaded
 		a.mu.Unlock()
-		tx = loaded
 	}
 
 	// 1. CAPTURE FIRST - instant.
@@ -756,8 +755,8 @@ func liveLog(format string, args ...any) {
 	if err != nil {
 		return
 	}
-	defer f.Close()
-	fmt.Fprintf(f, time.Now().Format("15:04:05.000")+" "+format+"\n", args...)
+	defer func() { _ = f.Close() }()
+	_, _ = fmt.Fprintf(f, time.Now().Format("15:04:05.000")+" "+format+"\n", args...)
 }
 
 // ── preview (design review only) ──────────────────────────────────────────
@@ -839,13 +838,6 @@ func rmsLevel(pcm []byte) float64 {
 	return math.Min(1, lvl)
 }
 
-// setClipboard best-effort copies text (wl-copy on Linux).
-func setClipboard(text string) error {
-	cmd := exec.Command("wl-copy")
-	cmd.Stdin = strings.NewReader(text)
-	return cmd.Run()
-}
-
 // saveDiagnosticAudio writes the recording to
 // $XDG_RUNTIME_DIR/steno/last-<hhmmss>.wav (STENO_SAVE_AUDIO=1 only).
 func saveDiagnosticAudio(pcm []byte) {
@@ -860,7 +852,7 @@ func saveDiagnosticAudio(pcm []byte) {
 	if err != nil {
 		return
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	if err := audio.WriteWAV(f, pcm, 16000, 1); err != nil {
 		return
 	}

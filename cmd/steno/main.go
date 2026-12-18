@@ -69,7 +69,12 @@ func run(args []string) int {
 	case "config":
 		fs := flag.NewFlagSet("config", flag.ContinueOnError)
 		configPath := fs.String("config", "", "path to config.json (default: ~/.config/steno/config.json)")
-		fs.Parse(args[1:]) //nolint:errcheck - flag.ContinueOnError already prints usage
+		if err := fs.Parse(args[1:]); err != nil {
+			if errors.Is(err, flag.ErrHelp) {
+				return 0
+			}
+			return 2
+		}
 		if err := showConfig(*configPath); err != nil {
 			fmt.Fprintln(os.Stderr, "steno:", err)
 			return 1
@@ -226,7 +231,7 @@ func runCapture(device, out string, duration time.Duration) error {
 	if err != nil {
 		return err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	if err := audio.WriteWAV(f, pcm, rec.Options().SampleRate, rec.Options().Channels); err != nil {
 		return err
 	}
@@ -277,7 +282,7 @@ func runHotkey(install, uninstall bool) error {
 		if err := hotkey.Uninstall(hotkey.DefaultBindsFile(), hotkey.DefaultAutostartFile()); err != nil {
 			return err
 		}
-		exec.Command("pkill", "-x", "steno-live").Run()
+		_ = exec.Command("pkill", "-x", "steno-live").Run()
 		env, _ := hotkey.ReloadEnv()
 		reload := exec.Command("hyprctl", "reload")
 		reload.Env = env
@@ -365,7 +370,7 @@ func runASRCheck(modelPath string) error {
 	if _, err := eng.Load(ctx); err != nil {
 		return err
 	}
-	defer eng.Unload()
+	defer func() { _ = eng.Unload() }()
 	fmt.Printf("loaded in %s - engine: %s | threads: %d | language: %s\n",
 		time.Since(start).Round(time.Millisecond), eng.Name(), runtime.NumCPU(), cfg.Language)
 	return nil
@@ -452,7 +457,7 @@ func runRecordChild(device string) int {
 
 	// Clipboard backup first - the transcript is never lost even if
 	// delivery fails.
-	copyText(result.Text)
+	_ = copyText(result.Text)
 
 	// Headless batch fallback delivery: uinput letter typing into the
 	// focused window. The resident bar (steno-live) does clipboard + paste
@@ -461,7 +466,7 @@ func runRecordChild(device string) int {
 	typer, deliverErr := uinput.Open()
 	if deliverErr == nil {
 		deliverErr = typer.Type(result.Text, 0)
-		typer.Close()
+		_ = typer.Close()
 	}
 	if deliverErr != nil {
 		record.NotifyError(deliverErr)

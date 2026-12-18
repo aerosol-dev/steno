@@ -29,8 +29,6 @@ type Target struct {
 	Addr  string `json:"addr"`
 }
 
-func (t Target) empty() bool { return t.Addr == "" }
-
 // LiveStarter is the optional engine capability for live dictation.
 type LiveStarter interface {
 	StartLive(cbs live.Callbacks) (*live.Session, error)

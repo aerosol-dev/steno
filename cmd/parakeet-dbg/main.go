@@ -21,7 +21,7 @@ func main() {
 		fmt.Println("load:", err)
 		os.Exit(1)
 	}
-	defer m.Close()
+	defer func() { _ = m.Close() }()
 	fmt.Println("loaded ✓")
 
 	raw, err := os.ReadFile(*pcm)

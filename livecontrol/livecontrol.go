@@ -104,7 +104,7 @@ func ListenLive(handler func(c Cmd) map[string]any) (stop func(), ok bool) {
 }
 
 func handleLiveConn(conn net.Conn, handler func(Cmd) map[string]any) {
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 	sc := bufio.NewScanner(conn)
 	sc.Buffer(make([]byte, 4096), 4096)
 	for sc.Scan() {
@@ -136,7 +136,7 @@ func sendCommand(c Cmd) error {
 	if err != nil {
 		return err
 	}
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 	_ = conn.SetDeadline(time.Now().Add(3 * time.Second))
 	b, err := json.Marshal(c)
 	if err != nil {

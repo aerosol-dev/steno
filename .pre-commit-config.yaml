@@ -1,0 +1,18 @@
+# prek (pre-commit compatible) config for steno.
+# Install the git hook: `make hooks` (or `prek install`).
+# Run all hooks by hand: `prek run --all-files`.
+repos:
+  - repo: local
+    hooks:
+      - id: golangci-lint
+        name: golangci-lint (root + panel)
+        entry: make lint
+        language: system
+        files: '\.go$'
+        pass_filenames: false
+      - id: go-test
+        name: go test
+        entry: make test
+        language: system
+        files: '\.go$'
+        pass_filenames: false

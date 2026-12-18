@@ -1,17 +1,19 @@
 // Socket control surface: newline-delimited JSON on a unix socket.
 //
 // Commands (client → daemon):
-//   {"cmd":"start","target":{"class":"...","addr":"0x..."},"device":""}
-//   {"cmd":"stop"}
-//   {"cmd":"status"}
-//   {"cmd":"events"}          ← subscribe this connection to the event feed
+//
+//	{"cmd":"start","target":{"class":"...","addr":"0x..."},"device":""}
+//	{"cmd":"stop"}
+//	{"cmd":"status"}
+//	{"cmd":"events"}          ← subscribe this connection to the event feed
 //
 // Replies/events (daemon → client), one JSON object per line:
-//   {"ok":true} / {"ok":false,"error":"..."}
-//   {"recording":false,"engine":"parakeet"}
-//   {"event":"live","text":"..."} / {"event":"elapsed","s":N}
-//   {"event":"state","phase":"recording"}
-//   {"event":"final","text":"...","pasted":true,"error":""}
+//
+//	{"ok":true} / {"ok":false,"error":"..."}
+//	{"recording":false,"engine":"parakeet"}
+//	{"event":"live","text":"..."} / {"event":"elapsed","s":N}
+//	{"event":"state","phase":"recording"}
+//	{"event":"final","text":"...","pasted":true,"error":""}
 //
 // Session lifecycle is daemon-owned: closing the connection never kills a
 // recording. Multiple connections may subscribe to the event feed.
@@ -54,7 +56,7 @@ func (d *Daemon) Serve(path string) error {
 }
 
 func (d *Daemon) handleConn(conn net.Conn) {
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 	dec := json.NewDecoder(conn)
 
 	for {
@@ -110,5 +112,5 @@ func (d *Daemon) dispatchConn(conn net.Conn, events chan []byte, unsub func()) {
 
 func writeLine(conn net.Conn, v any) {
 	line, _ := json.Marshal(v)
-	conn.Write(append(line, '\n')) //nolint:errcheck - client gone is fine
+	_, _ = conn.Write(append(line, '\n')) // client gone is fine
 }

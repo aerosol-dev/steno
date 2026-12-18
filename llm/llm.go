@@ -91,7 +91,7 @@ func Clean(ctx context.Context, baseURL, model, apiKey, text string) (string, er
 	if err != nil {
 		return "", fmt.Errorf("llm: %w", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err != nil {
 		return "", fmt.Errorf("llm: read response: %w", err)
@@ -167,7 +167,7 @@ func ListModels(ctx context.Context, baseURL, apiKey string) ([]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf("llm: %w", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err != nil {
 		return nil, fmt.Errorf("llm: read models response: %w", err)

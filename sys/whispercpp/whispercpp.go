@@ -53,9 +53,9 @@ type Model struct {
 
 // Options for Load/Transcribe.
 type Options struct {
-	Language string // "en", "auto", ... (whisper.cpp language codes)
-	Threads  int    // default: runtime.NumCPU()
-	Translate bool  // translate output to English (model must support it)
+	Language  string // "en", "auto", ... (whisper.cpp language codes)
+	Threads   int    // default: runtime.NumCPU()
+	Translate bool   // translate output to English (model must support it)
 }
 
 func (o *Options) fillDefaults() {
@@ -78,11 +78,11 @@ func Load(modelPath string, opts Options) (*Model, error) {
 	}
 	ctx, err := model.NewContext()
 	if err != nil {
-		model.Close()
+		_ = model.Close()
 		return nil, fmt.Errorf("sys/whispercpp: context: %w", err)
 	}
 	if err := ctx.SetLanguage(opts.Language); err != nil {
-		model.Close()
+		_ = model.Close()
 		return nil, fmt.Errorf("sys/whispercpp: language %q: %w", opts.Language, err)
 	}
 	if opts.Translate {

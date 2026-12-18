@@ -14,8 +14,9 @@ export CGO_CFLAGS := -I$(TOOLCHAIN)/include
 export CGO_LDFLAGS := -L$(TOOLCHAIN)/lib -lwhisper -lparakeet -Wl,-rpath,$(TOOLCHAIN)/lib
 export GOFLAGS :=
 export CGO_ENABLED := 1
+export LD_LIBRARY_PATH := $(TOOLCHAIN)/lib$(if $(LD_LIBRARY_PATH),:$(LD_LIBRARY_PATH))
 
-.PHONY: build daemon panel dashboard test vet dev hooks all
+.PHONY: build daemon panel dashboard test vet lint dev hooks all
 
 build:
 	go build -ldflags "$(LDFLAGS_VERSION)" -o bin/steno ./cmd/steno
@@ -34,6 +35,11 @@ test:
 
 vet:
 	go vet ./...
+
+# golangci-lint on the root module and the panel module (Wails tags).
+lint:
+	golangci-lint run ./...
+	cd panel && golangci-lint run --build-tags "desktop,production,webkit2_41" ./...
 
 # Watch for .go changes and rebuild all binaries automatically.
 # Entr (if installed) gives instant rebuilds; otherwise a 1s poll.
@@ -54,8 +60,9 @@ else
 	@ls cmd/steno/*.go cmd/stenod/*.go internal/*/*.go engine/*/*.go sys/*/*.go live/*.go uinput/*.go steno.go go.mod | entr -c sh -c '$(MAKE) --no-print-directory build daemon panel dashboard'
 endif
 
-# Install git hooks (pre-commit: vet + test - commit-time checks only;
-# rebuilds belong to `make dev`, not hooks).
+# Install git hooks via prek (pre-commit config: golangci-lint + go test -
+# commit-time checks only; rebuilds belong to `make dev`, not hooks).
 hooks:
-	git config core.hooksPath .githooks
-	@echo "hooks installed: pre-commit runs make vet + test"
+	-git config --unset-all core.hooksPath
+	prek install
+	@echo "hooks installed via prek (golangci-lint + go test)"

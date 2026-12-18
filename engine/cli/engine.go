@@ -118,10 +118,10 @@ func (e *Engine) Transcribe(ctx context.Context, pcm []byte, format steno.AudioF
 		return steno.Transcript{}, fmt.Errorf("engine: temp file: %w", err)
 	}
 	path := tmp.Name()
-	defer os.Remove(path) // runs on every exit path
+	defer func() { _ = os.Remove(path) }() // runs on every exit path
 
 	if err := audio.WriteWAV(tmp, pcm, format.SampleRate, format.Channels); err != nil {
-		tmp.Close()
+		_ = tmp.Close()
 		return steno.Transcript{}, fmt.Errorf("engine: write temp wav: %w", err)
 	}
 	if err := tmp.Close(); err != nil {

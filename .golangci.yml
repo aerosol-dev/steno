@@ -1,0 +1,13 @@
+# golangci-lint v2 configuration for steno.
+# Run via `make lint` (exports the cgo flags the cgo packages need).
+version: "2"
+
+run:
+  timeout: 5m
+
+linters:
+  default: standard
+  exclusions:
+    generated: lax
+    paths:
+      - third_party

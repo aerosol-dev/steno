@@ -21,13 +21,6 @@ import (
 	"unicode"
 )
 
-// keyRef is one keystroke: which key (shared layout name) and whether
-// SHIFT accompanies it.
-type keyRef struct {
-	name  string
-	shift bool
-}
-
 // Typer is an open virtual keyboard device. Not safe for concurrent use.
 type Typer struct {
 	dev keyDevice
@@ -67,7 +60,7 @@ func PasteChord() error {
 	if err != nil {
 		return err
 	}
-	defer t.Close()
+	defer func() { _ = t.Close() }()
 	return t.dev.chord([]string{"leftctrl"}, "v")
 }
 

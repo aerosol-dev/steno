@@ -127,7 +127,7 @@ func SpawnChild(bin string, childArgs []string) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	defer logFile.Close()
+	defer func() { _ = logFile.Close() }()
 
 	if childArgs == nil {
 		childArgs = []string{}

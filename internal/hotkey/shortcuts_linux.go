@@ -155,8 +155,7 @@ func RegisterToggle(id, description, preferredTrigger string, onActivate func())
 		map[string]dbus.Variant{"handle_token": dbus.MakeVariant(token2)}).Err; err != nil {
 		return nil, fmt.Errorf("BindShortcuts: %w", err)
 	}
-	results, err = awaitResponse(req2, 90*time.Second)
-	if err != nil {
+	if _, err := awaitResponse(req2, 90*time.Second); err != nil {
 		return nil, err
 	}
 

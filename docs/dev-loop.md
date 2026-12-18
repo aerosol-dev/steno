@@ -19,7 +19,8 @@ execs `bin/steno` fresh on every press, so rebuilds are live immediately.
 | `make dashboard` | `bin/steno-dashboard` | the steno app (Home + Settings) |
 | `make vet` / `make test` | - | checks; run inside the cgo env |
 | `make dev` | - | watcher: rebuilds build+daemon+panel+dashboard on save |
-| `make hooks` | - | installs pre-commit (vet + tests per commit) |
+| `make lint` | - | golangci-lint on root + panel modules |
+| `make hooks` | - | installs prek hooks (golangci-lint + tests per commit) |
 
 `entr` upgrades `make dev` to instant rebuilds: `sudo pacman -S entr`
 (auto-detected - the polling watcher is the fallback and works everywhere).
@@ -51,7 +52,10 @@ transcript" is always answerable from the log.
 
 ## Pre-commit hook
 
-`make hooks` once per clone (sets `git config core.hooksPath .githooks`).
+`make hooks` once per clone (runs `prek install`; hooks live in
+`.pre-commit-config.yaml`: `make lint` runs golangci-lint on the root and
+panel modules, `make test` runs go test. Run them by hand with
+`prek run --all-files`. Requires `prek` and `golangci-lint` on PATH).
 The hook runs `go vet ./...` + `go test` on commit - fast checks only.
 Rebuilds deliberately do NOT live in hooks: you test between commits, and
 commit-time rebuilds would not touch the binaries you already tested.

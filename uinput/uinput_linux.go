@@ -66,28 +66,28 @@ func openDevice() (keyDevice, error) {
 	// Register event types and the full keymap BEFORE UI_DEV_CREATE,
 	// the keymap is frozen at device creation.
 	if err := dev.ioctlInt(uiSetEvbit, int(evKey)); err != nil {
-		f.Close()
+		_ = f.Close()
 		return nil, err
 	}
 	if err := dev.ioctlInt(uiSetEvbit, int(evSyn)); err != nil {
-		f.Close()
+		_ = f.Close()
 		return nil, err
 	}
 	for _, code := range evdevCodes {
 		if err := dev.ioctlInt(uiSetKeybit, int(code)); err != nil {
-			f.Close()
+			_ = f.Close()
 			return nil, err
 		}
 	}
 	// Modifier keys for chord() (paste transport fallback).
 	for _, code := range []int{keyLeftCtrl, keyLeftShift} {
 		if err := dev.ioctlInt(uiSetKeybit, code); err != nil {
-			f.Close()
+			_ = f.Close()
 			return nil, err
 		}
 	}
 	if err := dev.ioctlInt(uiSetKeybit, int(keyLeftShift)); err != nil {
-		f.Close()
+		_ = f.Close()
 		return nil, err
 	}
 
@@ -100,12 +100,12 @@ func openDevice() (keyDevice, error) {
 	setup[6] = 0x01 // version
 	copy(setup[8:88], []byte("steno virtual keyboard"))
 	if err := dev.ioctlBuf(uiDevSetup, setup[:]); err != nil {
-		f.Close()
+		_ = f.Close()
 		return nil, err
 	}
 
 	if err := dev.ioctl(uiDevCreate); err != nil {
-		f.Close()
+		_ = f.Close()
 		return nil, err
 	}
 	// The compositor needs a beat to register the new input device.

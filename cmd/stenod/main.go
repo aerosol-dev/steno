@@ -45,9 +45,8 @@ func main() {
 	d := daemon.New(eng)
 	slog.Info("stenod up", "engine", eng.Name(), "recording", d.Recording())
 
-	if err := d.Serve(daemon.SocketPath()); err != nil {
-		fatal(err)
-	}
+	// Serve only returns on error (it loops accepting connections).
+	fatal(d.Serve(daemon.SocketPath()))
 }
 
 func fatal(err error) {

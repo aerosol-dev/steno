@@ -141,7 +141,7 @@ this stack (hyprctl quirks, ABI encoding, kernel input events).
 
 ```bash
 make dev          # terminal watcher: rebuilds all binaries ~1s after any .go save
-make hooks        # one-time: pre-commit hook (vet + tests on every commit)
+make hooks        # one-time: prek hooks (golangci-lint + tests on every commit)
 ```
 
 Full build-flow reference (targets, version stamping, churn checklist,

@@ -152,7 +152,6 @@ func Install(bindsPath, autostartPath, exe string, p Parsed) (string, error) {
 		"hl.window_rule({ match = { class = \"steno-dashboard\" }, float = true, size = { 960, 660 } })\n" +
 		endMarker + "\n"
 
-	var desktopPaths []string
 	// Desktop entries. steno-live is a hidden background helper (NoDisplay)
 	// that still serves the portal router, which resolves the caller's
 	// app_id from a desktop entry matching the executable. The VISIBLE
@@ -178,7 +177,6 @@ func Install(bindsPath, autostartPath, exe string, p Parsed) (string, error) {
 	if err := os.WriteFile(desktopPath, []byte(desktop), 0o644); err != nil {
 		return "", err
 	}
-	desktopPaths = append(desktopPaths, desktopPath)
 	// Drop the old separate settings launcher entry - settings is a
 	// module inside the dashboard now.
 	_ = os.Remove(filepath.Join(desktopDir, "steno-settings.desktop"))
@@ -200,7 +198,6 @@ func Install(bindsPath, autostartPath, exe string, p Parsed) (string, error) {
 		if err := os.WriteFile(dpath, []byte(ddesktop), 0o644); err != nil {
 			return "", err
 		}
-		desktopPaths = append(desktopPaths, dpath)
 
 		// Login autostart: the app opens at login and warms the resident
 		// bar (model loaded, hidden), so the hotkey works right away. The
@@ -222,7 +219,6 @@ func Install(bindsPath, autostartPath, exe string, p Parsed) (string, error) {
 		if err := os.WriteFile(autoFile, []byte(autoDesktop), 0o644); err != nil {
 			return "", err
 		}
-		desktopPaths = append(desktopPaths, autoFile)
 	}
 
 	// App icon: dark pill + emerald waveform (same shape as the overlay).

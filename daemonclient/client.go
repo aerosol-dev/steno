@@ -54,7 +54,7 @@ func request(v map[string]any) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 
 	line, err := json.Marshal(v)
 	if err != nil {
@@ -112,7 +112,7 @@ func Subscribe() (<-chan map[string]any, func(), error) {
 	}
 	line, _ := json.Marshal(map[string]any{"cmd": "events"})
 	if _, err := conn.Write(append(line, '\n')); err != nil {
-		conn.Close()
+		_ = conn.Close()
 		return nil, nil, err
 	}
 
@@ -120,7 +120,7 @@ func Subscribe() (<-chan map[string]any, func(), error) {
 	done := make(chan struct{})
 	go func() {
 		defer close(ch)
-		defer conn.Close()
+		defer func() { _ = conn.Close() }()
 		defer close(done)
 		scanner := bufio.NewScanner(conn)
 		scanner.Buffer(make([]byte, 64*1024), 1024*1024)
