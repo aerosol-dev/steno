@@ -21,8 +21,22 @@ package main
 #include <gtk-layer-shell.h>
 #include <gtk/gtk.h>
 
-// The steno-live window, cached at init for later resize calls.
+// The steno-live window, cached when found (even when layer-shell init
+// is skipped) — geometry dispatch needs it on the main thread.
 GtkWindow *g_steno_window = NULL;
+
+// resize_trampoline runs on the glib main loop (via g_idle_add): GTK
+// geometry calls from other threads are silently LOST on X11 (wails has
+// no main-thread dispatch for SetSize/SetPosition).
+gboolean resize_trampoline(gpointer data) {
+    int *dims = (int *)data;
+    if (g_steno_window != NULL) {
+        gtk_window_resize(g_steno_window, (gint)dims[0], (gint)dims[1]);
+        gtk_window_move(g_steno_window, (gint)dims[2], (gint)dims[3]);
+    }
+    free(dims);
+    return FALSE; // one-shot
+}
 */
 import "C"
 
@@ -55,6 +69,17 @@ func initLayerShell() bool {
 		if title == nil || !strings.Contains(C.GoString(title), "steno-live") {
 			continue
 		}
+		realized := C.gtk_widget_get_realized(widget)
+		C.g_steno_window = win // cache for main-thread geometry dispatch
+		liveLog("layer init: window found, realized=%v", realized != 0)
+		if realized != 0 {
+			// gtk_layer_init_for_window on a REALIZED window silently
+			// breaks mapping (Wails realizes during startup, before
+			// OnStartup — the layer path needs pre-realize init, which
+			// requires a wails patch or a standalone GTK overlay app).
+			// Plain window until then.
+			return false
+		}
 		// gtk_layer_init_for_window returns void — Wayland-only library
 		// (the caller gates on the session type; on X11 it must not be
 		// called at all). Mapping failures surface as no-window on map.
@@ -72,13 +97,23 @@ func initLayerShell() bool {
 	return false
 }
 
-// layerResize sizes the layer surface. Clients own their geometry on
-// layer surfaces — this WORKS on Wayland (unlike gtk_window_resize on
-// mapped toplevels, which the compositor ignores).
-func layerResize(width, height int) bool {
-	if !layerActive || C.g_steno_window == nil {
+// layerResize resizes AND re-positions the bar, dispatched through the
+// glib main loop. GTK geometry calls from other threads are silently
+// lost on X11 (wails has no main-thread dispatch for SetSize /
+// SetPosition) — this was the invisible expand button. Works for layer
+// surfaces (client-sized) and X11/XWayland windows (X11 honors client
+// geometry; only native Wayland toplevels refuse it).
+func layerResize(width, height, x, y int) bool {
+	if C.g_steno_window == nil {
 		return false
 	}
-	C.gtk_window_resize(C.g_steno_window, C.gint(width), C.gint(height))
+	dims := (*C.int)(C.malloc(4 * C.sizeof_int))
+	slice := (*[4]C.int)(unsafe.Pointer(dims))
+	slice[0] = C.int(width)
+	slice[1] = C.int(height)
+	slice[2] = C.int(x)
+	slice[3] = C.int(y)
+	C.g_idle_add_full(C.G_PRIORITY_DEFAULT_IDLE, C.GSourceFunc(C.resize_trampoline),
+		C.gpointer(unsafe.Pointer(dims)), nil)
 	return true
 }

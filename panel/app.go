@@ -162,6 +162,7 @@ func (a *App) Startup(ctx context.Context) {
 		}
 		a.positionTopCenter("") // plain-window fallback; layer surfaces self-anchor
 		runtime.WindowShow(a.ctx)
+		a.setPhase(phaseIdle)
 		liveLog("bar visible (idle)")
 	}()
 
@@ -522,24 +523,27 @@ func (a *App) fail(msg string) {
 // monitor the DESTINATION window lives on (the bar follows your work).
 // targetAddr "" falls back to the monitor Hyprland considers current.
 // All hyprctl reads are one-shot JSON; socket1 quirks don't apply here.
+var barX, barY int = 100, 10 // remembered top-left; ResizeBar reuses it
+
 func (a *App) positionTopCenter(targetAddr string) {
 	const barW, barH, margin = 440, 54, 10
-	runtime.WindowSetSize(a.ctx, barW, barH)
-
 	mon := hyprMonitorFor(targetAddr)
 	if mon == nil {
 		// fallback: wails' idea of the current screen
 		screens, _ := runtime.ScreenGetAll(a.ctx)
 		for _, s := range screens {
 			if s.IsCurrent {
-				runtime.WindowSetPosition(a.ctx, (s.Size.Width-barW)/2, margin)
+				barX, barY = (s.Size.Width-barW)/2, margin
+				layerResize(barW, barH, barX, barY)
 				return
 			}
 		}
-		runtime.WindowSetPosition(a.ctx, 100, margin)
+		layerResize(barW, barH, barX, barY)
 		return
 	}
-	runtime.WindowSetPosition(a.ctx, mon.X+(mon.Width-barW)/2, mon.Y+margin)
+	barX = mon.X + (mon.Width-barW)/2
+	barY = mon.Y + margin
+	layerResize(barW, barH, barX, barY)
 }
 
 type hyprMonitor struct {
@@ -627,10 +631,10 @@ func (a *App) ResizeBar(h int) {
 	if h > 230 {
 		h = 230
 	}
-	if layerResize(440, h) {
-		return // layer surface: client-sized, works on Wayland
-	}
-	runtime.WindowSetSize(a.ctx, 440, h) // X11 / plain-window path
+	// main-thread glib dispatch — works for layer surfaces AND XWayland
+	// windows (runtime.WindowSetSize is silently LOST: wails calls GTK
+	// off the main thread, and Wayland toplevels ignore client geometry).
+	layerResize(440, h, barX, barY)
 }
 
 // Quit binding (✕ button): busy → cancel the session; idle → exit.

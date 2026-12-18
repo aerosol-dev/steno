@@ -130,10 +130,10 @@ function setPhase(p) {
   if (p === 'idle') {
     confirmedEl.innerHTML = '';
     partialEl.innerHTML = '';
-    textEl.classList.add('empty');
+    if (!expandPref) textEl.classList.add('empty');
     textEl.classList.remove('open');
     timerEl.textContent = '0:00';
-    window.go.main.App.ResizeBar(54);
+    applyHeight();
     return;
   }
   if (p === 'loading' || p === 'recording') {
@@ -144,11 +144,9 @@ function setPhase(p) {
     prevSnapshot = '';
     confirmedEl.innerHTML = '';
     partialEl.innerHTML = '';
-    textEl.classList.add('empty');
-    textEl.classList.remove('open');
     elapsed = 0;
     timerEl.textContent = '0:00';
-    window.go.main.App.ResizeBar(54);
+    applyHeight(); // sessions ALWAYS open the transcript area
   }
   if (p === 'done') {
     textEl.classList.remove('empty');
@@ -213,6 +211,27 @@ window.runtime.EventsOn('final', (d) => {
   setPhase('done');
   confirmedEl.textContent = d.text || '';
   updateSize();
+});
+
+// ── expand toggle ──────────────────────────────────────────
+// Compact pill (54px, status only) ⇄ expanded (210px, transcript area).
+// Recording ALWAYS expands (you want to see your words); idle collapses
+// back to whatever the expand button last chose.
+let expandPref = false;
+
+function applyHeight() {
+  const busy = (phase === 'loading' || phase === 'recording' || phase === 'finalizing' || phase === 'done');
+  const open = busy || expandPref;
+  textEl.classList.toggle('open', open);
+  if (open) textEl.classList.remove('empty');
+  else if (!confirmedEl.textContent) textEl.classList.add('empty');
+  window.go.main.App.ResizeBar(open ? 210 : 54);
+  document.getElementById('expand').textContent = expandPref ? '\u25B4' : '\u25BE';
+}
+
+document.getElementById('expand').addEventListener('click', () => {
+  expandPref = !expandPref;
+  applyHeight();
 });
 
 // ✕ = cancel the running session, or close when idle (binding decides)

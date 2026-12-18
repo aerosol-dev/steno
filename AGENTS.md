@@ -141,10 +141,17 @@ stays on recorder v1, MIT.
 ## Open items
 
 - Layer-shell overlay (Wayland): implement gtk-layer-shell binding
-  (~80 lines cgo) — layer OVERLAY, keyboard NONE, anchors TOP, namespace
-  "steno"; replaces SetPosition/ResizeBar (dead on Wayland GTK3) and the
-  focus hand-back. Gate: Wayland session AND gtk-layer-shell present,
-  else plain-window path (X11 / missing dep).
+  (~80 lines cgo, panel/layershell_linux.go — DORMANT, works but
+  unusable through wails) — layer OVERLAY, keyboard NONE, anchors TOP,
+  namespace "steno". FINDINGS: wails realizes its window before
+  OnStartup, and gtk_layer_init_for_window on a REALIZED window
+  silently breaks mapping (window never appears) — layer init must
+  precede realization, which wails' lifecycle does not offer. Also:
+  GDK_BACKEND=x11 makes the webkit view render BLANK under XWayland
+  (reverted). CONCLUSION: growth/expand + anchoring need the phase-2
+  standalone GTK overlay app (hyprwhspr mic-osd pattern: plain GTK +
+  gtk-layer-shell, no wails). Until then the bar is a fixed 440x54
+  pill; transcript also lands on the clipboard every time.
 
 - Filler-word cleanup pass ("yeah", "like", repeats survive transcription —
   live ticks show them): LLM cleanup profile at finalize, optional + OFF for

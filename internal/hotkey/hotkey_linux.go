@@ -129,7 +129,10 @@ func Install(bindsPath, autostartPath, exe string, p Parsed) (string, error) {
 	block := beginMarker + "\n" +
 		"hl.unbind(" + quote(p.String()) + ")\n" +
 		BindLine(p, exe) + "\n" +
-		"hl.window_rule({ match = { class = \"steno-live\" }, float = true, pin = true, size = { 440, 54 } })\n" +
+		// no size rule: Hyprland re-enforces size rules on every client
+		// resize request — it would pin the bar and block expand/collapse.
+		// Initial geometry comes from the app (440x54).
+		"hl.window_rule({ match = { class = \"steno-live\" }, float = true, pin = true })\n" +
 		endMarker + "\n"
 
 	var desktopPaths []string
