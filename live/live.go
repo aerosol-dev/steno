@@ -191,20 +191,30 @@ func (s *Session) tick() {
 		return
 	}
 
-	result, err := s.t.Transcribe(context.Background(), window, steno.AudioFormat{
-		SampleRate: s.rate,
-		Channels:   1,
-	})
-	if err != nil {
-		return // s.mu is NOT held here — unlocking it was a guaranteed panic
-	}
-	segs := result.Segments
-	if err != nil || len(segs) == 0 {
-		return // decode hiccups are skipped; next tick tries again
+	// TRIM SILENCE FROM THE WINDOW: decode only its speech pieces
+	// (speechSegments: voiced runs, 160ms pad, pauses >500ms split).
+	// Without this the window includes the silence AFTER you stop
+	// talking and Parakeet hallucinates into it (appends "Yeah."/"Thank
+	// you." when you pause). Same VAD segmentation the final decode uses.
+	pieces := speechSegments(window, s.rate)
+	if len(pieces) == 0 {
+		return
 	}
 	var parts []string
-	for _, sg := range segs {
-		parts = append(parts, strings.TrimSpace(sg.Text))
+	for _, piece := range pieces {
+		result, err := s.t.Transcribe(context.Background(), piece, steno.AudioFormat{
+			SampleRate: s.rate,
+			Channels:   1,
+		})
+		if err != nil {
+			continue // decode hiccups are skipped; next tick tries again
+		}
+		for _, sg := range result.Segments {
+			parts = append(parts, strings.TrimSpace(sg.Text))
+		}
+	}
+	if len(parts) == 0 {
+		return
 	}
 	text := strings.Join(parts, " ")
 	text = stripOverlapPrefix(text, s.confirmedText)

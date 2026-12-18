@@ -225,13 +225,16 @@ func (p *progressiveTx) Transcribe(context.Context, []byte, steno.AudioFormat) (
 // TestProgressivePartialsNeverDuplicate: snapshots must never contain a
 // word twice (the old sentence-commit turned "The panel.", "must be." …
 // into "The panel. must be. The panel must transcribe…").
+// TestProgressivePartialsNeverDuplicate: snapshots must never contain a
+// word twice (the old sentence-commit turned "The panel.", "must be." …
+// into "The panel. must be. The panel must transcribe…").
 func TestProgressivePartialsNeverDuplicate(t *testing.T) {
-	updates := make(chan string, 64)
+	var mu sync.Mutex
+	var snaps []string
 	sess, err := Start(&progressiveTx{}, 16000, Callbacks{OnUpdate: func(s string) {
-		select {
-		case updates <- s:
-		default:
-		}
+		mu.Lock()
+		snaps = append(snaps, s)
+		mu.Unlock()
 	}})
 	if err != nil {
 		t.Fatal(err)
@@ -244,22 +247,74 @@ func TestProgressivePartialsNeverDuplicate(t *testing.T) {
 		}
 	}()
 	time.Sleep(2600 * time.Millisecond)
-	close(updates)
-	var last string
-	n := 0
-	for s := range updates {
-		n++
-		last = s
-		low := strings.ToLower(s)
-		if strings.Count(low, "panel") > 1 || strings.Count(low, "must") > 1 || strings.Count(low, "the") > 1 {
-			t.Fatalf("duplicated words in snapshot %d: %q", n, s)
-		}
-	}
-	if n == 0 {
+	mu.Lock()
+	got := append([]string(nil), snaps...)
+	mu.Unlock()
+	if len(got) == 0 {
 		t.Fatal("no updates emitted")
 	}
-	if !strings.HasPrefix(last, "The panel must transcribe this sentence") {
+	for i, s := range got {
+		low := strings.ToLower(s)
+		if strings.Count(low, "panel") > 1 || strings.Count(low, "must") > 1 || strings.Count(low, "the") > 1 {
+			t.Fatalf("duplicated words in snapshot %d: %q", i, s)
+		}
+	}
+	if last := got[len(got)-1]; !strings.HasPrefix(last, "The panel must transcribe this sentence") {
 		t.Fatalf("final snapshot = %q", last)
+	}
+	sess.Stop()
+}
+
+// trailingHallucTx mimics Parakeet's pause hallucination: if the audio it
+// receives ends with >250ms of silence, it tacks "Yeah." onto the text.
+type trailingHallucTx struct{}
+
+func (trailingHallucTx) Transcribe(_ context.Context, pcm []byte, _ steno.AudioFormat) (steno.Transcript, error) {
+	text := "hello"
+	tail := len(pcm) - 8000 // last 250ms at 16kHz s16
+	if tail > 0 && voicedFrames(pcm[tail:]) == 0 {
+		text = "hello Yeah."
+	}
+	return steno.Transcript{Text: text, Segments: []steno.Segment{{Text: text}}}, nil
+}
+
+// TestLiveTickTrimsTrailingSilence: after you stop talking, the live
+// window used to include the silence → Parakeet appended "Yeah.".
+// speechSegments now trims it (160ms pad only), so no "Yeah." appears.
+func TestLiveTickTrimsTrailingSilence(t *testing.T) {
+	var mu sync.Mutex
+	var snaps []string
+	sess, err := Start(trailingHallucTx{}, 16000, Callbacks{OnUpdate: func(s string) {
+		mu.Lock()
+		snaps = append(snaps, s)
+		mu.Unlock()
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() {
+		tone := tonePCM(0.02)
+		sil := make([]byte, 640)
+		for i := 0; i < 25; i++ { // 0.5s speech
+			sess.Feed(tone)
+			time.Sleep(20 * time.Millisecond)
+		}
+		for i := 0; i < 60; i++ { // 1.2s silence after stopping
+			sess.Feed(sil)
+			time.Sleep(20 * time.Millisecond)
+		}
+	}()
+	time.Sleep(1800 * time.Millisecond)
+	mu.Lock()
+	got := append([]string(nil), snaps...)
+	mu.Unlock()
+	if len(got) == 0 {
+		t.Fatal("no updates emitted")
+	}
+	for i, s := range got {
+		if strings.Contains(s, "Yeah") {
+			t.Fatalf("snapshot %d has trailing hallucination: %q", i, s)
+		}
 	}
 	sess.Stop()
 }
