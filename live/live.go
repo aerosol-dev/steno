@@ -1,6 +1,6 @@
 // Live dictation: chunked re-decode over the same whisper.cpp context.
 //
-// Whisper-family models are encoder-decoders — they don't stream token by
+// Whisper-family models are encoder-decoders - they don't stream token by
 // token. The industry pattern (Wispr Flow, OpenWhisper live preview) is what
 // this file implements: re-decode a rolling WINDOW of recent audio every
 // tick; when the tail text stabilizes (same across 2 ticks) or ends a
@@ -10,13 +10,13 @@
 // Guarantees:
 //   - Stop() re-transcribes the ENTIRE recording once at full accuracy and
 //     returns that as the final text. The live preview never degrades the
-//     result — worst case it was slightly wrong and got corrected at stop.
+//     result - worst case it was slightly wrong and got corrected at stop.
 //   - Feed() is safe to call from the capture goroutine at any rate.
 //
 // The stabilization heuristic is intentionally simple. Known limits: a
 // sentence genuinely repeated twice in a row can merge; sub-word commits
 // can duplicate a word at the overlap edge. Tune after listening to real
-// sessions — do not add ML here.
+// sessions - do not add ML here.
 package live
 
 import (
@@ -33,7 +33,7 @@ import (
 	"steno"
 )
 
-// Live tuning knobs. Seconds of audio, not samples — humans reason in time.
+// Live tuning knobs. Seconds of audio, not samples - humans reason in time.
 const (
 	liveTick    = 200 * time.Millisecond // preview refresh cadence (was 900ms → 350ms → 200ms)
 	liveWindow  = 6                      // seconds re-decoded per tick
@@ -55,13 +55,13 @@ const (
 	// voiceFrameBytes: 20ms s16 mono at 16kHz.
 	voiceFrameBytes = 640
 	// minVoicedFrames: a merged speech segment needs at least this many
-	// voiced frames (8 × 20ms = 160ms), else it's a noise blip — a single
+	// voiced frames (8 × 20ms = 160ms), else it's a noise blip - a single
 	// frame padded to 400ms decoded as "Yeah." in real session audio.
 	minVoicedFrames = 8
 )
 
 // Callbacks receives live updates. OnUpdate always carries the FULL
-// snapshot (confirmed prefix + in-flight tail) — the UI renders one string.
+// snapshot (confirmed prefix + in-flight tail) - the UI renders one string.
 type Callbacks struct {
 	OnUpdate func(snapshot string)
 }
@@ -110,7 +110,7 @@ func (s *Session) Feed(pcm []byte) {
 	s.mu.Unlock()
 }
 
-// PCM returns a copy of all audio fed so far — for the final full-accuracy
+// PCM returns a copy of all audio fed so far - for the final full-accuracy
 // decode, which belongs to the caller.
 func (s *Session) PCM() []byte {
 	s.mu.Lock()
@@ -135,7 +135,7 @@ func (s *Session) Stop() string {
 		return fallback
 	}
 
-	// FINAL PASS: VAD-segment the recording — drop the silent gaps so the
+	// FINAL PASS: VAD-segment the recording - drop the silent gaps so the
 	// model has no pauses to hallucinate into (Parakeet emits "Yeah."/
 	// "Thank you." inside pauses), then decode each speech piece at full
 	// accuracy and join. No voiced audio at all → nothing was said.
@@ -196,9 +196,9 @@ func (s *Session) tick() {
 	s.mu.Unlock()
 
 	// SILENCE GATE: Parakeet hallucinates words on near-silence/noise
-	// ("Yeah.", "Thank you." — measured: ambient RMS ≈ 0.002–0.004,
+	// ("Yeah.", "Thank you." - measured: ambient RMS ≈ 0.002–0.004,
 	// speech RMS ≥ ~0.02). Skip ticks whose window has no voiced frames
-	// (≥3 frames of 20ms above 0.006 RMS) — no decode, no ghost text.
+	// (≥3 frames of 20ms above 0.006 RMS) - no decode, no ghost text.
 	thresh := voiceThreshold(window, s.rate)
 	vf := voicedFrames(window, thresh)
 	if vf < 3 {
@@ -252,7 +252,7 @@ func (s *Session) tick() {
 	s.lastTail = text
 
 	// Commit ONLY when the tail is identical across consecutive ticks.
-	// (The previous rule ALSO committed on sentence-final punctuation —
+	// (The previous rule ALSO committed on sentence-final punctuation,
 	// but Parakeet punctuates PARTIAL decodes ("The panel.", "must be."),
 	// freezing every partial into the confirmed prefix; later re-decodes
 	// differed and couldn't strip it → duplicated preview text and a
@@ -264,7 +264,7 @@ func (s *Session) tick() {
 		// Advance the audio boundary to the END OF THE LAST SPEECH PIECE,
 		// not to `total`: committing during a pause used to put the
 		// boundary inside silence, so the next window (confirmed-1s
-		// overlap) started mid-word in the last sentence — the model
+		// overlap) started mid-word in the last sentence - the model
 		// decoded that 0.4s fragment as "Yeah." and the overlap strip
 		// couldn't match it. Now the next window always starts ~1s
 		// before real speech.
@@ -285,7 +285,7 @@ func (s *Session) tick() {
 //
 // BUGS FIXED (user "double double speaking" report): the old version
 // compared tail words RAW against LOWERCASED confirmed words (any capital
-// at the overlap edge broke the match), and capped the strip at 4 words —
+// at the overlap edge broke the match), and capped the strip at 4 words,
 // a 1-second overlap at normal speech is 3-6 words, so 5+ word overlaps
 // were left in place and the preview showed them twice. Now both sides
 // are normalized (lowercase, punctuation trimmed) and up to 12 words can
@@ -313,7 +313,7 @@ func stripOverlapPrefix(tail, confirmed string) string {
 
 // normWord lowercases and trims surrounding punctuation for comparison.
 func normWord(w string) string {
-	n := strings.Trim(strings.ToLower(w), ".,!?;:\"'()[]{}…—–-")
+	n := strings.Trim(strings.ToLower(w), ".,!?;:\"'()[]{}…–-")
 	if len(n) > 3 && strings.HasSuffix(n, "s") && !strings.HasSuffix(n, "ss") {
 		n = strings.TrimSuffix(n, "s")
 	}
@@ -423,7 +423,7 @@ func speechSegments(pcm []byte, rate int, thresh float64) []speechSpan {
 	var out []speechSpan
 	for _, r := range runs {
 		if r.voiced < minVoicedFrames {
-			continue // noise blip (e.g. breath) — not speech
+			continue // noise blip (e.g. breath) - not speech
 		}
 		out = append(out, speechSpan{r.a * frameBytes, (r.b + 1) * frameBytes})
 	}

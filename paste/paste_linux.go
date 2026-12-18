@@ -21,7 +21,7 @@ import (
 )
 
 // setClipboard pipes text into wl-copy. exec.Command with Stdin as a
-// strings.Reader: the child reads our text from the pipe — no shell, no
+// strings.Reader: the child reads our text from the pipe - no shell, no
 // argument size limits.
 func setClipboard(text string) error {
 	if _, err := exec.LookPath("wl-copy"); err != nil {
@@ -86,7 +86,7 @@ func sendChord(ctx context.Context, mods, addr string) error {
 // (the current Hyprland API).
 //
 // CRITICAL Hyprland semantic: send_shortcut's `window` argument is a FILTER,
-// not a router — the chord is only delivered if that window IS focused.
+// not a router - the chord is only delivered if that window IS focused.
 // For an unfocused target we must focus it first (focusWindow dispatch),
 // yield briefly, then paste. This is why PasteTo takes the address.
 func sendKeystroke(ctx context.Context, mods, addr string) error {
@@ -94,11 +94,11 @@ func sendKeystroke(ctx context.Context, mods, addr string) error {
 		return fmt.Errorf("paste: hyprctl not found (is this a Hyprland session?)")
 	}
 
-	// Paste only reaches the FOCUSED window — and the send_shortcut window
+	// Paste only reaches the FOCUSED window - and the send_shortcut window
 	// argument is a match FILTER, not a router. So: the target must be
 	// focused before the chord, verified by polling.
 	//
-	// FAST PATH: if the target is ALREADY focused (the normal case — the
+	// FAST PATH: if the target is ALREADY focused (the normal case - the
 	// headless recorder never steals focus), do nothing. Dispatching focus
 	// at an already-focused window makes Hyprland flicker focus, and a
 	// verify loop polling that flicker fails forever (a real bug we hit).

@@ -4,10 +4,10 @@
 // WHY THIS LAYER EXISTS (the cgo story):
 //
 // The neural network runs in C++ (libwhisper + libggml, built with Vulkan
-// into third_party/toolchain). Go cannot call C++ directly — cgo is the
+// into third_party/toolchain). Go cannot call C++ directly - cgo is the
 // bridge, and the first-party bindings already solved the hard part: the
 // whisper.h function surface, struct marshalling, and callback plumbing.
-// What they do NOT provide is steno-shaped types — so this adapter:
+// What they do NOT provide is steno-shaped types - so this adapter:
 //
 //	captures PCM (s16 bytes) ──▶ converts to f32 samples ──▶ Process()
 //	                                                            │
@@ -18,14 +18,14 @@
 //   - the C side owns the model; we hold a handle and MUST Close it (GC does
 //     not follow pointers into C)
 //   - Go memory passed INTO C (our sample slice) must stay valid and pinned
-//     for the duration of the call — the bindings copy before calling
+//     for the duration of the call - the bindings copy before calling
 //     whisper_full, which is the safe pattern
 //   - a crash inside C takes down the whole process; hence the fake-engine
 //     testing rule in AGENTS.md
 //
 // Build note: this package only links when CGO_CFLAGS/CGO_LDFLAGS point at
 // third_party/toolchain (see the repo Makefile). `CGO_ENABLED=0` builds
-// exclude it — the reason cmd/steno (control-only) must never import here.
+// exclude it - the reason cmd/steno (control-only) must never import here.
 package whispercpp
 
 import (
@@ -43,7 +43,7 @@ import (
 )
 
 // Model is a loaded whisper.cpp model plus one ready context.
-// Not safe for concurrent use (whisper contexts are stateful) — the daemon
+// Not safe for concurrent use (whisper contexts are stateful) - the daemon
 // serializes transcription jobs.
 type Model struct {
 	model bindings.Model
@@ -93,7 +93,7 @@ func Load(modelPath string, opts Options) (*Model, error) {
 	return &Model{model: model, ctx: ctx, opts: opts}, nil
 }
 
-// Close frees the model. Required — the C side is invisible to the GC.
+// Close frees the model. Required - the C side is invisible to the GC.
 func (m *Model) Close() error {
 	if m.model != nil {
 		return m.model.Close()
@@ -107,7 +107,7 @@ var ErrNoSpeech = errors.New("sys/whispercpp: no speech detected")
 
 // Transcribe converts captured s16le PCM into segments.
 // ctx governs cancellation between callback invocations; whisper_full itself
-// is a long C call and cannot be interrupted mid-run (a cgo reality — keep
+// is a long C call and cannot be interrupted mid-run (a cgo reality - keep
 // recordings short or chunk them).
 func (m *Model) Transcribe(_ context.Context, pcmS16 []byte, sampleRate int) ([]steno.Segment, error) {
 	if m.ctx == nil {

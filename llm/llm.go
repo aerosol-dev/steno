@@ -1,12 +1,12 @@
 // Package llm is steno's BYOK OpenAI-compatible chat-completions client
 // (DESIGN.md AI layer: named profiles assigned per feature; CF AI Gateway
-// is just another profile — see docs/research/cf-ai-gateway-notes.md for
+// is just another profile - see docs/research/cf-ai-gateway-notes.md for
 // when it wins: managed flow / resilience, not latency).
 //
 // Used for the optional dictation cleanup pass: the final transcript from
 // the ASR engine goes through a small model that removes filler words
 // ("um", "uh", …), stutters and false starts, fixes punctuation and
-// homophones with sentence context. The raw text is always the fallback —
+// homophones with sentence context. The raw text is always the fallback,
 // any error returns the original transcript to the caller.
 package llm
 
@@ -133,7 +133,7 @@ func stripThink(s string) string {
 		rest := s[open+len(thinkOpen):]
 		ci := strings.Index(rest, thinkClose)
 		if ci < 0 {
-			return s[:open] // unterminated — drop from here
+			return s[:open] // unterminated - drop from here
 		}
 		s = s[:open] + rest[ci+len(thinkClose):]
 	}

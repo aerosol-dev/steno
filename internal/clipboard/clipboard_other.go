@@ -1,6 +1,6 @@
 //go:build !linux
 
-// Package clipboard: delivery facade — other-OS stubs. Linux is
+// Package clipboard: delivery facade - other-OS stubs. Linux is
 // first-class; Windows/macOS implementations land with their ports
 // (each needs its own paste-injection mechanism).
 package clipboard

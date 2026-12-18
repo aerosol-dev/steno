@@ -33,7 +33,7 @@ type Engine struct {
 	Command string
 }
 
-// Compile-time checks: the bridge engine satisfies BOTH interfaces —
+// Compile-time checks: the bridge engine satisfies BOTH interfaces,
 // Transcribe does the work; Load/Unload are no-ops (a subprocess has no
 // model lifecycle to manage).
 var (

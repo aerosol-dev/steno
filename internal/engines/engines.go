@@ -1,4 +1,4 @@
-// Package engines builds steno engines by name — the single registry both
+// Package engines builds steno engines by name - the single registry both
 // the CLI and the daemon consult. Adding an engine = adding a case here
 // (plus its package), nothing else changes.
 package engines

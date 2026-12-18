@@ -7,9 +7,9 @@
 //     _IOW('U', 100, int) packs direction + size + magic + number
 //   - input_event is 24 bytes on 64-bit (timeval 16 + type 2 + code 2 +
 //     value 4); binary.Write on a Go struct would PACK fields and corrupt
-//     the ABI (Value must sit at offset 20, not 18) — hence byte offsets
+//     the ABI (Value must sit at offset 20, not 18) - hence byte offsets
 //   - every event batch ends with EV_SYN, or apps never see the keystroke
-//   - the keymap must be registered BEFORE UI_DEV_CREATE — frozen after
+//   - the keymap must be registered BEFORE UI_DEV_CREATE - frozen after
 package uinput
 
 import (
@@ -20,13 +20,13 @@ import (
 	"unsafe"
 )
 
-// ioctl numbers from /usr/include/linux/uinput.h — READ THE SYSTEM HEADER,
+// ioctl numbers from /usr/include/linux/uinput.h - READ THE SYSTEM HEADER,
 // never trust memorized constants (UI_DEV_CREATE moved from 101 to 1 in the
 // modern sysfs-era API; the old numbers give EINVAL, the exact bug we hit).
 const (
 	uiSetEvbit   = (1 << 30) | (4 << 16) | (0x55 << 8) | 100 // _IOW('U', 100, int)
 	uiSetKeybit  = (1 << 30) | (4 << 16) | (0x55 << 8) | 101
-	uiDevSetup   = (1 << 30) | (92 << 16) | (0x55 << 8) | 3 // _IOW('U', 3, struct uinput_setup) — 92-byte struct
+	uiDevSetup   = (1 << 30) | (92 << 16) | (0x55 << 8) | 3 // _IOW('U', 3, struct uinput_setup) - 92-byte struct
 	uiDevCreate  = (0x55 << 8) | 1                          // _IO('U', 1)
 	uiDevDestroy = (0x55 << 8) | 2                          // _IO('U', 2)
 
@@ -63,7 +63,7 @@ func openDevice() (keyDevice, error) {
 	}
 	dev := &uinputDev{f: f}
 
-	// Register event types and the full keymap BEFORE UI_DEV_CREATE —
+	// Register event types and the full keymap BEFORE UI_DEV_CREATE,
 	// the keymap is frozen at device creation.
 	if err := dev.ioctlInt(uiSetEvbit, int(evKey)); err != nil {
 		f.Close()
@@ -92,7 +92,7 @@ func openDevice() (keyDevice, error) {
 	}
 
 	// UI_DEV_SETUP: struct uinput_setup { input_id(8B); name[80]; ff_effects_max u32 }
-	// — identity so the compositor sees a named device instead of an anonymous one.
+	// - identity so the compositor sees a named device instead of an anonymous one.
 	var setup [92]byte
 	setup[0] = 0x06 // bustype = BUS_VIRTUAL
 	setup[2] = 0x01 // vendor
@@ -177,7 +177,7 @@ func (d *uinputDev) chord(mods []string, key string) error {
 	if err := d.emit(evKey, kc, 0); err != nil {
 		return err
 	}
-	// Release modifiers in reverse — never leave a stuck modifier.
+	// Release modifiers in reverse - never leave a stuck modifier.
 	for i := len(hold) - 1; i >= 0; i-- {
 		if err := d.emit(evKey, hold[i], 0); err != nil {
 			return err

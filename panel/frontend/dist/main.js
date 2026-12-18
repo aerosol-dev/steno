@@ -5,7 +5,7 @@
 // keep their DOM spans (no re-animation); NEW words materialize (fade/slide
 // "word-in"); the in-flight tail renders dim italic. The text area is
 // scrollable and pinned to the bottom while words arrive. The window is
-// always the same expanded size — no runtime resizing (Wayland compositors
+// always the same expanded size - no runtime resizing (Wayland compositors
 // ignore client resizes on mapped GTK3 windows).
 
 const dotEl = document.getElementById('dot');
@@ -45,7 +45,7 @@ function renderWords(snapshot) {
   scrollToBottom();
 }
 
-// Pin to the newest words — but only when the reader is already at the
+// Pin to the newest words - but only when the reader is already at the
 // bottom (don't yank them away if they scrolled up to read).
 function scrollToBottom(force) {
   const nearBottom = textEl.scrollHeight - textEl.scrollTop - textEl.clientHeight < 40;

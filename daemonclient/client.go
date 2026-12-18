@@ -3,7 +3,7 @@
 //
 // Design notes: commands are short-lived request/response connections; the
 // event feed is one long-lived connection parsed into a channel. The
-// daemon owns session lifecycle — closing any connection never stops a
+// daemon owns session lifecycle - closing any connection never stops a
 // recording.
 package daemonclient
 
@@ -33,7 +33,7 @@ func SocketPath() string {
 	return filepath.Join(runtime, "steno", "daemon.sock")
 }
 
-// ErrDaemonDown is returned when the control socket is absent — the daemon
+// ErrDaemonDown is returned when the control socket is absent - the daemon
 // is not running. Callers typically fall back to the batch flow.
 var ErrDaemonDown = errors.New("steno daemon not running")
 
@@ -97,7 +97,7 @@ func Start(target Target, device string) error {
 }
 
 // Stop requests the daemon to finalize: full decode + paste into target.
-// Finalization is asynchronous — subscribe to Events for the "final".
+// Finalization is asynchronous - subscribe to Events for the "final".
 func Stop() error {
 	_, err := request(map[string]any{"cmd": "stop"})
 	return err
@@ -137,7 +137,7 @@ func Subscribe() (<-chan map[string]any, func(), error) {
 	return ch, func() { close(done) }, nil
 }
 
-// Recording runs a status probe with a short timeout — convenience for
+// Recording runs a status probe with a short timeout - convenience for
 // "is the daemon up" checks that must never hang the caller.
 func Recording() (bool, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)

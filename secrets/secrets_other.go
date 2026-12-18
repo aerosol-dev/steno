@@ -1,6 +1,6 @@
 //go:build !linux
 
-// Non-Linux stubs — Windows Credential Manager / macOS Keychain backends
+// Non-Linux stubs - Windows Credential Manager / macOS Keychain backends
 // land with their ports behind the same Get/Set/Delete API.
 package secrets
 

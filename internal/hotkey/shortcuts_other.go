@@ -1,6 +1,6 @@
 //go:build !linux
 
-// App-owned global hotkey — non-Linux stubs. Each platform registers its
+// App-owned global hotkey - non-Linux stubs. Each platform registers its
 // own way (Windows: RegisterHotKey; macOS: Carbon/CGEvent hotkeys) behind
 // this facade.
 package hotkey

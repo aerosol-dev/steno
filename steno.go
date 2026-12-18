@@ -1,12 +1,12 @@
 // Package steno holds the root contracts of the project.
 //
 // Design rule (learned from go-whisper): the root package contains
-// INTERFACES ONLY — no implementation. Everything else depends on these
+// INTERFACES ONLY - no implementation. Everything else depends on these
 // small contracts, which keeps the dependency graph pointing inward:
 // cmd/ → internal/ → steno (interfaces) → engine/ (implementations).
 //
 // Go nuance worth knowing: Go idiom usually says "interfaces belong to the
-// consumer, keep them tiny" — you won't find big interface hierarchies here.
+// consumer, keep them tiny" - you won't find big interface hierarchies here.
 // A root-level contract is justified only where multiple packages genuinely
 // share one seam (engines, in our case), and each interface stays minimal.
 package steno
@@ -48,7 +48,7 @@ type AudioFormat struct {
 type Transcriber interface {
 	// Transcribe transcribes PCM audio per AudioFormat's standard format.
 	// Implementations must be safe for sequential use; concurrent use is
-	// NOT guaranteed (models are stateful) — the daemon serializes calls.
+	// NOT guaranteed (models are stateful) - the daemon serializes calls.
 	Transcribe(ctx context.Context, pcm []byte, format AudioFormat) (Transcript, error)
 }
 

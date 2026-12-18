@@ -146,7 +146,7 @@ body {
   to   { opacity: 1; transform: translateY(0);   filter: blur(0); }
 }
 
-/* recording is LOUD — the whole pill shifts to the accent color */
+/* recording is LOUD - the whole pill shifts to the accent color */
 #bar.recording {
   border-color: var(--accent-dim);
   background: rgba(16, 20, 18, 0.86);
@@ -157,7 +157,7 @@ body {
 }
 
 /* the "listening…" placeholder exists ONLY while recording (empty text).
-   Idle shows an empty transcript area — the app is not listening then. */
+   Idle shows an empty transcript area - the app is not listening then. */
 #bar.recording #text.empty::after {
   content: 'listening…';
   color: var(--dim);

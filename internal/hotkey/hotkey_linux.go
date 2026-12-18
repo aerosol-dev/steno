@@ -7,7 +7,7 @@
 // Managed-block pattern: marker comments delimit everything steno owns.
 // Install replaces the block between markers (or appends it), so running
 // install twice never duplicates binds and reconfiguring the hotkey is a
-// re-run — the same idea as the config schema sync test: one source of
+// re-run - the same idea as the config schema sync test: one source of
 // truth, generated artifacts are disposable.
 package hotkey
 
@@ -29,7 +29,7 @@ const (
 
 // DefaultBindsFile is the live Hyprland user-binds file on this machine
 // (DankMaterialShell layout). Note: conf/custom.lua is NOT in the require
-// chain on this setup — dms/binds-user.lua is the file that actually loads.
+// chain on this setup - dms/binds-user.lua is the file that actually loads.
 func DefaultBindsFile() string {
 	home, _ := os.UserHomeDir()
 	return filepath.Join(home, ".config", "hypr", "dms", "binds-user.lua")
@@ -48,7 +48,7 @@ func DefaultAutostartFile() string {
 // rule in bindsPath, and the resident-overlay autostart in autostartPath.
 // Returns the binds block for display.
 // ReloadEnv returns the process env with HYPRLAND_INSTANCE_SIGNATURE
-// pointing at the LIVE instance (newest dir under $XDG_RUNTIME_DIR/hypr —
+// pointing at the LIVE instance (newest dir under $XDG_RUNTIME_DIR/hypr,
 // stale dirs from crashed sessions sort unpredictably, and a shell may
 // carry an old export). Used for hyprctl calls from installer/uninstall.
 func ReloadEnv() ([]string, error) {
@@ -93,7 +93,7 @@ func Uninstall(bindsPath, autostartPath string) error {
 	for _, f := range []string{bindsPath, autostartPath} {
 		raw, err := os.ReadFile(f)
 		if err != nil {
-			continue // never installed — fine
+			continue // never installed - fine
 		}
 		_ = f
 		updated := stripBlock(string(raw), beginMarker, endMarker)
@@ -125,7 +125,7 @@ func Install(bindsPath, autostartPath, exe string, p Parsed) (string, error) {
 	liveBin := filepath.Join(filepath.Dir(exe), "steno-live")
 	// The block owns session WIRING only: window rule + autostart hook
 	// live here too. The hotkey itself is app-owned (GlobalShortcuts
-	// portal, registered by steno-live at startup) — no bind line, and
+	// portal, registered by steno-live at startup) - no bind line, and
 	// replacing this block strips any legacy steno bind from older
 	// installs (the whole managed block is rewritten).
 	_ = liveBin
@@ -133,7 +133,7 @@ func Install(bindsPath, autostartPath, exe string, p Parsed) (string, error) {
 		"hl.unbind(" + quote(p.String()) + ")\n" +
 		BindLine(p, exe) + "\n" +
 		// no size rule: Hyprland re-enforces size rules on every client
-		// resize request — it would pin the bar and block expand/collapse.
+		// resize request - it would pin the bar and block expand/collapse.
 		// Initial geometry comes from the app (440x54).
 		"hl.window_rule({ match = { class = \"steno-live\" }, float = true, pin = true })\n" +
 		"hl.window_rule({ match = { class = \"steno-dashboard\" }, float = true, size = { 960, 660 } })\n" +
@@ -143,7 +143,7 @@ func Install(bindsPath, autostartPath, exe string, p Parsed) (string, error) {
 	// Desktop entries. steno-live is a hidden background helper (NoDisplay)
 	// that still serves the portal router, which resolves the caller's
 	// app_id from a desktop entry matching the executable. The VISIBLE
-	// launcher entry is the dashboard app ("steno") — the single home
+	// launcher entry is the dashboard app ("steno") - the single home
 	// window where dictation, settings, and later modules live.
 	home := homeDir()
 	desktopDir := filepath.Join(home, ".local", "share", "applications")
@@ -166,7 +166,7 @@ func Install(bindsPath, autostartPath, exe string, p Parsed) (string, error) {
 		return "", err
 	}
 	desktopPaths = append(desktopPaths, desktopPath)
-	// Drop the old separate settings launcher entry — settings is a
+	// Drop the old separate settings launcher entry - settings is a
 	// module inside the dashboard now.
 	_ = os.Remove(filepath.Join(desktopDir, "steno-settings.desktop"))
 
@@ -216,7 +216,7 @@ func Install(bindsPath, autostartPath, exe string, p Parsed) (string, error) {
 	// (socket ownership), so re-running this on Hyprland reload is safe.
 	// systemd user scope named app-stenolive-<N>.scope: the GlobalShortcuts
 	// portal resolves the caller's app_id FROM THIS UNIT NAME (plus the
-	// stenolive.desktop entry) — a bare exec would be rejected. Transient
+	// stenolive.desktop entry) - a bare exec would be rejected. Transient
 	// units vanish on logout; re-running install/reload is safe because the
 	// overlay refuses to double-start (socket ownership).
 	autoBlock := autoBeginMarker + "\n" +
@@ -262,7 +262,7 @@ func quote(s string) string {
 	return "\"" + strings.ReplaceAll(s, `"`, `\"`) + "\""
 }
 
-// stenoIconSVG: the launcher icon — dark glass pill with the emerald
+// stenoIconSVG: the launcher icon - dark glass pill with the emerald
 // waveform, matching the overlay bar.
 const stenoIconSVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
   <rect x="2" y="10" width="60" height="44" rx="11" fill="#0d0f13"/>

@@ -2,7 +2,7 @@
 // (which actually owns global keys on Wayland).
 //
 // Key fact this package encodes: on Wayland, a client cannot grab global
-// hotkeys — the compositor owns them. So "configuring a hotkey" means
+// hotkeys - the compositor owns them. So "configuring a hotkey" means
 // generating/refreshing a compositor bind that execs `steno record`, not
 // registering with the OS. The bind lives in a MANAGED BLOCK (marker
 // comments) inside the user's Hyprland binds file, so re-running install
@@ -27,7 +27,7 @@ type Parsed []string
 
 // Parse splits and validates "SUPER + SHIFT + D"-style strings.
 //
-// Rules: tokens separated by "+"; all but the last must be known modifiers;
+// Rules: tokens separated by "+", all but the last must be known modifiers,
 // the last token is the key (a single character or a keysym name). Parsing
 // strictly here means a typo fails at config load, not silently at bind
 // install.

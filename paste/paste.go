@@ -4,7 +4,7 @@
 //  1. put the text on the clipboard (wl-copy)
 //  2. synthesize a paste keystroke INTO the focused window, via the
 //     compositor (Wayland clients cannot send input to other windows
-//     directly — only the compositor can)
+//     directly - only the compositor can)
 //
 // Terminals need Ctrl+Shift+V instead of Ctrl+V (Ctrl+V reaches the shell
 // as a control character), so the focused window's class decides the
@@ -51,9 +51,9 @@ var ErrUnsupportedOS = errors.New("paste: not implemented on this OS yet")
 
 // ErrNoFocusedWindow is returned when the compositor reports no focused
 // window (e.g. the desktop itself had focus).
-var ErrNoFocusedWindow = errors.New("paste: no focused window — focus the destination app first")
+var ErrNoFocusedWindow = errors.New("paste: no focused window - focus the destination app first")
 
-// ErrOwnWindow is returned when the focused window is steno's own UI —
+// ErrOwnWindow is returned when the focused window is steno's own UI,
 // pasting there would be pointless.
 var ErrOwnWindow = errors.New("paste: focus the destination app, not the steno panel")
 

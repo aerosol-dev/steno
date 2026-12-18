@@ -1,5 +1,5 @@
 // Streaming capture: chunks arrive via Read as the subprocess produces
-// them — the StdoutPipe + reader pattern (the one audio.go deferred to
+// them - the StdoutPipe + reader pattern (the one audio.go deferred to
 // "phase 3": we process audio WHILE it's being captured instead of after).
 //
 // ReadChunk blocks until data or error, so the caller's feed loop is a
@@ -91,7 +91,7 @@ func (s *Stream) Stop() ([]byte, error) {
 	s.mu.Lock()
 	total := s.total
 	s.mu.Unlock()
-	// In streaming mode the caller consumed bytes live via ReadChunk — an
+	// In streaming mode the caller consumed bytes live via ReadChunk - an
 	// empty drain here is normal (the tail was already read). Only a stream
 	// that produced NOTHING is a failure.
 	if total == 0 && s.buf.Len() == 0 {

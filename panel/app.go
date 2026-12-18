@@ -2,7 +2,7 @@ package main
 
 // steno-live, resident mode: ONE process, started with the session like
 // any other app (exec-once / systemd user service). Between dictations it
-// is hidden and idle — model warm, control socket up, zero window. The
+// is hidden and idle - model warm, control socket up, zero window. The
 // hotkey toggle talks to it over $XDG_RUNTIME_DIR/steno/live.sock:
 //   start(target) → show window, hand focus back, capture-first, live ticks
 //   finish        → stop capture, one full decode, type into destination
@@ -54,7 +54,7 @@ type Options struct {
 }
 
 // deliveryGrace: pause between the finish signal and the paste chord.
-// The finish hotkey may still be physically held when the chord fires —
+// The finish hotkey may still be physically held when the chord fires,
 // a synthetic chord under held SUPER+SHIFT once fired compositor binds
 // per keystroke (logged the user out). 200ms in current use; override at
 // launch with STENO_GRACE_MS=<int> to tune live without a rebuild.
@@ -131,7 +131,7 @@ func (a *App) Startup(ctx context.Context) {
 		a.signalFinish()
 	}()
 
-	// Warm the model NOW — session start latency drops to the engine's
+	// Warm the model NOW - session start latency drops to the engine's
 	// init cost (~0.2s cold), not a 670MB model load.
 	go a.preloadEngine()
 
@@ -139,7 +139,7 @@ func (a *App) Startup(ctx context.Context) {
 	// `steno record` → SendToggle → this socket. The GlobalShortcuts
 	// portal client (internal/hotkey) registers fine on Hyprland, but
 	// Hyprland-Lua 0.57.2 exposes NO `global` dispatcher, so a keypress
-	// can never reach the session — the portal path is dormant until the
+	// can never reach the session - the portal path is dormant until the
 	// fork grows dsp.global. Flip STENO_PORTAL_HOTKEY=1 to try it.
 	if os.Getenv("STENO_PORTAL_HOTKEY") == "1" {
 		go func() {
@@ -153,24 +153,24 @@ func (a *App) Startup(ctx context.Context) {
 		}()
 	}
 
-	// PERSISTENT BAR: visible whenever steno runs (grill decision) — the
+	// PERSISTENT BAR: visible whenever steno runs (grill decision) - the
 	// pill sits on screen idle, unfolds during dictation, collapses back.
 	// Sequence: convert the (created, unmapped) window to a Wayland layer
 	// surface FIRST (layer-shell is client-sized → growth works; plain
 	// windows can neither move nor resize on Wayland), then show.
 	go func() {
 		if !isWayland() {
-			liveLog("X11 session — plain window (geometry works there)")
+			liveLog("X11 session - plain window (geometry works there)")
 			layerActive = false
 		} else if initLayerShell() {
 			// Single attempt: wails has already realized the window by
-			// OnStartup, so layer-shell init can't apply — retrying was a
+			// OnStartup, so layer-shell init can't apply - retrying was a
 			// 5s boot delay before the bar first appeared. (Layer shell
 			// needs pre-realize init: phase-2 standalone GTK overlay.)
 			layerActive = true
 			liveLog("layer shell active (overlay, keyboard none)")
 		} else {
-			liveLog("layer shell unavailable — plain window")
+			liveLog("layer shell unavailable - plain window")
 		}
 		a.positionTopCenter("") // plain-window fallback; layer surfaces self-anchor
 		runtime.WindowShow(a.ctx)
@@ -185,12 +185,12 @@ func (a *App) Startup(ctx context.Context) {
 	}
 
 	// Control socket: serves until process exit. Losing the socket race
-	// means another resident overlay is already running — this duplicate
+	// means another resident overlay is already running - this duplicate
 	// exits instead of stealing its socket.
 	go func() {
 		stop, owner := livecontrol.ListenLive(a.handleCommand)
 		if !owner {
-			liveLog("another resident overlay owns %s — exiting", livecontrol.LiveSocketPath())
+			liveLog("another resident overlay owns %s - exiting", livecontrol.LiveSocketPath())
 			gracefulExit()
 			return
 		}
@@ -214,7 +214,7 @@ func (a *App) preloadEngine() {
 	liveLog("engine preloaded, idle and hidden")
 }
 
-// handleCommand dispatches socket commands. Runs on socket goroutines —
+// handleCommand dispatches socket commands. Runs on socket goroutines,
 // only channel sends and state flips here; GTK happens in session/goroutines
 // via wails runtime calls, which dispatch to the main thread themselves.
 func (a *App) handleCommand(c livecontrol.Cmd) map[string]any {
@@ -254,7 +254,7 @@ func (a *App) handleCommand(c livecontrol.Cmd) map[string]any {
 		}
 		return nil
 	case "resize":
-		// diagnostics only — the UI has a fixed expanded size
+		// diagnostics only - the UI has a fixed expanded size
 		h := c.H
 		if h < 54 {
 			h = 54
@@ -272,7 +272,7 @@ func (a *App) handleCommand(c livecontrol.Cmd) map[string]any {
 	return map[string]any{"ok": false, "error": "unknown command " + c.Cmd}
 }
 
-// toggle: the ONE hotkey semantic — idle starts, recording finishes.
+// toggle: the ONE hotkey semantic - idle starts, recording finishes.
 func (a *App) toggle() {
 	a.mu.Lock()
 	busy := a.busy
@@ -317,7 +317,7 @@ func (a *App) startSession(target, device string) {
 	}
 	a.mu.Unlock()
 
-	// SNAPPY START: the bar is persistent and already visible — no
+	// SNAPPY START: the bar is persistent and already visible - no
 	// WindowShow (it re-presents the window → visible flicker), no
 	// positionTopCenter (hyprctl spawns + gtk move → visible jump and a
 	// 160ms delay before capture), no intermediate "loading" phase (dot
@@ -330,7 +330,7 @@ func (a *App) startSession(target, device string) {
 	tx := a.tx
 	a.mu.Unlock()
 	if tx == nil {
-		liveLog("preloaded engine missing — loading inline")
+		liveLog("preloaded engine missing - loading inline")
 		a.setPhase(phaseLoading)
 		if a.eng == nil {
 			a.eng = parakeet.New(a.cfg.ModelPath, a.cfg.Language)
@@ -346,7 +346,7 @@ func (a *App) startSession(target, device string) {
 		tx = loaded
 	}
 
-	// 1. CAPTURE FIRST — instant.
+	// 1. CAPTURE FIRST - instant.
 	device2 := device
 	if device2 == "" {
 		device2 = a.cfg.Device
@@ -457,7 +457,7 @@ func (a *App) startSession(target, device string) {
 	}
 
 	if cancelled {
-		liveLog("cancelled — discarding")
+		liveLog("cancelled - discarding")
 		_, _ = stream.Stop()
 		a.endSession()
 		return
@@ -497,14 +497,14 @@ func (a *App) finalText(text string) {
 	liveLog("final transcript: %d chars: %q", len(text), text)
 	a.setPhase(phaseDone)
 	if text == "" {
-		a.notifyError("nothing heard — recording discarded")
+		a.notifyError("nothing heard - recording discarded")
 		time.Sleep(900 * time.Millisecond)
 		a.endSession()
 		return
 	}
 
 	// OPTIONAL LLM CLEANUP (config: cleanup.enabled + llm profile assignment,
-	// BYOK — key from keyring or profile key_env). Removes filler words,
+	// BYOK - key from keyring or profile key_env). Removes filler words,
 	// fixes punctuation with sentence context. On any failure the raw
 	// transcript is delivered unchanged.
 	if cleaned, err := a.cleanupText(text); err != nil {
@@ -521,16 +521,16 @@ func (a *App) finalText(text string) {
 		return
 	}
 
-	// GRACE — non-negotiable: the finish hotkey may still be physically
+	// GRACE - non-negotiable: the finish hotkey may still be physically
 	// held, and a synthetic chord under held SUPER+SHIFT fires compositor
 	// binds per keystroke (that logged the user out once). 700ms lets the
-	// chord release; TUNING: revisit after real use — likely can lower.
+	// chord release; TUNING: revisit after real use - likely can lower.
 	time.Sleep(deliveryGrace)
 
 	class, _, _ := paste.FocusedWindow()
 	term := clipboard.IsTerminalClass(class)
 	if err := clipboard.SendPasteChord(term); err != nil {
-		a.fail("paste: " + err.Error() + " — transcript is on your clipboard")
+		a.fail("paste: " + err.Error() + " - transcript is on your clipboard")
 		return
 	}
 	clipboard.ScheduleAfterlife(prev, text)
@@ -550,7 +550,7 @@ func (a *App) endSession() {
 	a.busy = false
 	a.phase = phaseIdle
 	a.mu.Unlock()
-	a.setPhase(phaseIdle) // fixed expanded bar — visible, never collapsed
+	a.setPhase(phaseIdle) // fixed expanded bar - visible, never collapsed
 	liveLog("session ended, idle (bar visible)")
 }
 
@@ -652,7 +652,7 @@ func hyprMonitorFor(targetAddr string) *hyprMonitor {
 	return nil
 }
 
-// Probe: JS-side diagnostics land in live.log — webview console errors are
+// Probe: JS-side diagnostics land in live.log - webview console errors are
 // otherwise invisible in production builds.
 func (a *App) Probe(msg string) {
 	liveLog("JS: %s", msg)
@@ -662,7 +662,7 @@ func (a *App) Probe(msg string) {
 // "open" the window downward). Wayland allows client-side SIZE (only
 // position is compositor-owned). Clamped to the pill height and a
 // readable maximum; the compositor rule only pins the initial map size.
-// isWayland: the layer shell is Wayland-only — on X11 the plain window
+// isWayland: the layer shell is Wayland-only - on X11 the plain window
 // path is correct (client geometry works there).
 func isWayland() bool {
 	return os.Getenv("WAYLAND_DISPLAY") != ""
@@ -684,7 +684,7 @@ func (a *App) Quit() {
 }
 
 // gracefulExit ends the process the ONLY safe way in a Wails app: hand
-// control to Wails' own SIGINT handler — it shuts GTK down on the main
+// control to Wails' own SIGINT handler - it shuts GTK down on the main
 // thread. Calling runtime.Quit from a background goroutine runs
 // gtk_main_quit off-thread (GTK is main-thread-only) and segfaults.
 func gracefulExit() {

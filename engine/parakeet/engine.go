@@ -1,10 +1,10 @@
-// Package parakeet implements steno.Engine on top of sys/parakeet —
+// Package parakeet implements steno.Engine on top of sys/parakeet,
 // NVIDIA Parakeet TDT (single-pass transducer), the dictation engine:
 // ~90 ms for a 3-second clip on the GPU, excellent English accuracy.
 //
 // Same lifecycle contract as engine/whispercpp. StartLive is supported via
 // the shared live loop (and the transducer architecture makes window
-// re-decodes cheap — live previews are unusually smooth here).
+// re-decodes cheap - live previews are unusually smooth here).
 package parakeet
 
 import (
@@ -50,9 +50,9 @@ func (e *Engine) Load(ctx context.Context) (steno.Transcriber, error) {
 		return e.speech, nil
 	}
 	// CPU ONLY inside this engine. The parakeet-cli bridge subprocess keeps
-	// GPU (no GUI there — verified ~90ms/3s-clip), but ggml-Vulkan decodes
+	// GPU (no GUI there - verified ~90ms/3s-clip), but ggml-Vulkan decodes
 	// inside a GTK/WebKit process (the panel) segfault gtk_main within
-	// seconds — reproducible SIGSEGV, driver-level interference. Parakeet
+	// seconds - reproducible SIGSEGV, driver-level interference. Parakeet
 	// CPU handles dictation scale fine (dbg-verified, identical accuracy,
 	// ~0.3-1s per dictation-length decode).
 	m, err := sys.Load(e.modelPath, sys.Options{UseGPU: false})
@@ -101,7 +101,7 @@ func (e *Engine) StartLive(cbs live.Callbacks) (*live.Session, error) {
 type transcriber struct{ m *sys.Model }
 
 // Transcribe implements steno.Transcriber. Silence maps to an empty
-// transcript — callers decide whether that's worth reporting.
+// transcript - callers decide whether that's worth reporting.
 func (t transcriber) Transcribe(ctx context.Context, pcm []byte, format steno.AudioFormat) (steno.Transcript, error) {
 	segs, err := t.m.Transcribe(ctx, pcm, format.SampleRate)
 	dur := time.Duration(len(pcm)/2) * time.Second / time.Duration(format.SampleRate)

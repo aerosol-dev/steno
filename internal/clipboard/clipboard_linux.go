@@ -4,7 +4,7 @@
 //
 // Delivery model (post-grill): the transcript goes to the clipboard, a
 // single compositor-injected paste chord lands it in the focused window,
-// and the clipboard's previous content is restored afterwards — with the
+// and the clipboard's previous content is restored afterwards - with the
 // transcript entry deleted from cliphist so dictations don't live forever
 // in clipboard history.
 //
@@ -61,7 +61,7 @@ func Restore(prev string) {
 }
 
 // DeleteCliphistEntry removes the transcript from cliphist history
-// (best-effort; cliphist may not be running — that's fine).
+// (best-effort; cliphist may not be running - that's fine).
 func DeleteCliphistEntry(text string) {
 	needle := text
 	if len(needle) > 40 {
@@ -83,7 +83,7 @@ func DeleteCliphistEntry(text string) {
 
 var (
 	chordSyntaxMu sync.Mutex
-	chordSyntax   string // "lua" or "legacy" — first successful form wins
+	chordSyntax   string // "lua" or "legacy" - first successful form wins
 )
 
 func modsList(mods string) []string {
@@ -101,7 +101,7 @@ func upperAll(in []string) []string {
 // hyprEnv returns the process env with HYPRLAND_INSTANCE_SIGNATURE
 // pointing at the LIVE instance: env var if its dir exists, else the
 // newest dir under XDG_RUNTIME_DIR/hypr (stale dirs from old sessions
-// sort first alphabetically — never trust ls order).
+// sort first alphabetically - never trust ls order).
 func hyprEnv() ([]string, error) {
 	runtimeDir := os.Getenv("XDG_RUNTIME_DIR")
 	if runtimeDir == "" {
@@ -129,7 +129,7 @@ func hyprEnv() ([]string, error) {
 }
 
 // SendPasteChord injects the paste keystroke via the compositor
-// (hyprctl sendshortcut — native, no synthetic keyboard). Falls back to
+// (hyprctl sendshortcut - native, no synthetic keyboard). Falls back to
 // wtype when the dispatcher path is unavailable.
 func SendPasteChord(terminal bool) error {
 	mods, key := "CTRL", "V"
@@ -143,7 +143,7 @@ func SendPasteChord(terminal bool) error {
 	// PRIMARY: our own virtual keyboard sends ONE ctrl+v chord. The
 	// compositor sendshortcut forms return success on Lua-hyprland but
 	// inject nothing (their dispatch arg parser rejects the syntax), and
-	// wtype may not be installed — the uinput chord is verified-working
+	// wtype may not be installed - the uinput chord is verified-working
 	// here. Safety: callers run this only after the hotkey grace period,
 	// and it is a single chord, not letter-typing (grill decisions).
 	if err := uinput.PasteChord(); err != nil {
@@ -151,7 +151,7 @@ func SendPasteChord(terminal bool) error {
 	}
 	_ = env // compositor forms below retained as alternates for other setups
 	// Compositor-native: hyprland injects the chord into the focused
-	// window. Two syntaxes exist — Lua-hyprland wants a Lua expression
+	// window. Two syntaxes exist - Lua-hyprland wants a Lua expression
 	// (hl.dsp.send_shortcut), classic builds want sendshortcut args.
 	// Try both, cache the winner (hyprwhspr's ladder, ported).
 	modsLua := strings.Join(upperAll(modsList(mods)), " + ")

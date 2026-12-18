@@ -26,7 +26,7 @@ func (instantTx) Transcribe(_ context.Context, pcm []byte, _ steno.AudioFormat) 
 
 // TestFirstWordsAppearQuickly pins the low-latency live schedule: the
 // first preview must land well under a second (liveTick 350ms, minNew
-// 0.3s — previously liveTick 900ms + minNew 2s → ~3s before first words).
+// 0.3s - previously liveTick 900ms + minNew 2s → ~3s before first words).
 func TestFirstWordsAppearQuickly(t *testing.T) {
 	updates := make(chan string, 16)
 	start := time.Now()
@@ -114,7 +114,7 @@ func TestSilenceGateBlocksHallucinations(t *testing.T) {
 	}()
 	select {
 	case u := <-updates:
-		t.Fatalf("update %q on silence — hallucination gate failed", u)
+		t.Fatalf("update %q on silence - hallucination gate failed", u)
 	case <-time.After(1200 * time.Millisecond):
 	}
 	if n := tx.calls.Load(); n != 0 {
@@ -123,7 +123,7 @@ func TestSilenceGateBlocksHallucinations(t *testing.T) {
 	sess.Stop()
 }
 
-// tonePCM: speech-like synthetic audio — 220Hz carrier with a 2.5Hz
+// tonePCM: speech-like synthetic audio - 220Hz carrier with a 2.5Hz
 // syllable-ish amplitude envelope (0.4..1.0). Variance matters: the
 // adaptive VAD threshold is p10(frameRMS)×2.2, so a CONSTANT-amplitude
 // tone would sit above its own noise floor and be gated out.
@@ -165,7 +165,7 @@ func TestSpeechSegmentsSplitsOnLongSilence(t *testing.T) {
 }
 
 // pauseHallucTx hallucinates "Yeah." whenever the window still contains a
-// long silent gap (>0.35s) — mimicking Parakeet's pause hallucination.
+// long silent gap (>0.35s) - mimicking Parakeet's pause hallucination.
 type pauseHallucTx struct{}
 
 func (pauseHallucTx) Transcribe(_ context.Context, pcm []byte, _ steno.AudioFormat) (steno.Transcript, error) {
@@ -204,7 +204,7 @@ func TestFinalDecodeDropsSilenceGaps(t *testing.T) {
 
 // progressiveTx mimics the real model on growing partial windows: each
 // call returns a progressively longer prefix of the utterance, punctuated
-// as sentence fragments ("The.", "The panel.", …) — the exact pattern
+// as sentence fragments ("The.", "The panel.", …) - the exact pattern
 // that used to trigger commit-on-sentence and freeze duplicated garbage
 // into the confirmed prefix.
 type progressiveTx struct {

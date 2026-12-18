@@ -3,7 +3,7 @@
 //
 // Run as a systemd USER service (see deploy/stenod.service): logs go to
 // stderr → journald. If the engine fails to load at boot, the daemon stays
-// up and reports the error via status/commands — dictation attempts fail
+// up and reports the error via status/commands - dictation attempts fail
 // loudly rather than the daemon dying silently.
 package main
 
@@ -37,7 +37,7 @@ func main() {
 	if err != nil {
 		fatal(err)
 	}
-	// Warm the model NOW — this is the daemon's entire reason to exist.
+	// Warm the model NOW - this is the daemon's entire reason to exist.
 	if _, err := eng.Load(mustWarmCtx()); err != nil {
 		slog.Error("engine load failed; dictation will error until restart", "err", err)
 	}

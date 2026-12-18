@@ -1,6 +1,6 @@
 // steno is the control CLI for the steno daemon.
 //
-// Phase 0: it only reports version and prints resolved config — enough to
+// Phase 0: it only reports version and prints resolved config - enough to
 // learn the CLI skeleton. Subcommands arrive as the daemon grows:
 //
 //	steno record    (invoked by the compositor hotkey bind)
@@ -9,7 +9,7 @@
 //
 // Go lessons in this file: the flag package's FlagSet-per-subcommand
 // pattern, exit-code conventions, and why main() stays tiny (parse args,
-// dispatch, handle fatal errors — logic lives in functions you can test).
+// dispatch, handle fatal errors - logic lives in functions you can test).
 package main
 
 import (
@@ -55,7 +55,7 @@ func main() {
 }
 
 // run returns the process exit code instead of calling os.Exit deep in
-// logic — os.Exit skips deferred functions, so keep it at the very edge.
+// logic - os.Exit skips deferred functions, so keep it at the very edge.
 func run(args []string) int {
 	if len(args) == 0 {
 		usage()
@@ -70,7 +70,7 @@ func run(args []string) int {
 	case "config":
 		fs := flag.NewFlagSet("config", flag.ContinueOnError)
 		configPath := fs.String("config", "", "path to config.json (default: ~/.config/steno/config.json)")
-		fs.Parse(args[1:]) //nolint:errcheck — flag.ContinueOnError already prints usage
+		fs.Parse(args[1:]) //nolint:errcheck - flag.ContinueOnError already prints usage
 		if err := showConfig(*configPath); err != nil {
 			fmt.Fprintln(os.Stderr, "steno:", err)
 			return 1
@@ -164,7 +164,7 @@ func showConfig(path string) error {
 }
 
 // runCapture is the manual test bench for internal/audio: record, stop,
-// wrap in WAV, report. It is the phase-1 skeleton of "record" — minus the
+// wrap in WAV, report. It is the phase-1 skeleton of "record" - minus the
 // hotkey, engine, and paste, which arrive in later steps.
 func runCapture(device, out string, duration time.Duration) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
@@ -175,7 +175,7 @@ func runCapture(device, out string, duration time.Duration) error {
 	if err != nil {
 		return err
 	}
-	fmt.Println("recording — press Enter to stop (Ctrl+C cancels)")
+	fmt.Println("recording - press Enter to stop (Ctrl+C cancels)")
 	if duration > 0 {
 		fmt.Printf("auto-stop after %s\n", duration)
 	}
@@ -246,7 +246,7 @@ func fileExists(p string) bool {
 }
 
 // isWaylandSession: WAYLAND_DISPLAY set, or session identifiers claim
-// wayland (X11 returns false — plain-window path).
+// wayland (X11 returns false - plain-window path).
 func isWaylandSession() bool {
 	if os.Getenv("WAYLAND_DISPLAY") != "" {
 		return true
@@ -261,7 +261,7 @@ func isWaylandSession() bool {
 
 func runHotkey(install, uninstall bool) error {
 	// Session-kind dependency check (Wayland): the overlay's dynamic
-	// height / anchoring / no-focus-steal need gtk-layer-shell — Wayland
+	// height / anchoring / no-focus-steal need gtk-layer-shell - Wayland
 	// forbids client-side geometry on plain windows. X11 keeps the plain
 	// window path (client geometry works there).
 	if runtime.GOOS == "linux" && isWaylandSession() &&
@@ -329,7 +329,7 @@ func runHotkey(install, uninstall bool) error {
 
 // buildEngine constructs an Engine by NAME (per-feature selection:
 // dictation for hotkey flows, meetings for Meeting Mode later). "cloud"
-// arrives with phase 2 — a steno.Transcriber over an auto-school/
+// arrives with phase 2 - a steno.Transcriber over an auto-school/
 // CF-gateway endpoint, behind this same switch.
 func buildEngine(cfg *config.Config) (steno.Engine, error) {
 	return engines.BuildDictation(cfg)
@@ -367,17 +367,17 @@ func runASRCheck(modelPath string) error {
 		return err
 	}
 	defer eng.Unload()
-	fmt.Printf("loaded in %s — engine: %s | threads: %d | language: %s\n",
+	fmt.Printf("loaded in %s - engine: %s | threads: %d | language: %s\n",
 		time.Since(start).Round(time.Millisecond), eng.Name(), runtime.NumCPU(), cfg.Language)
 	return nil
 }
 
-// runRecordToggle: press 1 spawns the live overlay (steno-live — capture +
+// runRecordToggle: press 1 spawns the live overlay (steno-live - capture +
 // live preview + paste, into the window focused at press time); press 2
 // stops it. Falls back to the headless batch child when steno-live is not
 // built.
 func runRecordToggle(device string) int {
-	// The hotkey only DICTATES — it never spawns or closes the app
+	// The hotkey only DICTATES - it never spawns or closes the app
 	// (grill decision). The resident owns its state; a single toggle
 	// command covers start/finish. No resident → silent nothing (the
 	// app-level hotkey doesn't exist when the app isn't running).
@@ -401,7 +401,7 @@ func runRecordChild(device string) int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 	// Hard cap: a recording abandoned for 5 minutes stops itself and still
-	// delivers the transcript — losing it entirely would be worse.
+	// delivers the transcript - losing it entirely would be worse.
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 	defer cancel()
 
@@ -451,16 +451,16 @@ func runRecordChild(device string) int {
 	}
 
 	if strings.TrimSpace(result.Text) == "" {
-		record.NotifyError(errors.New("nothing heard — recording discarded"))
+		record.NotifyError(errors.New("nothing heard - recording discarded"))
 		return 0
 	}
 
-	// Clipboard backup first — the transcript is never lost even if
+	// Clipboard backup first - the transcript is never lost even if
 	// delivery fails.
 	copyText(result.Text)
 
 	// Delivery per asr.deliver: "type" (uinput keystrokes into the focused
-	// window — the default, no compositor dispatch) or "paste" (clipboard +
+	// window - the default, no compositor dispatch) or "paste" (clipboard +
 	// chord, focus-sensitive).
 	var deliverErr error
 	switch cfg.Asr.Deliver {
@@ -485,7 +485,7 @@ func runRecordChild(device string) int {
 }
 
 // runSay is the full dictation core: capture → transcribe → output.
-// Everything before the hotkey/paste facades — the loop steno exists for.
+// Everything before the hotkey/paste facades - the loop steno exists for.
 func runSay(device string, duration time.Duration, doCopy bool) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
@@ -508,7 +508,7 @@ func runSay(device string, duration time.Duration, doCopy bool) error {
 	if err != nil {
 		return err
 	}
-	fmt.Println("recording — speak, then press Enter to stop")
+	fmt.Println("recording - speak, then press Enter to stop")
 	enter := make(chan struct{})
 	if duration == 0 {
 		if fi, err := os.Stdin.Stat(); err != nil || fi.Mode()&os.ModeCharDevice == 0 {
@@ -591,7 +591,7 @@ func runLiveDemo(device string, duration time.Duration) error {
 	}
 
 	// Capability interface: not every engine can live-stream. Assert rather
-	// than assume — the interface stays honest, engines stay optional.
+	// than assume - the interface stays honest, engines stay optional.
 	liveEng, ok := eng.(interface {
 		StartLive(live.Callbacks) (*live.Session, error)
 	})
@@ -612,7 +612,7 @@ func runLiveDemo(device string, duration time.Duration) error {
 	if err != nil {
 		return err
 	}
-	fmt.Println("live dictation — speak continuously; auto-stop after", duration)
+	fmt.Println("live dictation - speak continuously; auto-stop after", duration)
 
 	// Feed loop: capture → session, until EOF (after Stop flushes).
 	feedDone := make(chan struct{})
@@ -663,7 +663,7 @@ func runLiveDemo(device string, duration time.Duration) error {
 }
 
 func usage() {
-	fmt.Print(`steno — local speech-to-text (dictation + meetings)
+	fmt.Print(`steno - local speech-to-text (dictation + meetings)
 
 Usage:
   steno <command> [flags]

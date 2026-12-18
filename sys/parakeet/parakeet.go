@@ -1,11 +1,11 @@
 // Package parakeet is steno's sys-layer adapter over the Parakeet TDT C API
-// (vendored in third_party/whisper.cpp — upstream ships it alongside
+// (vendored in third_party/whisper.cpp - upstream ships it alongside
 // whisper). Same shape as sys/whispercpp: thin Go API over C, model owned
 // by C, PCM in / segments out.
 //
 // Parakeet is a single-pass transducer: one forward pass per clip, no
 // autoregressive decode loop. In practice (4080 SUPER, q8_0 v3): ~90 ms for
-// a 3-second clip — the dictation engine's speed comes from here.
+// a 3-second clip - the dictation engine's speed comes from here.
 //
 // Link requirements: Makefile adds -lparakeet; the shared lib carries its
 // ggml/vulkan deps (resolved via rpath into third_party/toolchain/lib).
@@ -35,7 +35,7 @@ type Options struct {
 	Threads int  // default: runtime.NumCPU()
 	UseGPU  bool // default: true (ggml Vulkan backend). CPU fallback works.
 	// Parakeet v3 handles English + 24 European languages automatically
-	// (no language hint in the API — it's a multilingual transducer).
+	// (no language hint in the API - it's a multilingual transducer).
 }
 
 func (o *Options) fillDefaults() {
@@ -69,7 +69,7 @@ func Load(modelPath string, opts Options) (*Model, error) {
 	return &Model{ctx: ctx, opts: opts}, nil
 }
 
-// Close frees the Parakeet context. The GC cannot see C memory — mandatory.
+// Close frees the Parakeet context. The GC cannot see C memory - mandatory.
 func (m *Model) Close() error {
 	if m.ctx != nil {
 		C.parakeet_free(m.ctx)
@@ -84,7 +84,7 @@ var ErrNoSpeech = errors.New("sys/parakeet: no speech detected")
 // Transcribe converts s16le PCM into segments.
 //
 // Cancellation note: parakeet_full is a single C call and cannot be
-// interrupted mid-run. The abort_callback hook exists in the API — wiring
+// interrupted mid-run. The abort_callback hook exists in the API - wiring
 // it (via a C trampoline into a Go flag) is a future refinement; keep
 // recordings short enough that a decode is bounded.
 func (m *Model) Transcribe(_ context.Context, pcmS16 []byte, sampleRate int) ([]steno.Segment, error) {

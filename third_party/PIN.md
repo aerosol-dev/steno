@@ -1,10 +1,10 @@
-# whisper.cpp — vendored dependency
+# whisper.cpp - vendored dependency
 
 Pinned: **v1.9.5** (git submodule, shallow, branch v1.9.5).
 Upstream: https://github.com/ggml-org/whisper.cpp
 
 Build dir `build/` is gitignored (rebuild via the cmake lines below).
-GPU acceleration: **Vulkan** backend — works on NVIDIA (4080 SUPER), AMD, and
+GPU acceleration: **Vulkan** backend - works on NVIDIA (4080 SUPER), AMD, and
 Intel GPUs from one binary. CUDA would need the `cuda` toolkit installed;
 not used.
 
@@ -29,10 +29,10 @@ Outputs (static, linked into stenod by sys/whispercpp):
 | `cmake` | build system |
 | `vulkan-headers` | Vulkan API headers |
 | `spirv-headers` | SPIR-V registry headers (ggml-vulkan shaders) |
-| `shaderc` | `glslc` — compiles compute shaders at build time |
+| `shaderc` | `glslc` - compiles compute shaders at build time |
 
 Without the Vulkan trio (`vulkan-headers`, `spirv-headers`, `shaderc`),
-configure with `-DGGML_VULKAN=OFF` — CPU-only build, works everywhere.
+configure with `-DGGML_VULKAN=OFF` - CPU-only build, works everywhere.
 
 ## Runtime requirements (end users of built binaries)
 
@@ -53,9 +53,9 @@ https://huggingface.co/ggerganov/whisper.cpp.
 
 Upstream v1.9.5 ships Parakeet: `libparakeet.so` + `parakeet-cli`. Models
 (NOT vendored, user-downloaded): https://huggingface.co/ggml-org/parakeet-GGUF
-— `.bin` GGML format (q8_0 v3 = 637 MB; ~34x realtime on the 4080).
+`.bin` GGML format (q8_0 v3 = 637 MB; ~34x realtime on the 4080).
 
-⚠ hyprwhspr's old `tdt-0.6b-v3-q8_0.gguf` is GGUF-format — **bad magic**
+⚠ hyprwhspr's old `tdt-0.6b-v3-q8_0.gguf` is GGUF-format - **bad magic**
 for upstream's GGML loader; not reusable. Download the `.bin` instead.
 Bridge engine command (until sys/parakeet cgo lands):
 `parakeet-cli -m <model.bin> {{.file}}`
@@ -63,7 +63,7 @@ Bridge engine command (until sys/parakeet cgo lands):
 ## Note on upstream Parakeet
 
 v1.9.5 ships native Parakeet (`libparakeet.a`, `parakeet-cli`) but the
-official Go bindings (bindings/go) do not expose it yet. When they do — or if
-we write our own binding — the preserved Parakeet model
+official Go bindings (bindings/go) do not expose it yet. When they do - or if
+we write our own binding - the preserved Parakeet model
 (`~/.local/share/hyprwhspr/parakeet-cpp/models/tdt-0.6b-v3-q8_0.gguf`) can
 become a fast alternative engine. Tracked as a future option, not built now.

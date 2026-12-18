@@ -1,10 +1,10 @@
-// Package uinput implements steno's text delivery by SIMULATED TYPING — a
+// Package uinput implements steno's text delivery by SIMULATED TYPING - a
 // virtual keyboard. Keystrokes are indistinguishable from real typing: they
 // go to the focused window through the compositor, with none of the
 // clipboard/chord/focus-filter machinery of the paste path.
 //
 // PLATFORM FACADE (DESIGN.md pattern): this file holds the platform-neutral
-// parts — the typing loop and the US-layout rune → key mapping. Each OS
+// parts - the typing loop and the US-layout rune → key mapping. Each OS
 // file provides the device:
 //
 //	uinput_linux.go   /dev/uinput evdev (ioctl, kernel event structs)
@@ -12,7 +12,7 @@
 //	                  are future backends behind the same tap() signature)
 //
 // Layout assumption: US keyboard for shifted punctuation. Unsupported
-// runes (e.g. CJK, accented) are skipped — uinput types keysyms, not
+// runes (e.g. CJK, accented) are skipped - uinput types keysyms, not
 // unicode. The Linux file documents the kernel-ABI encoding lessons.
 package uinput
 
@@ -59,7 +59,7 @@ func (t *Typer) Close() error {
 
 // PasteChord sends ONE ctrl+v through the virtual keyboard. Used as the
 // paste-transport fallback where compositor chord injection is
-// unavailable. Call only AFTER the hotkey grace period — a synthetic
+// unavailable. Call only AFTER the hotkey grace period - a synthetic
 // chord under a physically-held hotkey fires compositor binds (see
 // panel delivery notes).
 func PasteChord() error {
@@ -72,7 +72,7 @@ func PasteChord() error {
 }
 
 // Type types text into the focused window. Runes outside the US keymap are
-// skipped (uinput emits keysyms, not unicode — a real limitation, not a
+// skipped (uinput emits keysyms, not unicode - a real limitation, not a
 // bug). A small gap between keystrokes keeps fast apps from dropping them.
 func (t *Typer) Type(text string, gap time.Duration) error {
 	if gap <= 0 {
@@ -92,7 +92,7 @@ func (t *Typer) Type(text string, gap time.Duration) error {
 			continue
 		}
 		// Resolution order: shifted punctuation first (by the rune
-		// itself — '!' never has a lowercase form), then case-folded
+		// itself - '!' never has a lowercase form), then case-folded
 		// letters/digits/unshifted punctuation.
 		if name, ok := shiftedNames[r]; ok {
 			if err := t.dev.tap(name, true, gap); err != nil {
@@ -128,7 +128,7 @@ func Supported(text string) bool {
 }
 
 // keyName maps a lowercase rune to its shared layout key name. Names follow
-// X keysym conventions — each platform backend maps them to native tables.
+// X keysym conventions - each platform backend maps them to native tables.
 var keyNames = map[rune]string{
 	'a': "a", 'b': "b", 'c': "c", 'd': "d", 'e': "e", 'f': "f", 'g': "g",
 	'h': "h", 'i': "i", 'j': "j", 'k': "k", 'l': "l", 'm': "m", 'n': "n",

@@ -1,5 +1,5 @@
 // Package secrets stores sensitive values (API keys, tokens) in the OS
-// keyring — never in config files or logs (DESIGN.md: secrets resolve at
+// keyring - never in config files or logs (DESIGN.md: secrets resolve at
 // use time; the config only holds references).
 //
 // Backends: Linux = libsecret via secret-tool (gnome-keyring Secret

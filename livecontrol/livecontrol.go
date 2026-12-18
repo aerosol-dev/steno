@@ -2,13 +2,13 @@
 // the steno-live overlay process.
 //
 // Why a socket and not signals: the finish gesture must cross process
-// boundaries in an environment stacked with signal claimants — Wails hooks
+// boundaries in an environment stacked with signal claimants - Wails hooks
 // SIGINT/SIGTERM (tears the app down mid-work), WebKit's JavaScriptCore
 // owns SIGUSR1 (its GC signal; firing it crashes GTK), glibc reserves
 // SIGRTMIN/SIGRTMIN+1 (NPTL cancellation + setxid; os/signal cannot catch
 // them), and delivery behavior varied with the spawn environment's signal
-// masks. A socket is what every other dictation daemon uses — including
-// our own stenod — and it is Windows-portable. The direct-signal path
+// masks. A socket is what every other dictation daemon uses - including
+// our own stenod - and it is Windows-portable. The direct-signal path
 // (StopOverlayChild, signal 36) remains as a fallback only.
 //
 // Commands (client → overlay), one JSON object per line:
@@ -61,7 +61,7 @@ type Cmd struct {
 // ListenLive serves the overlay control socket, dispatching each parsed
 // command to handler; the handler's return value (nil allowed) is merged
 // into the {"ok":true} reply. ok=false means another live overlay already
-// owns the socket — the caller (a duplicate resident) should exit, NOT
+// owns the socket - the caller (a duplicate resident) should exit, NOT
 // steal the socket. A stale socket file from a crashed overlay is detected
 // (connect test) and reclaimed.
 func ListenLive(handler func(c Cmd) map[string]any) (stop func(), ok bool) {
@@ -74,7 +74,7 @@ func ListenLive(handler func(c Cmd) map[string]any) (stop func(), ok bool) {
 		// Socket file exists. Someone alive on the other end?
 		if conn, derr := net.DialTimeout("unix", path, 300*time.Millisecond); derr == nil {
 			_ = conn.Close()
-			return func() {}, false // owned by a live overlay — do not steal
+			return func() {}, false // owned by a live overlay - do not steal
 		}
 		// Stale file from a crashed overlay: reclaim.
 		_ = os.Remove(path)
@@ -179,7 +179,7 @@ func SendCancel() error {
 	return sendCommand(Cmd{Cmd: "cancel"})
 }
 
-// SendToggle asks the resident to start or finish — the RESIDENT owns the
+// SendToggle asks the resident to start or finish - the RESIDENT owns the
 // state, so the CLI never guesses from press counts.
 func SendToggle() error {
 	return sendCommand(Cmd{Cmd: "toggle"})

@@ -2,7 +2,7 @@
 //
 // The platform-specific part is deliberately tiny: WHICH command produces
 // PCM on this OS (see capture_linux.go / capture_other.go). Everything
-// shared — the Recorder lifecycle, buffering, WAV export — lives here and
+// shared - the Recorder lifecycle, buffering, WAV export - lives here and
 // compiles on every OS.
 //
 // Standard wire format for the whole project: 16 kHz, mono, signed 16-bit
@@ -89,11 +89,11 @@ func Start(ctx context.Context, opts Options) (*Recorder, error) {
 	// Why *bytes.Buffer as Stdout and no reader goroutine of our own:
 	// when Stdout is an io.Writer (not an *os.File), the exec package
 	// spawns its own copying goroutine and streams subprocess output into
-	// the writer for us — but ONLY while cmd.Wait() runs. Forgetting Wait()
+	// the writer for us - but ONLY while cmd.Wait() runs. Forgetting Wait()
 	// is the classic bug: the pipe fills, the recorder blocks.
 	//
-	// (The alternative — cmd.StdoutPipe() + a reader goroutine + Wait AFTER
-	// the reader hits EOF — is what live transcription will use in phase 3,
+	// (The alternative - cmd.StdoutPipe() + a reader goroutine + Wait AFTER
+	// the reader hits EOF - is what live transcription will use in phase 3,
 	// when we process chunks as they arrive instead of buffering.)
 	buf := &bytes.Buffer{}
 	cmd.Stdout = buf
@@ -115,7 +115,7 @@ func Start(ctx context.Context, opts Options) (*Recorder, error) {
 	return rec, nil
 }
 
-// Stop asks the capture tool to finish gracefully (SIGINT — parec/pw-record
+// Stop asks the capture tool to finish gracefully (SIGINT - parec/pw-record
 // flush their buffers and exit cleanly, exactly like pressing Ctrl+C in a
 // terminal), waits for it, and returns the PCM bytes.
 //
@@ -131,7 +131,7 @@ func (r *Recorder) Stop() ([]byte, error) {
 	r.mu.Unlock()
 
 	if r.cmd.Process != nil {
-		// Signal can fail if the process already exited — that's fine.
+		// Signal can fail if the process already exited - that's fine.
 		_ = r.cmd.Process.Signal(sigInt())
 	}
 	waitErr := r.cmd.Wait() // returns only after stdout copying finished
@@ -159,10 +159,10 @@ func (r *Recorder) Duration() time.Duration {
 	return r.opts.Duration(r.buf.Len())
 }
 
-// Elapsed is wall-clock time since Start — useful for live UI while audio
+// Elapsed is wall-clock time since Start - useful for live UI while audio
 // may still be buffered.
 func (r *Recorder) Elapsed() time.Duration { return time.Since(r.start) }
 
 // Options returns the normalized options this recorder runs with
-// (exported accessor — cmd/ can't reach the unexported field).
+// (exported accessor - cmd/ can't reach the unexported field).
 func (r *Recorder) Options() Options { return r.opts }

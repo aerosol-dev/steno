@@ -1,4 +1,4 @@
-# steno build — `make` is the entry for everything (cgo env, versions, watchers).
+# steno build - `make` is the entry for everything (cgo env, versions, watchers).
 #
 # Dev loop: `make dev` in a terminal → rebuilds all binaries ~1s after any
 # .go save. The compositor bind execs bin/steno fresh each press, so rebuilds
@@ -54,7 +54,7 @@ else
 	@ls cmd/steno/*.go cmd/stenod/*.go internal/*/*.go engine/*/*.go sys/*/*.go live/*.go uinput/*.go steno.go go.mod | entr -c sh -c '$(MAKE) --no-print-directory build daemon panel dashboard'
 endif
 
-# Install git hooks (pre-commit: vet + test — commit-time checks only;
+# Install git hooks (pre-commit: vet + test - commit-time checks only;
 # rebuilds belong to `make dev`, not hooks).
 hooks:
 	git config core.hooksPath .githooks

@@ -2,7 +2,7 @@
 
 // Non-Linux: virtual keyboard unimplemented until the Linux path is proven.
 // (Windows: SendInput; macOS: CGEvent typed keys with Accessibility
-// permission — both behind this same openDevice/tap/close surface.)
+// permission - both behind this same openDevice/tap/close surface.)
 package uinput
 
 import (

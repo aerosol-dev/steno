@@ -11,7 +11,7 @@
 //
 // Why a detached child and not a resident daemon: a toggle needs SOMETHING
 // alive between presses. A lockfile + child process is the smallest honest
-// version of that — no socket protocol, no service manager dependency —
+// version of that - no socket protocol, no service manager dependency,
 // and SIGINT doubles as both the stop signal and the child's cleanup
 // trigger. When meetings arrive (long-lived sessions), the resident daemon
 // takes over and the lockfile becomes an IPC message.
@@ -38,7 +38,7 @@ func LockfilePath() string {
 
 // ReadLock returns the recorded child's pid and whether that process is
 // still alive. A stale lockfile (crashed child, rebooted machine) is
-// removed as a side effect — stale locks must never block new recordings.
+// removed as a side effect - stale locks must never block new recordings.
 func ReadLock() (pid int, alive bool, err error) {
 	raw, err := os.ReadFile(LockfilePath())
 	if err != nil {
@@ -77,16 +77,16 @@ func StopChild(pid int) error {
 	return syscall.Kill(pid, syscall.SIGINT)
 }
 
-// StopOverlayChild ends a steno-live overlay session. SIGRTMIN+2 — the
+// StopOverlayChild ends a steno-live overlay session. SIGRTMIN+2 - the
 // first real-time signal no other component claims: Wails hooks
 // SIGINT/SIGTERM (tears the process down mid-decode), WebKit's
 // JavaScriptCore claims SIGUSR1 as its GC signal (firing it crashes GTK),
 // and glibc reserves SIGRTMIN(34)+SIGRTMIN+1(35) for NPTL cancellation
-// and setxid — os/signal cannot catch those. SIGRTMIN+2 belongs to this
-// session alone. (Windows has no signals — that port will swap this for
+// and setxid - os/signal cannot catch those. SIGRTMIN+2 belongs to this
+// session alone. (Windows has no signals - that port will swap this for
 // named-pipe IPC; Linux-first ships first.)
 func StopOverlayChild(pid int) error {
-	// 36 = SIGRTMIN+2 on Linux/glibc — see panel/app.go for the full
+	// 36 = SIGRTMIN+2 on Linux/glibc - see panel/app.go for the full
 	// signal-ownership map. (stdlib syscall has no SIGRTMIN constant.)
 	return syscall.Kill(pid, syscall.Signal(36))
 }
@@ -112,13 +112,13 @@ func processAlive(pid int) bool {
 // batch recorder) and returns its pid.
 // Detached = own session (Setsid) so the child survives the parent's exit
 // and is not killed when the compositor cleans up the bind's process group.
-// The child's stdout/stderr go to a log file — a detached process has no
+// The child's stdout/stderr go to a log file - a detached process has no
 // terminal, and journal-free debugging beats silence.
 func SpawnChild(bin string, childArgs []string) (int, error) {
 	logDir := filepath.Dir(LockfilePath())
 	// The lockfile dir may not exist on first-ever run (WriteLock creates it
 	// only AFTER SpawnChild). A desktop bind discards stderr, so an error
-	// here would be invisible — create the dir, don't assume it.
+	// here would be invisible - create the dir, don't assume it.
 	if err := os.MkdirAll(logDir, 0o700); err != nil {
 		return 0, err
 	}

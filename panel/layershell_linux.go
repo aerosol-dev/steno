@@ -3,7 +3,7 @@
 // Layer-shell binding: turns the steno-live window into a Wayland layer
 // surface BEFORE it is mapped.
 //
-// Why: Wayland forbids client-side geometry on normal windows — GTK3
+// Why: Wayland forbids client-side geometry on normal windows - GTK3
 // ignores gtk_window_resize/position for mapped toplevels, so the bar
 // could neither move to top-center nor grow downward. A layer surface is
 // CLIENT-SIZED (growth = just commit a taller buffer), sits on the
@@ -22,7 +22,7 @@ package main
 #include <gtk/gtk.h>
 
 // The steno-live window, cached when found (even when layer-shell init
-// is skipped) — geometry dispatch needs it on the main thread.
+// is skipped) - geometry dispatch needs it on the main thread.
 GtkWindow *g_steno_window = NULL;
 
 // resize_trampoline runs on the glib main loop (via g_idle_add): GTK
@@ -53,7 +53,7 @@ var layerActive bool
 // initLayerShell finds the steno-live GTK window among toplevels and
 // converts it to a layer surface. Must run BEFORE the window is mapped.
 // Returns false when the window isn't found yet or layer-shell is
-// unavailable (X11 / no compositor support) — the caller then shows a
+// unavailable (X11 / no compositor support) - the caller then shows a
 // plain window.
 func initLayerShell() bool {
 	list := C.gtk_window_list_toplevels()
@@ -78,16 +78,16 @@ func initLayerShell() bool {
 			// first realized attempt happens AFTER wails has mapped the
 			// window; log it once, not on every retry tick
 			layerLogOnce.Do(func() {
-				liveLog("layer init: window already realized — layer shell unavailable via wails, plain window")
+				liveLog("layer init: window already realized - layer shell unavailable via wails, plain window")
 			})
 			// gtk_layer_init_for_window on a REALIZED window silently
 			// breaks mapping (Wails realizes during startup, before
-			// OnStartup — the layer path needs pre-realize init, which
+			// OnStartup - the layer path needs pre-realize init, which
 			// requires a wails patch or a standalone GTK overlay app).
 			// Plain window until then.
 			return false
 		}
-		// gtk_layer_init_for_window returns void — Wayland-only library
+		// gtk_layer_init_for_window returns void - Wayland-only library
 		// (the caller gates on the session type; on X11 it must not be
 		// called at all). Mapping failures surface as no-window on map.
 		C.gtk_layer_init_for_window(win)
@@ -107,7 +107,7 @@ func initLayerShell() bool {
 // layerResize resizes AND re-positions the bar, dispatched through the
 // glib main loop. GTK geometry calls from other threads are silently
 // lost on X11 (wails has no main-thread dispatch for SetSize /
-// SetPosition) — this was the invisible expand button. Works for layer
+// SetPosition) - this was the invisible expand button. Works for layer
 // surfaces (client-sized) and X11/XWayland windows (X11 honors client
 // geometry; only native Wayland toplevels refuse it).
 func layerResize(width, height, x, y int) bool {

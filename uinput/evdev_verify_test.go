@@ -10,7 +10,7 @@ import (
 // TestEvdevCodesAgainstKernelHeader parses the SYSTEM's
 // input-event-codes.h and verifies every mapped key matches the kernel's
 // keycode. Guards against hand-typed table typos forever ("m"→39 was
-// KEY_SEMICOLON — a real bug that shipped).
+// KEY_SEMICOLON - a real bug that shipped).
 func TestEvdevCodesAgainstKernelHeader(t *testing.T) {
 	raw, err := os.ReadFile("/usr/include/linux/input-event-codes.h")
 	if err != nil {

@@ -3,7 +3,7 @@
 // App-owned global hotkey via the xdg-desktop-portal GlobalShortcuts API.
 //
 // Why portal and not compositor binds: the hotkey belongs to the RUNNING
-// app — no key exists when steno is closed, nothing spawns/closes from a
+// app - no key exists when steno is closed, nothing spawns/closes from a
 // keypress, and the compositor handles one-time authorization. Verified
 // on this machine: xdg-desktop-portal-hyprland 1.5.0 implements
 // GlobalShortcuts; godbus v5 is the client.
@@ -36,7 +36,7 @@ const (
 )
 
 // shortcutImpl mirrors HYPRLAND's BindShortcuts element: (s id, a{sv} data)
-// — non-standard vs the freedesktop spec's (s,s,s,a{sv}); hyprland reads
+// - non-standard vs the freedesktop spec's (s,s,s,a{sv}); hyprland reads
 // only "description" from the data map and ignores trigger preferences
 // (the user binds the ID via the compositor's `global` dispatcher).
 type shortcutImpl struct {
@@ -82,7 +82,7 @@ func RegisterToggle(id, description, preferredTrigger string, onActivate func())
 
 	// Matches MUST be on the bus before the calls: CreateSession's Response
 	// can fire before the method reply returns (spec warns about exactly
-	// this race — we lost signals to it once).
+	// this race - we lost signals to it once).
 	for _, p := range []dbus.ObjectPath{req1, req2} {
 		if p == "" {
 			return nil, fmt.Errorf("no dbus unique name")
@@ -104,7 +104,7 @@ func RegisterToggle(id, description, preferredTrigger string, onActivate func())
 			select {
 			case sig := <-sigCh:
 				if sig.Path != reqPath || sig.Name != requestIface+".Response" {
-					continue // Activated / other requests — keep waiting
+					continue // Activated / other requests - keep waiting
 				}
 				if len(sig.Body) < 2 {
 					return nil, fmt.Errorf("malformed portal Response")
@@ -121,9 +121,9 @@ func RegisterToggle(id, description, preferredTrigger string, onActivate func())
 		}
 	}
 
-	// 1. CreateSession — options a{sv}, ONE arg (no parent_window here).
+	// 1. CreateSession - options a{sv}, ONE arg (no parent_window here).
 	// Both tokens required: handle_token (Request path) and
-	// session_handle_token (Session path — "Missing token" without it).
+	// session_handle_token (Session path - "Missing token" without it).
 	// app_id here is advisory; the router resolves the real one from the
 	// systemd unit name (app-stenolive-*.scope) + stenolive.desktop.
 	if err := obj.Call(portalIface+".CreateSession", 0, map[string]dbus.Variant{
@@ -143,7 +143,7 @@ func RegisterToggle(id, description, preferredTrigger string, onActivate func())
 	}
 	sessionPath := dbus.ObjectPath(fmt.Sprint(sh.Value()))
 
-	// 2. BindShortcuts — the compositor may prompt the user here, so the
+	// 2. BindShortcuts - the compositor may prompt the user here, so the
 	// response timeout is generous (one-time authorization).
 	sc := shortcutImpl{ID: id, Data: map[string]dbus.Variant{
 		"description":       dbus.MakeVariant(description),

@@ -2,7 +2,7 @@
 // socket control, live dictation sessions with NDJSON event broadcast.
 //
 // WHY A DAEMON (design rationale): the ASR model takes seconds to load.
-// A per-press child pays that cost on every dictation — and a cold Vulkan
+// A per-press child pays that cost on every dictation - and a cold Vulkan
 // first-init has crashed intermittently. A resident daemon loads once at
 // login, keeps the model warm, starts capture in milliseconds, and systemd
 // Restart=on-failure self-heals any crash.

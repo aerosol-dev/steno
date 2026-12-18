@@ -8,7 +8,7 @@ import (
 )
 
 // Table-driven tests: one struct slice of {name, input, want}, one loop.
-// This is THE standard Go testing shape — add a case, not a function.
+// This is THE standard Go testing shape - add a case, not a function.
 func TestCommandFor(t *testing.T) {
 	tests := []struct {
 		name    string

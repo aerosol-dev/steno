@@ -27,7 +27,7 @@ type LLMProfile struct {
 	Model string `json:"model"` // model id at that endpoint
 	// KeyEnv names an environment variable holding the API key.
 	// (Keyring integration replaces this mechanism later; env is the honest
-	// v0 — at least the key never lands in the config file itself.)
+	// v0 - at least the key never lands in the config file itself.)
 	KeyEnv string `json:"key_env,omitempty"`
 }
 
@@ -38,7 +38,7 @@ type EngineConfig struct {
 	// Command is the transcription command line. It must contain the
 	// placeholder {{.file}}, which steno replaces with the temp .wav path.
 	// Example: "hyprwhspr transcribe {{.file}}"
-	// NOTE: the command is split on spaces and executed directly — there is
+	// NOTE: the command is split on spaces and executed directly - there is
 	// NO shell, so quoting doesn't work (and injection can't happen).
 	Command string `json:"command"`
 }
@@ -56,7 +56,7 @@ type Config struct {
 
 	// Hotkey is the compositor-facing description of the record shortcut.
 	// On Hyprland we don't grab keys ourselves: the user (or our installer)
-	// adds a bind that execs `steno record` — same pattern hyprwhspr-rs and
+	// adds a bind that execs `steno record` - same pattern hyprwhspr-rs and
 	// OpenWhisper use, because Wayland denies global grabs to clients.
 	Hotkey string `json:"hotkey"`
 
@@ -74,7 +74,7 @@ type Config struct {
 // CleanupConfig controls the optional LLM cleanup pass over the final
 // dictation transcript (design: BYOK profile assigned per feature).
 // Enabled=false keeps the raw Parakeet text. Profile names an entry in
-// LLM (default "cleanup"). The API key never lives here — it resolves
+// LLM (default "cleanup"). The API key never lives here - it resolves
 // from the OS keyring (secrets.Get) or the profile's KeyEnv variable.
 type CleanupConfig struct {
 	Enabled bool   `json:"enabled"`
@@ -83,7 +83,7 @@ type CleanupConfig struct {
 
 // AsrConfig selects where transcription runs. "local" = whisper.cpp
 // in-process (GPU via Vulkan). "cloud" arrives with phase 2 (audio ships to
-// auto-school via Ingest v2; core transcribes) — not implemented in v1.
+// auto-school via Ingest v2; core transcribes) - not implemented in v1.
 type AsrConfig struct {
 	Mode string `json:"mode"` // "local" (default) | "cloud" (phase 2)
 
@@ -97,19 +97,19 @@ type AsrConfig struct {
 	ParakeetModelPath string `json:"parakeet_model_path"`
 
 	// Deliver: how finished transcripts reach the destination.
-	// "type" = virtual keyboard (uinput — keystrokes into the focused
+	// "type" = virtual keyboard (uinput - keystrokes into the focused
 	// window, needs /dev/uinput write access). "paste" = clipboard +
 	// compositor chord (focus-sensitive). Clipboard copy happens either way.
 	Deliver string `json:"deliver"`
 
 	// Overlay: hotkey spawns the steno-live Wails overlay (live preview,
-	// focus-stealing — WIP: paste delivery unreliable, see checkpoint/
+	// focus-stealing - WIP: paste delivery unreliable, see checkpoint/
 	// live-overlay-wip). false = proven headless batch flow.
 	Overlay bool `json:"overlay"`
 }
 
 // DefaultConfigDir returns $XDG_CONFIG_HOME/steno (falling back to
-// ~/.config/steno). Always use the os helpers — never hardcode ~/.config —
+// ~/.config/steno). Always use the os helpers - never hardcode ~/.config,
 // because they honor XDG and OS differences.
 func DefaultConfigDir() (string, error) {
 	base, err := os.UserConfigDir()
@@ -174,7 +174,7 @@ func Defaults() *Config {
 }
 
 // Load reads config from path ("" = default location). A missing file is
-// NOT an error — defaults apply. A malformed file IS an error: silently
+// NOT an error - defaults apply. A malformed file IS an error: silently
 // ignoring typos in a config file is how settings mysteriously never apply.
 func Load(path string) (*Config, error) {
 	cfg := Defaults()
@@ -197,7 +197,7 @@ func Load(path string) (*Config, error) {
 
 	// Decoder over a file is preferred to Unmarshal for streaming and for
 	// later adding DisallowUnknownFields (a strictness option we may turn on
-	// with the schema work — typos like "hotkeyy" would fail loudly).
+	// with the schema work - typos like "hotkeyy" would fail loudly).
 	dec := json.NewDecoder(strings.NewReader(string(raw)))
 	if err := dec.Decode(cfg); err != nil {
 		return nil, fmt.Errorf("parse config %s: %w", path, err)
@@ -241,7 +241,7 @@ func (c *Config) Validate() error {
 		}
 	}
 	if c.Asr.Mode == "cloud" {
-		return fmt.Errorf("asr.mode=cloud arrives with phase 2 (Ingest v2) — use local for now")
+		return fmt.Errorf("asr.mode=cloud arrives with phase 2 (Ingest v2) - use local for now")
 	}
 	if c.Language == "" {
 		c.Language = "en"
@@ -272,7 +272,7 @@ func (c *Config) Validate() error {
 }
 
 // LLMByKey returns the profile with the given name, if configured.
-// The bool is Go's "comma ok" idiom — same shape as map lookups.
+// The bool is Go's "comma ok" idiom - same shape as map lookups.
 func (c *Config) LLMByKey(name string) (LLMProfile, bool) {
 	for _, p := range c.LLM {
 		if p.Name == name {

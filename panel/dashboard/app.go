@@ -103,7 +103,7 @@ func (a *App) SetDictation(on bool) DictationState {
 	return a.dictationState(nil)
 }
 
-// OpenDictationBar starts a dictation session from the dashboard — the
+// OpenDictationBar starts a dictation session from the dashboard - the
 // same toggle the hotkey sends. If the resident bar is off it starts it
 // first so the bar actually appears.
 func (a *App) OpenDictationBar() DictationState {
@@ -122,7 +122,7 @@ func (a *App) OpenDictationBar() DictationState {
 // ---------- Settings module: LLM cleanup (BYOK) ----------
 
 // SettingsView is everything the Settings page needs. It never includes
-// a stored secret — only whether one exists.
+// a stored secret - only whether one exists.
 type SettingsView struct {
 	ConfigPath     string `json:"configPath"`
 	Hotkey         string `json:"hotkey"`

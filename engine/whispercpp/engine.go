@@ -1,4 +1,4 @@
-// Package whispercpp implements steno.Engine on top of sys/whispercpp —
+// Package whispercpp implements steno.Engine on top of sys/whispercpp,
 // local, in-process, GPU-accelerated transcription.
 //
 // Lifecycle contract (steno.Engine):
@@ -9,7 +9,7 @@
 //	Unload()                 → free VRAM (idle-unload timer's job later)
 //
 // Live dictation: StartLive wraps the loaded transcriber in the shared
-// live.Session loop (chunked re-decode — see package live).
+// live.Session loop (chunked re-decode - see package live).
 package whispercpp
 
 import (
@@ -44,7 +44,7 @@ func (e *Engine) Name() string { return "whispercpp" }
 
 // Load brings the model into GPU memory and returns the Transcriber.
 // Sequential-safe: concurrent Loads no-op (the mutex makes double-load
-// harmless — the daemon calls Load defensively).
+// harmless - the daemon calls Load defensively).
 func (e *Engine) Load(ctx context.Context) (steno.Transcriber, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -100,7 +100,7 @@ func (e *Engine) StartLive(cbs live.Callbacks) (*live.Session, error) {
 type transcriber struct{ m *sys.Model }
 
 // Transcribe implements steno.Transcriber. Silence maps to an empty
-// transcript — callers decide whether that's worth reporting.
+// transcript - callers decide whether that's worth reporting.
 func (t transcriber) Transcribe(ctx context.Context, pcm []byte, format steno.AudioFormat) (steno.Transcript, error) {
 	segs, err := t.m.Transcribe(ctx, pcm, format.SampleRate)
 	dur := time.Duration(len(pcm)/2) * time.Second / time.Duration(format.SampleRate)

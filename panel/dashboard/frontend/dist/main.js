@@ -1,4 +1,4 @@
-// steno dashboard — modules as pages.
+// steno dashboard - modules as pages.
 // Bindings (window.go.main.App.*):
 //   State() / SetDictation(on) / OpenDictationBar()
 //   LoadSettings() / SaveSettings(input) / TestCleanup(sample)
@@ -49,8 +49,8 @@ function renderDictation(st) {
     setStatus($('dictStatus'), st.error, 'err');
   } else {
     setStatus($('dictStatus'), running
-      ? 'Resident bar running — hotkey toggles a session.'
-      : 'Resident bar is off — turn it on or press “Open dictation bar”.', running ? 'ok' : '');
+      ? 'Resident bar running - hotkey toggles a session.'
+      : 'Resident bar is off - turn it on or press “Open dictation bar”.', running ? 'ok' : '');
   }
 }
 

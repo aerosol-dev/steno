@@ -2,7 +2,7 @@
 
 // Non-Linux paste is unimplemented until the Linux path is proven.
 // (Windows: win32 clipboard + SendInput; macOS: NSPasteboard + CGEvent with
-// Accessibility permission — both behind this same Paste signature.)
+// Accessibility permission - both behind this same Paste signature.)
 package paste
 
 import "context"

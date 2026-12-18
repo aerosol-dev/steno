@@ -40,7 +40,7 @@ func startCommand(ctx context.Context, opts Options) (*exec.Cmd, error) {
 }
 
 // pickTool returns the NAME of the best available capture tool.
-// The name is what commandFor switches on — returning LookPath's absolute
+// The name is what commandFor switches on - returning LookPath's absolute
 // path here caused a real bug: the switch missed and built parec-style args
 // for pw-record. exec.CommandContext resolves PATH itself; we never need the
 // absolute path.
@@ -63,7 +63,7 @@ func commandFor(ctx context.Context, tool string, opts Options) *exec.Cmd {
 	var args []string
 	switch tool {
 	case "pw-record":
-		// pw-record [options] TARGET  — TARGET "-" means stdout.
+		// pw-record [options] TARGET  - TARGET "-" means stdout.
 		// -a/--raw: emit bare PCM (default wraps output in an .snd header,
 		// which would double-wrap when we export our own WAV).
 		args = []string{

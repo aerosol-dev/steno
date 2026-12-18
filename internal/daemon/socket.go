@@ -110,5 +110,5 @@ func (d *Daemon) dispatchConn(conn net.Conn, events chan []byte, unsub func()) {
 
 func writeLine(conn net.Conn, v any) {
 	line, _ := json.Marshal(v)
-	conn.Write(append(line, '\n')) //nolint:errcheck — client gone is fine
+	conn.Write(append(line, '\n')) //nolint:errcheck - client gone is fine
 }

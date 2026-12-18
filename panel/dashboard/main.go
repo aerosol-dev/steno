@@ -1,11 +1,11 @@
-// steno-dashboard — steno's home window: one desktop app for everything
+// steno-dashboard - steno's home window: one desktop app for everything
 // steno. a sidebar of modules where
 // dictation is a feature you turn on (hotkey SUPER+SHIFT+D or "Open
 // dictation bar"), settings live in their own module, and later History,
 // Meetings and Agents plug in as pages.
 //
 // The resident dictation bar (`steno-live`) stays a separate long-lived
-// process — model warm, hidden until the hotkey — and the dashboard
+// process - model warm, hidden until the hotkey - and the dashboard
 // starts/stops it via its control socket.
 package main
 
