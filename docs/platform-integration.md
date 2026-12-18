@@ -113,14 +113,18 @@ ported:
 
 - Clipboard: `wl-copy`/`wl-paste` and `cliphist` today. X11 needs
   `xclip`/`xsel` and a different history manager (or no scrubbing).
-- Paste chord: Hyprland compositor dispatch or uinput. X11 can use uinput
+- Paste chord: uinput (default) or Hyprland IPC `send_shortcut`
+  (`STENO_CHORD=compositor` runs without `/dev/uinput`). X11 can use uinput
   (needs `/dev/uinput` write access, usually a udev rule) or `xdotool`.
-- Focused window lookup and window positioning: `hyprctl` today. X11
-  needs `xprop`/`xdotool` (or plain GTK placement).
+- Focused window lookup and window positioning: Hyprland IPC sockets
+  (`steno/hyprland`) today, no `hyprctl` spawns. X11 needs `xprop`/`xdotool`
+  (or plain GTK placement).
 - Global hotkey: xdg shortcut UI + `steno record` works anywhere the
   desktop lets users define custom commands (no grab code needed). A
   portal-based or XGrabKey path can follow later.
-- Packaging: AppImage first (needs portable rpath and bundled
-  `libparakeet.so`/`libwhisper.so`, plus a documented udev rule for
-  uinput). Flatpak is not a good fit for a keystroke-injecting dictation
-  tool without `--device=all`.
+- Packaging: Flatpak is the target (bundle engines, wl-clipboard, libsecret,
+  model download, use the Hyprland IPC chord so no uinput is needed, show
+  copyable bind/autostart lines). See
+  [research/flatpak-packaging.md](research/flatpak-packaging.md) and
+  [plan-hyprland-ipc.md](plan-hyprland-ipc.md). AppImage remains an
+  alternate.

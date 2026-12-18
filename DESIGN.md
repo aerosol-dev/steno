@@ -28,7 +28,7 @@ defined implementation path, not a "someday":
 | --- | --- | --- | --- |
 | Mic capture | PipeWire/Pulse (`parec`/`pw-record` subprocess, or malgo) | WASAPI (malgo/miniaudio) | CoreAudio (malgo) |
 | System audio | Default-sink `.monitor` source | WASAPI loopback (easy) | Screen-capture permission + CoreAudio tap (hard; known work) |
-| Paste | clipboard (`wl-copy`) + `hyprctl dispatch sendshortcut` (shift-aware); fallback virtual keyboard | `SendInput` (or uinput-equivalents) | CGEvent (requires Accessibility permission) |
+| Paste | clipboard (`wl-copy`) + Hyprland IPC `send_shortcut` or uinput chord (`STENO_CHORD`, shift-aware) | `SendInput` (or uinput-equivalents) | CGEvent (requires Accessibility permission) |
 | Global hotkey | Compositor bind → exec binary → single-instance unix socket (Hyprland `hl.bind`; X11: XRecord) | `RegisterHotKey` | Carbon hotkeys (existing Go lib) |
 | Autostart | systemd **user** unit | scheduled task / startup folder | LaunchAgent |
 

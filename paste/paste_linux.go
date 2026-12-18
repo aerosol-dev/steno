@@ -1,23 +1,21 @@
 //go:build linux
 
-// Linux paste: wl-copy + Hyprland compositor keystroke injection.
+// Linux paste: wl-copy + Hyprland IPC keystroke injection.
 //
 // Wayland security model: a client cannot inject input into other clients.
-// Only the compositor can. So we ask Hyprland (via hyprctl) to send
-// Ctrl+V to the window IT considers focused. Two generations of Hyprland
-// API exist; we prefer the current `hl` Lua-eval API (Hyprland 0.55+) and
-// fall back to the classic dispatcher on older builds.
+// Only the compositor can. So we ask Hyprland over its IPC socket to send
+// the paste chord to the focused window. No hyprctl process is spawned.
 package paste
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os/exec"
 	"strings"
 	"time"
+
+	"steno/hyprland"
 )
 
 // setClipboard pipes text into wl-copy. exec.Command with Stdin as a
@@ -38,9 +36,12 @@ func setClipboard(text string) error {
 func FocusWindow(addr string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, "hyprctl", "dispatch", fmt.Sprintf(`hl.dsp.focus({ window = %q })`, "address:"+addr)).CombinedOutput()
-	if err != nil || strings.TrimSpace(string(out)) != "ok" {
-		return fmt.Errorf("paste: focus %s: %s", addr, strings.TrimSpace(string(out)))
+	c, err := hyprland.New()
+	if err != nil {
+		return fmt.Errorf("paste: %w", err)
+	}
+	if err := c.FocusWindow(ctx, addr); err != nil {
+		return fmt.Errorf("paste: focus %s: %w", addr, err)
 	}
 	return nil
 }
@@ -51,74 +52,55 @@ func FocusedWindow() (class, addr string, err error) { return activeWindow() }
 
 // activeWindow asks Hyprland for the focused window's class and address.
 func activeWindow() (class, addr string, err error) {
-	out, err := exec.Command("hyprctl", "-j", "activewindow").Output()
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	c, err := hyprland.New()
 	if err != nil {
-		return "", "", fmt.Errorf("paste: hyprctl activewindow: %w", err)
+		return "", "", fmt.Errorf("paste: %w", err)
 	}
-	var win struct {
-		Address string `json:"address"`
-		Class   string `json:"class"`
+	w, err := c.ActiveWindow(ctx)
+	if err != nil {
+		return "", "", fmt.Errorf("paste: %w", err)
 	}
-	if err := json.Unmarshal(bytes.TrimSpace(out), &win); err != nil {
-		return "", "", fmt.Errorf("paste: parse activewindow: %w", err)
-	}
-	return win.Class, win.Address, nil
+	return w.Class, w.Address, nil
 }
 
-// sendChord fires the paste keystroke at the focused window (which the
-// caller has verified is the target).
-func sendChord(ctx context.Context, mods, addr string) error {
-	if _, err := exec.LookPath("hyprctl"); err != nil {
-		return fmt.Errorf("paste: hyprctl not found (is this a Hyprland session?)")
-	}
-	code := fmt.Sprintf(
-		`hl.dispatch(hl.dsp.send_shortcut({mods=%q, key=%q, window=%q}))`,
-		mods, "v", "address:"+addr,
-	)
-	out, err := exec.CommandContext(ctx, "hyprctl", "eval", code).CombinedOutput()
-	if err != nil || strings.TrimSpace(string(out)) != "ok" {
-		return fmt.Errorf("paste: keystroke: %s", strings.TrimSpace(string(out)))
+func sendChordWith(ctx context.Context, c *hyprland.Client, mods, addr string) error {
+	if err := c.SendShortcut(ctx, strings.Fields(mods), "v", "address:"+addr); err != nil {
+		return fmt.Errorf("paste: keystroke: %w", err)
 	}
 	return nil
 }
 
-// sendKeystroke sends the paste chord to a specific window via hyprctl eval
-// (the current Hyprland API).
+// sendKeystroke sends the paste chord to a specific window through the
+// compositor IPC socket.
 //
 // CRITICAL Hyprland semantic: send_shortcut's `window` argument is a FILTER,
 // not a router - the chord is only delivered if that window IS focused.
-// For an unfocused target we must focus it first (focusWindow dispatch),
-// yield briefly, then paste. This is why PasteTo takes the address.
+// For an unfocused target we must focus it first, yield briefly, then paste.
+// This is why PasteTo takes the address.
 func sendKeystroke(ctx context.Context, mods, addr string) error {
-	if _, err := exec.LookPath("hyprctl"); err != nil {
-		return fmt.Errorf("paste: hyprctl not found (is this a Hyprland session?)")
+	c, err := hyprland.New()
+	if err != nil {
+		return fmt.Errorf("paste: %w", err)
 	}
 
-	// Paste only reaches the FOCUSED window - and the send_shortcut window
-	// argument is a match FILTER, not a router. So: the target must be
-	// focused before the chord, verified by polling.
-	//
-	// FAST PATH: if the target is ALREADY focused (the normal case - the
-	// headless recorder never steals focus), do nothing. Dispatching focus
-	// at an already-focused window makes Hyprland flicker focus, and a
-	// verify loop polling that flicker fails forever (a real bug we hit).
-	if cur, _, err := activeWindow(); err == nil && cur == addr {
-		return sendChord(ctx, mods, addr)
+	// Paste only reaches the FOCUSED window. FAST PATH: if the target is
+	// ALREADY focused (the normal case), do nothing. Dispatching focus at
+	// an already-focused window makes Hyprland flicker focus, and a verify
+	// loop polling that flicker fails forever (a real bug we hit).
+	if win, err := c.ActiveWindow(ctx); err == nil && win.Address == addr {
+		return sendChordWith(ctx, c, mods, addr)
 	}
 
 	// SLOW PATH: focus the target, then verify before firing.
-	// NOTE the invocation form: the Lua expression goes as a SINGLE quoted
-	// argument to `hyprctl dispatch` (verified working). `hyprctl eval`
-	// accepts it but silently no-ops for focus changes.
-	focus := fmt.Sprintf(`hl.dsp.focus({ window = %q })`, "address:"+addr)
 	deadline := time.Now().Add(800 * time.Millisecond)
 	for {
-		if out, err := exec.CommandContext(ctx, "hyprctl", "dispatch", focus).CombinedOutput(); err != nil ||
-			strings.TrimSpace(string(out)) != "ok" {
-			return fmt.Errorf("paste: focus target: %s", strings.TrimSpace(string(out)))
+		if err := c.FocusWindow(ctx, addr); err != nil {
+			return fmt.Errorf("paste: focus target: %w", err)
 		}
 		time.Sleep(60 * time.Millisecond)
-		if cur, _, err := activeWindow(); err == nil && cur == addr {
+		if win, err := c.ActiveWindow(ctx); err == nil && win.Address == addr {
 			break
 		}
 		if time.Now().After(deadline) {
@@ -128,21 +110,13 @@ func sendKeystroke(ctx context.Context, mods, addr string) error {
 	}
 	time.Sleep(60 * time.Millisecond) // apps register input context async
 
-	code := fmt.Sprintf(
-		`hl.dispatch(hl.dsp.send_shortcut({mods=%q, key=%q, window=%q}))`,
-		mods, "v", "address:"+addr,
-	)
-
 	// Bounded retry: a compositor mid-reload can transiently fail.
 	var lastErr error
 	for attempt := 0; attempt < 3; attempt++ {
-		out, err := exec.CommandContext(ctx, "hyprctl", "eval", code).Output()
-		if err == nil && strings.TrimSpace(string(out)) == "ok" {
+		if err := sendChordWith(ctx, c, mods, addr); err == nil {
 			return nil
-		}
-		lastErr = err
-		if err == nil {
-			lastErr = fmt.Errorf("hyprctl eval said: %s", strings.TrimSpace(string(out)))
+		} else {
+			lastErr = err
 		}
 		select {
 		case <-ctx.Done():

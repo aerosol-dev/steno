@@ -14,14 +14,14 @@
 package clipboard
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
-	"sync"
 	"time"
 
+	"steno/hyprland"
 	"steno/uinput"
 )
 
@@ -81,118 +81,74 @@ func DeleteCliphistEntry(text string) {
 	}
 }
 
-var (
-	chordSyntaxMu sync.Mutex
-	chordSyntax   string // "lua" or "legacy" - first successful form wins
-)
-
-func modsList(mods string) []string {
-	return strings.Fields(mods)
+// chordTransport reads STENO_CHORD:
+//
+//	auto (default): uinput virtual keyboard first; if that fails, the
+//	                Hyprland IPC compositor chord, then wtype.
+//	uinput:         only the virtual keyboard (no compositor fallback).
+//	compositor:     only the Hyprland IPC chord (no /dev/uinput access -
+//	                used by Flatpak and sandboxed builds).
+func chordTransport() string {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv("STENO_CHORD"))) {
+	case "uinput":
+		return "uinput"
+	case "compositor":
+		return "compositor"
+	default:
+		return "auto"
+	}
 }
 
-func upperAll(in []string) []string {
-	out := make([]string, len(in))
-	for i, s := range in {
-		out[i] = strings.ToUpper(s)
-	}
-	return out
-}
-
-// hyprEnv returns the process env with HYPRLAND_INSTANCE_SIGNATURE
-// pointing at the LIVE instance: env var if its dir exists, else the
-// newest dir under XDG_RUNTIME_DIR/hypr (stale dirs from old sessions
-// sort first alphabetically - never trust ls order).
-func hyprEnv() ([]string, error) {
-	runtimeDir := os.Getenv("XDG_RUNTIME_DIR")
-	if runtimeDir == "" {
-		runtimeDir = "/run/user/0"
-	}
-	hyprDir := filepath.Join(runtimeDir, "hypr")
-	entries, err := os.ReadDir(hyprDir)
-	if err != nil {
-		return nil, fmt.Errorf("no hyprland instance dirs: %w", err)
-	}
-	best, bestMod := "", time.Time{}
-	for _, e := range entries {
-		fi, err := e.Info()
-		if err != nil || !e.IsDir() {
-			continue
-		}
-		if fi.ModTime().After(bestMod) {
-			best, bestMod = e.Name(), fi.ModTime()
-		}
-	}
-	if best == "" {
-		return nil, fmt.Errorf("no hyprland instance dirs")
-	}
-	return append(os.Environ(), "HYPRLAND_INSTANCE_SIGNATURE="+best), nil
-}
-
-// SendPasteChord injects ONE paste keystroke. Transport order matters:
-// the uinput virtual keyboard is primary and returns immediately when it
-// succeeds. The compositor dispatch forms are fallback only - running them
-// after a successful uinput chord pasted twice on Hyprland builds where
-// hl.dsp.send_shortcut injects (the dispatcher is inconsistent across
-// builds: some accept it and inject nothing, others inject).
+// SendPasteChord injects ONE paste keystroke into the focused window.
+// Transport order matters: only one transport ever runs per call. Running
+// uinput and the compositor chord both pasted twice on Hyprland builds
+// where hl.dsp.send_shortcut injects. Callers run this only after the
+// hotkey grace period.
 func SendPasteChord(terminal bool) error {
-	mods, key := "CTRL", "V"
+	mods := []string{"CTRL"}
 	if terminal {
-		mods, key = "CTRL SHIFT", "V"
+		mods = append(mods, "SHIFT")
 	}
-	// PRIMARY: our own virtual keyboard sends ONE chord. Callers run this
-	// only after the hotkey grace period (single chord, no letter typing).
-	uerr := uinput.PasteChord()
-	if uerr == nil {
-		return nil
-	}
-	// Fallback: compositor-native chord injection. Two syntaxes exist -
-	// Lua-hyprland wants a Lua expression (hl.dsp.send_shortcut), classic
-	// builds want sendshortcut args. Try both, cache the winner.
-	env, err := hyprEnv()
-	if err != nil {
-		env = nil
-	}
-	modsLua := strings.Join(upperAll(modsList(mods)), " + ")
-	lua := fmt.Sprintf(
-		"hl.dsp.send_shortcut({ mods = %q, key = %q, window = %q })",
-		modsLua, key, "activewindow")
-	legacy := strings.Join(upperAll(modsList(mods)), " ") + ", " + key + ", activewindow"
+	mode := chordTransport()
 
-	chordSyntaxMu.Lock()
-	preferred := chordSyntax
-	chordSyntaxMu.Unlock()
-	order := []string{"lua", "legacy"}
-	if preferred == "legacy" {
-		order = []string{"legacy", "lua"}
-	}
-	for _, syntax := range order {
-		var args []string
-		if syntax == "lua" {
-			args = []string{"dispatch", lua}
-		} else {
-			args = []string{"dispatch", "sendshortcut", legacy}
+	var uerr error
+	if mode == "uinput" || mode == "auto" {
+		// PRIMARY: our own virtual keyboard sends ONE chord.
+		uerr = uinput.PasteChord()
+		if uerr == nil {
+			return nil
 		}
-		cmd := exec.Command("hyprctl", args...)
-		cmd.Env = env
-		out, cerr := cmd.CombinedOutput()
-		if cerr == nil && !strings.Contains(strings.ToLower(string(out)), "invalid dispatcher") &&
-			!strings.Contains(string(out), "expected") {
-			chordSyntaxMu.Lock()
-			chordSyntax = syntax
-			chordSyntaxMu.Unlock()
+		if mode == "uinput" {
+			return fmt.Errorf("paste chord (uinput): %w", uerr)
+		}
+	}
+
+	// Hyprland IPC compositor chord: one socket request, no process spawn.
+	var cerr error
+	if c, err := hyprland.New(); err != nil {
+		cerr = err
+	} else {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		cerr = c.SendShortcut(ctx, mods, "v", "activewindow")
+		cancel()
+		if cerr == nil {
 			return nil
 		}
 	}
-	// Fallback: wtype (virtual-keyboard protocol, compositor-gated).
+	if mode == "compositor" {
+		return fmt.Errorf("paste chord (compositor): %w", cerr)
+	}
+
+	// auto mode, last resort: wtype (virtual-keyboard protocol).
 	var wtype *exec.Cmd
 	if terminal {
-		wtype = exec.Command("wtype", "-M", "ctrl", "-M", "shift", "-k", key,
+		wtype = exec.Command("wtype", "-M", "ctrl", "-M", "shift", "-k", "V",
 			"-m", "ctrl", "-m", "shift")
 	} else {
-		wtype = exec.Command("wtype", "-M", "ctrl", "-k", key, "-m", "ctrl")
+		wtype = exec.Command("wtype", "-M", "ctrl", "-k", "V", "-m", "ctrl")
 	}
 	if werr := wtype.Run(); werr != nil {
-		return fmt.Errorf("paste chord: uinput: %v, sendshortcut: %v, wtype: %w", uerr, err, werr)
+		return fmt.Errorf("paste chord: uinput: %v, compositor: %v, wtype: %w", uerr, cerr, werr)
 	}
 	return nil
 }

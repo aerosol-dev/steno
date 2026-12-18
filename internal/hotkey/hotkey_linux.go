@@ -16,7 +16,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 )
 
 const (
@@ -47,42 +46,6 @@ func DefaultAutostartFile() string {
 // Install writes (or replaces) the steno managed blocks: the bind + window
 // rule in bindsPath, and the resident-overlay autostart in autostartPath.
 // Returns the binds block for display.
-// ReloadEnv returns the process env with HYPRLAND_INSTANCE_SIGNATURE
-// pointing at the LIVE instance (newest dir under $XDG_RUNTIME_DIR/hypr,
-// stale dirs from crashed sessions sort unpredictably, and a shell may
-// carry an old export). Used for hyprctl calls from installer/uninstall.
-func ReloadEnv() ([]string, error) {
-	hyprDir := filepath.Join(homeDir(), "..", "..", "run", "user")
-	// Prefer XDG_RUNTIME_DIR; home-derived path is only a fallback shape.
-	if rd := os.Getenv("XDG_RUNTIME_DIR"); rd != "" {
-		hyprDir = filepath.Join(rd, "hypr")
-	} else if uid := os.Getuid(); uid > 0 {
-		hyprDir = fmt.Sprintf("/run/user/%d/hypr", uid)
-	}
-	entries, err := os.ReadDir(hyprDir)
-	if err != nil {
-		return os.Environ(), nil // no dirs: let plain env try
-	}
-	best, bestMod := "", time.Time{}
-	for _, e := range entries {
-		fi, ferr := e.Info()
-		if ferr != nil || !e.IsDir() {
-			continue
-		}
-		if fi.ModTime().After(bestMod) {
-			best, bestMod = e.Name(), fi.ModTime()
-		}
-	}
-	if best == "" {
-		return os.Environ(), nil
-	}
-	return append(os.Environ(),
-		"HYPRLAND_INSTANCE_SIGNATURE="+best), nil
-}
-
-// xdgAutostartFile is the desktop-neutral Linux login autostart entry
-// (XDG autostart spec). macOS (LaunchAgent) and Windows (Run key / Startup
-// folder) get their own implementations when those ports land.
 func xdgAutostartFile() string {
 	base, err := os.UserConfigDir()
 	if err != nil {

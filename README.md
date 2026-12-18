@@ -101,6 +101,8 @@ honored on the next load).
   default 200). `STENO_GRACE_MS` env still overrides.
 - `cleanup` + `llm[]` - optional LLM cleanup profile. API keys live in the
   OS keyring (`secret-tool`), never in the config file.
+- `STENO_CHORD=auto|uinput|compositor` (env) picks the paste transport.
+  `compositor` uses the Hyprland IPC chord only, no `/dev/uinput` access.
 
 ## Other desktops and OSes
 

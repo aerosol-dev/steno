@@ -30,6 +30,7 @@ import (
 	"steno"
 	"steno/audio"
 	"steno/config"
+	"steno/hyprland"
 	"steno/internal/engines"
 	"steno/internal/hotkey"
 	"steno/internal/record"
@@ -283,12 +284,11 @@ func runHotkey(install, uninstall bool) error {
 			return err
 		}
 		_ = exec.Command("pkill", "-x", "steno-live").Run()
-		env, _ := hotkey.ReloadEnv()
-		reload := exec.Command("hyprctl", "reload")
-		reload.Env = env
-		if out, err := reload.CombinedOutput(); err != nil || strings.TrimSpace(string(out)) != "ok" {
-			fmt.Fprintf(os.Stderr, "note: hyprctl reload: %v %s\n", err, strings.TrimSpace(string(out)))
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		if err := hyprland.Reload(ctx); err != nil {
+			fmt.Fprintf(os.Stderr, "note: Hyprland reload: %v\n", err)
 		}
+		cancel()
 		fmt.Println("uninstalled: autostart, window rule, legacy binds removed; resident killed")
 		return nil
 	}
@@ -322,12 +322,11 @@ func runHotkey(install, uninstall bool) error {
 		return err
 	}
 	fmt.Printf("installed in %s (+autostart):\n%s\n", hotkey.DefaultBindsFile(), block)
-	env, _ := hotkey.ReloadEnv()
-	reload := exec.Command("hyprctl", "reload")
-	reload.Env = env
-	if out, err := reload.CombinedOutput(); err != nil || strings.TrimSpace(string(out)) != "ok" {
-		fmt.Fprintf(os.Stderr, "note: hyprctl reload: %v %s (reload manually if binds are stale)\n", err, strings.TrimSpace(string(out)))
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	if err := hyprland.Reload(ctx); err != nil {
+		fmt.Fprintf(os.Stderr, "note: Hyprland reload: %v (reload manually if binds are stale)\n", err)
 	}
+	cancel()
 	return nil
 }
 

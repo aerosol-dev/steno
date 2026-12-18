@@ -13,7 +13,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
-	"encoding/json"
 	"fmt"
 	"math"
 	"math/rand"
@@ -34,6 +33,7 @@ import (
 	"steno/audio"
 	"steno/config"
 	parakeet "steno/engine/parakeet"
+	"steno/hyprland"
 	"steno/internal/clipboard"
 	"steno/internal/hotkey"
 	"steno/internal/record"
@@ -351,7 +351,7 @@ func (a *App) startSession(target, device string) {
 	// SNAPPY START: capture begins immediately (the first words after the
 	// hotkey must be caught), then the bar is shown. The window was
 	// positioned once at startup (positionTopCenter) so showing it does
-	// not run hyprctl on the hot path. phaseLoading only appears in the
+	// not run an IPC query on the hot path. phaseLoading only appears in the
 	// rare cold-engine fallback below.
 
 	// Warm transcriber, or load inline if the preload failed.
@@ -615,7 +615,7 @@ func (a *App) fail(msg string) {
 // positionTopCenter sizes the bar and centers it near the top of the
 // monitor the DESTINATION window lives on (the bar follows your work).
 // targetAddr "" falls back to the monitor Hyprland considers current.
-// All hyprctl reads are one-shot JSON; socket1 quirks don't apply here.
+// Geometry comes from Hyprland IPC queries (steno/hyprland).
 var barX, barY int = 100, 10 // remembered top-left; ResizeBar reuses it
 
 func (a *App) positionTopCenter(targetAddr string) {
@@ -644,58 +644,44 @@ type hyprMonitor struct {
 }
 
 // hyprMonitorFor finds the monitor containing the target window; nil when
-// hyprctl or the lookup fails (headless tests, wayland mismatch).
+// Hyprland IPC or the lookup fails (headless tests, wayland mismatch).
 func hyprMonitorFor(targetAddr string) *hyprMonitor {
-	monitorsJSON, err := exec.Command("hyprctl", "-j", "monitors").Output()
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	c, err := hyprland.New()
 	if err != nil {
 		return nil
 	}
-	type m struct {
-		X      int `json:"x"`
-		Y      int `json:"y"`
-		Width  int `json:"width"`
-		Height int `json:"height"`
-	}
-	var mons []m
-	if json.Unmarshal(monitorsJSON, &mons) != nil || len(mons) == 0 {
+	mons, err := c.Monitors(ctx)
+	if err != nil || len(mons) == 0 {
 		return nil
 	}
+	mon := func(m hyprland.Monitor) *hyprMonitor {
+		return &hyprMonitor{X: m.X, Y: m.Y, Width: m.Width, Height: m.Height}
+	}
+	mid := mons[len(mons)/2]
 	// No target: middle monitor.
 	if targetAddr == "" {
-		mid := mons[len(mons)/2]
-		return &hyprMonitor{mid.X, mid.Y, mid.Width, mid.Height}
+		return mon(mid)
 	}
-	clientsJSON, err := exec.Command("hyprctl", "-j", "clients").Output()
+	cls, err := c.Clients(ctx)
 	if err != nil {
 		return nil
 	}
-	type cl struct {
-		Address string `json:"address"`
-		At      [2]int `json:"at"`
-		Size    [2]int `json:"size"`
-	}
-	var cls []cl
-	if json.Unmarshal(clientsJSON, &cls) != nil {
-		return nil
-	}
-	var wx, wy, ww, wh int
-	found := false
-	for _, c := range cls {
-		if c.Address == targetAddr {
-			wx, wy, ww, wh = c.At[0], c.At[1], c.Size[0], c.Size[1]
-			found = true
+	var target *hyprland.ClientWindow
+	for i := range cls {
+		if cls[i].Address == targetAddr {
+			target = &cls[i]
 			break
 		}
 	}
-	if !found {
-		mid := mons[len(mons)/2]
-		return &hyprMonitor{mid.X, mid.Y, mid.Width, mid.Height}
+	if target == nil {
+		return mon(mid)
 	}
-	cx, cy := wx+ww/2, wy+wh/2
-	for i := range mons {
-		m := &mons[i]
+	cx, cy := target.At[0]+target.Size[0]/2, target.At[1]+target.Size[1]/2
+	for _, m := range mons {
 		if cx >= m.X && cx < m.X+m.Width && cy >= m.Y && cy < m.Y+m.Height {
-			return &hyprMonitor{m.X, m.Y, m.Width, m.Height}
+			return mon(m)
 		}
 	}
 	return nil

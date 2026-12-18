@@ -8,7 +8,7 @@ func TestModsFor(t *testing.T) {
 		want  string
 	}{
 		{"foot", "CTRL SHIFT"},
-		{"Ghostty", "CTRL SHIFT"},          // case-insensitive
+		{"Ghostty", "CTRL SHIFT"}, // case-insensitive
 		{"com.mitchellh.ghostty", "CTRL SHIFT"},
 		{"org.wezfurlong.wezterm", "CTRL SHIFT"},
 		{"firefox", "CTRL"},

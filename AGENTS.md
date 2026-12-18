@@ -164,12 +164,13 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   never into config/logs.
 - **Runtime knobs**: diagnostics stay env-only: `STENO_TICK_LOG`,
   `STENO_SAVE_AUDIO`, `STENO_PORTAL_HOTKEY=1`. `STENO_GRACE_MS` env still
-  overrides `delivery.grace_ms`.
+  overrides `delivery.grace_ms`. `STENO_CHORD=auto|uinput|compositor`
+  selects the paste chord transport.
 - **Module seam**: `panel/` is its own Go module (`go.work` workspace,
   import path `steno/panel` - allowed to import `steno/...` incl.
   `internal/*` by the internal-prefix rule). Shared code: `steno` root
   interfaces, `config`, `llm`, `secrets`, `live`, `livecontrol`, `paste`,
-  `uinput`, `audio`, `engine/*`, `sys/*`. `steno-live` now reads config
+  `hyprland`, `platform`, `uinput`, `audio`, `engine/*`, `sys/*`. `steno-live` now reads config
   at startup for parakeet model path + language, per finalize for
   cleanup and grace, per session for VAD sensitivity. `-model` and
   `-language` flags override config.
@@ -219,6 +220,10 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   (runs sibling `steno hotkey --install` on Hyprland only), `FetchModels`
   (llm.ListModels with current form key), `TestCleanup` (current form
   values). Frontend: `panel/dashboard/frontend/dist/` (vanilla HTML/CSS/JS).
+- `hyprland/` - Hyprland IPC client over `.socket.sock` (no hyprctl
+  spawning): `ActiveWindow`, `Monitors`, `Clients`, `Version`,
+  `FocusWindow`, `SendShortcut`, `Reload`. Lua/classic dispatch dialect
+  cached. `client_linux.go` + `client_other.go` stub + fake-socket tests.
 - `platform/` - environment detection facade: `Info{OS, Session, Desktop,
   CanAutoHotkey, HotkeyNote}`, `Detect()`, `HotkeyDisplay()` (SUPER maps to
   WIN/CMD). Linux env vars in `platform_linux.go`, macOS/Windows stubs in
@@ -252,11 +257,22 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
 - Hyprland-Lua 0.57.2 (this machine): `hl.window_rule` rejects unknown
   fields; valid: float/pin/size/opacity/immediate. Live binds →
   `~/.config/hypr/dms/binds-user.lua` (`conf/custom.lua` not in require
-  chain). Autostart → `conf/autostart.lua` (`hl.on("hyprland.start")` +
-  `hl.exec_cmd`). The compositor `sendshortcut` dispatcher exists only in
-  legacy form and no-ops on this build; there is NO `global` dispatcher
-  (portal hotkey dead-end). `hyprctl` needs the LIVE instance signature
-  (newest dir under `$XDG_RUNTIME_DIR/hypr`; stale dirs sort first).
+  chain). The compositor `sendshortcut` dispatcher exists only in legacy
+  form; there is NO `global` dispatcher (portal hotkey dead-end).
+- **Hyprland IPC** (`steno/hyprland`): runtime code talks to
+  `$XDG_RUNTIME_DIR/hypr/<instance>/.socket.sock` directly, no `hyprctl`
+  spawns. Instance discovery prefers `HYPRLAND_INSTANCE_SIGNATURE` if its
+  dir has a socket, else newest-mtime dir; switches on dial failure.
+  Requests have NO trailing newline (`j/version\n` = unknown request).
+  Queries `j/activewindow`, `j/monitors`, `j/clients`, `j/version` return
+  JSON. Dispatch dialect: Lua form first (`dispatch hl.dsp.focus(...)`,
+  `dispatch hl.dsp.send_shortcut(...)`), classic form if Lua syntax is
+  rejected, cached. Only exact `ok` is success, `warning:` is an error.
+  Event socket `.socket2.sock` is not used yet.
+- **Delivery transport**: `STENO_CHORD=auto|uinput|compositor` (default
+  auto = uinput primary, Hyprland IPC chord fallback, wtype last;
+  compositor = Hyprland IPC only, no `/dev/uinput` access, the Flatpak
+  mode). Never run two transports in one delivery.
 - Wails v2 Linux facts: `BackgroundColour` alpha must be 0 (255 = opaque
   slab under the CSS glass); WindowShow/SetSize from non-main goroutine
   lost/flicker on X11; `runtime.Quit` off main thread = gtk_main_quit
@@ -315,10 +331,10 @@ and [docs/research/overlay-dictation-architecture.md](docs/research/overlay-dict
   [docs/research/flatpak-packaging.md](docs/research/flatpak-packaging.md)):
   dashboard detects other desktops and shows per-desktop hotkey setup steps
   instead of Apply. Still Hyprland-only runtime pieces: clipboard
-  (wl-copy/wl-paste/cliphist), paste chord fallback, focused window lookup
-  and window positioning (hyprctl), `/dev/uinput` udev rule. Flatpak route:
-  bundle engines/wl-clipboard/libsecret/model download, talk to Hyprland IPC
-  sockets directly (avoid hyprctl and uinput in the sandbox), show copyable
+  (wl-copy/wl-paste/cliphist), `/dev/uinput` udev rule. Phase 0 Hyprland
+  IPC client landed (no hyprctl spawns, `STENO_CHORD=compositor` gives a
+  chord path without uinput, see `docs/plan-hyprland-ipc.md`). Flatpak route
+  next: bundle engines/wl-clipboard/libsecret/model download, show copyable
   bind/autostart lines because the sandbox cannot write host config.
   AppImage remains an alternate. Details in the platform and Flatpak docs.
 - **Dashboard modules**: Home + Settings are live (cleanup, dictation,
