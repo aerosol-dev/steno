@@ -43,10 +43,11 @@ func DefaultAutostartFile() string {
 	return filepath.Join(home, ".config", "hypr", "conf", "autostart.lua")
 }
 
-// Install writes (or replaces) the steno managed wiring: the window rules
-// in bindsPath (the hotkey itself is a runtime IPC bind owned by the app),
-// desktop entries, icon and login autostart. Returns the binds block for
-// display.
+// Install writes (or replaces) the steno managed Hyprland window rules in
+// bindsPath (the hotkey itself is a runtime IPC bind owned by the app).
+// The Flatpak is the only app launcher/autostart; host desktop entries,
+// icons and autostart files from older installs are removed. Returns the
+// binds block for display.
 func xdgAutostartFile() string {
 	base, err := os.UserConfigDir()
 	if err != nil {
@@ -55,18 +56,24 @@ func xdgAutostartFile() string {
 	return filepath.Join(base, "autostart", "steno-dashboard.desktop")
 }
 
+// removeHostLaunchers deletes host launcher entries, icon and host login
+// autostart from older dev installs. The Flatpak app owns its own desktop
+// entry/icon; host binaries are dev-only now.
+func removeHostLaunchers(home string) {
+	_ = os.Remove(filepath.Join(home, ".local", "share", "applications", "steno-live.desktop"))
+	_ = os.Remove(filepath.Join(home, ".local", "share", "applications", "steno-dashboard.desktop"))
+	_ = os.Remove(filepath.Join(home, ".local", "share", "applications", "steno-settings.desktop"))
+	_ = os.Remove(filepath.Join(home, ".local", "share", "icons", "hicolor", "scalable", "apps", "steno.svg"))
+	_ = os.Remove(xdgAutostartFile())
+}
+
 // Uninstall removes managed launcher entries, the login autostart entry
 // and legacy managed blocks (bind/rule + old Hyprland autostart). Portal
 // shortcut registrations are session-scoped: killing the resident drops
 // them.
 func Uninstall(bindsPath, autostartPath string) error {
 	home, _ := os.UserHomeDir()
-	desktopFile := filepath.Join(home, ".local", "share", "applications", "steno-live.desktop")
-	_ = os.Remove(desktopFile)
-	_ = os.Remove(filepath.Join(home, ".local", "share", "applications", "steno-dashboard.desktop"))
-	_ = os.Remove(filepath.Join(home, ".local", "share", "applications", "steno-settings.desktop"))
-	_ = os.Remove(filepath.Join(home, ".local", "share", "icons", "hicolor", "scalable", "apps", "steno.svg"))
-	_ = os.Remove(xdgAutostartFile())
+	removeHostLaunchers(home)
 	for _, f := range []string{bindsPath, autostartPath} {
 		raw, err := os.ReadFile(f)
 		if err != nil {
@@ -99,7 +106,6 @@ func Install(bindsPath, autostartPath, exe string, p Parsed) (string, error) {
 		return "", fmt.Errorf("hotkey: executable %s: %w", exe, err)
 	}
 
-	liveBin := filepath.Join(filepath.Dir(exe), "steno-live")
 	// The block owns session WIRING only: window rules live here. The
 	// hotkey itself is bound at runtime over Hyprland IPC (hl.bind) by the
 	// dashboard while the app is open, so it works with no host config
@@ -116,83 +122,9 @@ func Install(bindsPath, autostartPath, exe string, p Parsed) (string, error) {
 		"hl.window_rule({ match = { class = \"steno-dashboard\" }, float = true })\n" +
 		endMarker + "\n"
 
-	// Desktop entries. steno-live is a hidden background helper (NoDisplay)
-	// that still serves the portal router, which resolves the caller's
-	// app_id from a desktop entry matching the executable. The VISIBLE
-	// launcher entry is the dashboard app ("steno") - the single home
-	// window where dictation, settings, and later modules live.
-	home := homeDir()
-	desktopDir := filepath.Join(home, ".local", "share", "applications")
-	if err := os.MkdirAll(desktopDir, 0o755); err != nil {
-		return "", err
-	}
-	desktop := "[Desktop Entry]\n" +
-		"Type=Application\n" +
-		"Name=steno overlay\n" +
-		"GenericName=Dictation bar\n" +
-		"Comment=Resident dictation bar (started by the steno dashboard / hotkey)\n" +
-		"Exec=" + liveBin + "\n" +
-		"Icon=steno\n" +
-		"Terminal=false\n" +
-		"NoDisplay=true\n" +
-		"Categories=AudioVideo;Audio;\n" +
-		"StartupNotify=false\n"
-	desktopPath := filepath.Join(desktopDir, "steno-live.desktop")
-	if err := os.WriteFile(desktopPath, []byte(desktop), 0o644); err != nil {
-		return "", err
-	}
-	// Drop the old separate settings launcher entry - settings is a
-	// module inside the dashboard now.
-	_ = os.Remove(filepath.Join(desktopDir, "steno-settings.desktop"))
-
-	dashboardBin := filepath.Join(filepath.Dir(exe), "steno-dashboard")
-	if _, serr := os.Stat(dashboardBin); serr == nil {
-		ddesktop := "[Desktop Entry]\n" +
-			"Type=Application\n" +
-			"Name=steno\n" +
-			"GenericName=Dictation\n" +
-			"Comment=steno - dictation, settings, and modules\n" +
-			"Exec=" + dashboardBin + "\n" +
-			"Icon=steno\n" +
-			"Terminal=false\n" +
-			"Categories=AudioVideo;Audio;Utility;\n" +
-			"Keywords=speech;voice;transcribe;microphone;steno;dictation;\n" +
-			"StartupNotify=false\n"
-		dpath := filepath.Join(desktopDir, "steno-dashboard.desktop")
-		if err := os.WriteFile(dpath, []byte(ddesktop), 0o644); err != nil {
-			return "", err
-		}
-
-		// Login autostart: the app opens at login and warms the resident
-		// bar (model loaded, hidden), so the hotkey works right away. The
-		// resident bar itself is never autostarted standalone. Linux uses
-		// the XDG autostart spec; macOS/Windows get native autostart when
-		// those facades land.
-		autoFile := xdgAutostartFile()
-		if err := os.MkdirAll(filepath.Dir(autoFile), 0o755); err != nil {
-			return "", err
-		}
-		autoDesktop := "[Desktop Entry]\n" +
-			"Type=Application\n" +
-			"Name=steno\n" +
-			"Comment=Local dictation app (opens the dashboard and warms the dictation bar)\n" +
-			"Exec=" + dashboardBin + "\n" +
-			"Icon=steno\n" +
-			"Terminal=false\n" +
-			"X-GNOME-Autostart-enabled=true\n"
-		if err := os.WriteFile(autoFile, []byte(autoDesktop), 0o644); err != nil {
-			return "", err
-		}
-	}
-
-	// App icon: dark pill + emerald waveform (same shape as the overlay).
-	iconDir := filepath.Join(home, ".local", "share", "icons", "hicolor", "scalable", "apps")
-	if err := os.MkdirAll(iconDir, 0o755); err != nil {
-		return "", err
-	}
-	if err := os.WriteFile(filepath.Join(iconDir, "steno.svg"), []byte(stenoIconSVG), 0o644); err != nil {
-		return "", err
-	}
+	// Keep the Flatpak as the single app entry: drop any host launcher,
+	// icon and host autostart left by older dev installs.
+	removeHostLaunchers(homeDir())
 
 	raw, err := os.ReadFile(bindsPath)
 	if err != nil && !os.IsNotExist(err) {
@@ -242,18 +174,3 @@ func homeDir() string {
 	home, _ := os.UserHomeDir()
 	return home
 }
-
-// stenoIconSVG: the launcher icon - dark glass pill with the emerald
-// waveform, matching the overlay bar.
-const stenoIconSVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect x="2" y="10" width="60" height="44" rx="11" fill="#0d0f13"/>
-  <rect x="2" y="10" width="60" height="44" rx="11" fill="none" stroke="#2a3330" stroke-width="2"/>
-  <g fill="#4edea3">
-    <rect x="15" y="27" width="4" height="10" rx="2"/>
-    <rect x="22" y="21" width="4" height="22" rx="2"/>
-    <rect x="29" y="17" width="4" height="30" rx="2"/>
-    <rect x="36" y="23" width="4" height="18" rx="2"/>
-    <rect x="43" y="28" width="4" height="8" rx="2"/>
-  </g>
-</svg>
-`

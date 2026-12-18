@@ -16,7 +16,7 @@ make build      # bin/steno        (CLI + batch dictation child)
 make daemon     # bin/stenod       (resident daemon - WIP, gated off)
 make panel      # bin/steno-live   (resident dictation bar)
 make dashboard  # bin/steno-dashboard (the steno app: Home + Settings)
-./bin/steno hotkey --install    # Hyprland wiring + XDG login autostart
+./bin/steno hotkey --install    # Hyprland window rules only (Flatpak is the app entry)
 ```
 
 Requires `third_party/toolchain/` (built whisper.cpp - see
@@ -141,8 +141,11 @@ flatpak run org.autoschool.Steno
 The Flatpak bundles the CPU engines, wl-clipboard and the model downloader,
 uses the Hyprland IPC chord (no `/dev/uinput` access needed), and binds the
 hotkey automatically over Hyprland IPC while the app is open (no host
-config edit needed; Settings > Dictation shows an optional copy line to
-start steno at login). Model download from the CLI:
+config edit needed; Settings > Dictation shows an optional copy line or
+autostart file `~/.config/autostart/org.autoschool.Steno.desktop` running
+`flatpak run org.autoschool.Steno`). The Flatpak is the only installed app
+entry: host `steno hotkey --install` writes only Hyprland window rules and
+removes legacy host launcher/autostart files. Model download from the CLI:
 `flatpak run --command=steno org.autoschool.Steno model download`.
 
 ## Other desktops and OSes

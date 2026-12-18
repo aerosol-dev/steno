@@ -35,10 +35,10 @@ running (at login or launched from the launcher) for the hotkey to work.
 Automatic. While the steno app is open it binds the hotkey over Hyprland
 IPC (`hl.bind`, removed on close), including inside Flatpak, so no host
 config edit is needed. Set the hotkey in Settings > Dictation and click
-Apply: this saves `config.hotkey` and re-binds at runtime. On the host,
-`steno hotkey --install` also writes the managed window-rule block into
-`~/.config/hypr/dms/binds-user.lua`, desktop entries, and login autostart
-and reloads Hyprland (then binds the hotkey).
+Apply: this saves `config.hotkey` and re-binds at runtime. Host dev
+`steno hotkey --install` writes only the managed window-rule block into
+`~/.config/hypr/dms/binds-user.lua`, removes legacy host launcher/icon/
+autostart files, reloads Hyprland, then binds the hotkey.
 
 ### Cinnamon (Linux Mint)
 
@@ -80,11 +80,14 @@ native backend will use RegisterHotKey plus SendInput delivery.
 
 ## Login autostart
 
-On Linux, `steno hotkey --install` writes the XDG autostart entry
-`~/.config/autostart/steno-dashboard.desktop` so the steno app opens at
-login. Opening the app warms the resident dictation bar (hidden, model
-loaded). The bar is never autostarted standalone, and `steno hotkey --uninstall`
-removes the autostart entry.
+On Linux the daily install is Flatpak only, so the single app entry is
+`org.autoschool.Steno.desktop`. Login autostart is the Flatpak: either
+create `~/.config/autostart/org.autoschool.Steno.desktop` with
+`Exec=flatpak run org.autoschool.Steno` or copy the optional Hyprland
+autostart line from Settings > Dictation. Opening the app warms the
+resident dictation bar (hidden, model loaded). The bar is never
+autostarted standalone. Host dev `steno hotkey --install` no longer writes
+host launcher/autostart files (it removes old copies instead).
 
 Other OSes will use their native startup mechanism (macOS `LaunchAgents`,
 Windows Run key or Startup folder) behind the same app-opens-then-warms-bar
@@ -130,9 +133,11 @@ ported:
   engines, wl-clipboard, model download in the sandbox, Hyprland IPC chord
   with no uinput). Build and run steps:
   [../packaging/flatpak/README.md](../packaging/flatpak/README.md). Inside
-  Flatpak the hotkey is bound automatically over Hyprland IPC while the
-  app is open; Settings Dictation shows only an optional copyable login
-  autostart line because the sandbox cannot write host config. See
+  Flatpak is the only app entry and binds the hotkey automatically over
+  Hyprland IPC while the app is open; Settings Dictation shows only an
+  optional copyable login autostart line because the sandbox cannot write
+  host config. Host `steno hotkey --install` writes window rules only and
+  strips legacy host entries. See
   [research/flatpak-packaging.md](research/flatpak-packaging.md) and
   [plan-hyprland-ipc.md](plan-hyprland-ipc.md). Flathub publication and
   X11 backends remain future work; AppImage is an alternate.

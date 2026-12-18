@@ -30,8 +30,10 @@ shortcut works out of the box inside the Flatpak sandbox. You can change
 the hotkey in Settings > Dictation and click Apply.
 
 To start the app at login, add the autostart line shown in Settings >
-Dictation to your Hyprland config (the sandbox cannot write host config),
-or run:
+Dictation to your Hyprland config, create
+`~/.config/autostart/org.autoschool.Steno.desktop` with
+`Exec=flatpak run org.autoschool.Steno` (the sandbox cannot write host
+config), or run:
 
 ```bash
 flatpak run --command=steno org.autoschool.Steno hotkey --install

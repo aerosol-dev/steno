@@ -64,17 +64,21 @@ network or login; auto-school auth/ingest is an optional outbound seam later
 [docs/meetings.md](docs/meetings.md).
 
 **Phase 1 (dictation) WORKING - the steno app owns the resident bar.**
-`steno-dashboard` (the app, "Home" plus Settings) is the visible launcher
-entry and the XDG login autostart entry
-(`~/.config/autostart/steno-dashboard.desktop`). Opening it warms the
-resident bar (`steno-live`) hidden (model loaded, socket up). Closing the
-app stops the bar. The bar never runs standalone, and bar ✕ stops only
-the bar (Home stays open, toggle off). Hotkey SUPER+SHIFT+D opens
-dictation while the app is running: `steno record` sends
-`livecontrol.SendToggle` over `$XDG_RUNTIME_DIR/steno/live.sock`, and does
-nothing when the app is not running. The Hyprland autostart block is
-retired (installer strips legacy copies). steno-live.desktop is hidden as
-a portal helper, steno.svg is the icon, bar window rule float+pin.
+Daily install is **Flatpak only** (`org.autoschool.Steno`, the only
+launcher entry). Host `steno-dashboard` binaries are dev-only now; host
+`steno hotkey --install` writes only the Hyprland window-rule block and
+removes legacy host launcher/icon/autostart files. Login autostart is the
+Flatpak: `~/.config/autostart/org.autoschool.Steno.desktop` runs
+`flatpak run org.autoschool.Steno` (or the optional Hyprland autostart
+line copied from Settings). Opening the app warms the resident bar
+(`steno-live`) hidden (model loaded, socket up). Closing the app stops the
+bar. The bar never runs standalone, and bar ✕ stops only the bar (Home
+stays open, toggle off). Hotkey SUPER+SHIFT+D opens dictation while the
+app is running: `steno record` sends `livecontrol.SendToggle` over
+`$XDG_RUNTIME_DIR/steno/live.sock`, and does nothing when the app is not
+running. The Hyprland autostart block is retired (installer strips legacy
+copies). steno-live.desktop is hidden as a portal helper inside Flatpak,
+steno.svg is the icon, bar window rule float+pin.
 
 - **Live preview** (shared `live/`): ticks 200ms, min-new 0.15s, stable-2
   commit, word-by-word UI reveal. VAD is ADAPTIVE: threshold =
@@ -322,14 +326,16 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   system WAVs + SQLite session row + final ASR), `meet transcribe`,
   `hotkey --install|--uninstall`
   (host: managed window-rule block in `dms/binds-user.lua`, legacy static
-  bind strip, desktop entry + icon, login autostart, reload, then runtime
-  bind; Flatpak: runtime bind for this session + prints optional autostart
-  line, uninstall clears + prints instructions), `version`, `config`, `say`,
+  bind strip, removes legacy host desktop/icon/autostart files, reload,
+  then runtime bind; Flatpak: runtime bind for this session + prints
+  optional autostart line, uninstall clears + prints instructions),
+  `version`, `config`, `say`,
   `capture`, `asr-check`, `model download`, `live-demo`. `cmd/stenod` -
   daemon (gated WIP).
 - `internal/record` - lockfile + SpawnChild + StopOverlayChild (signal 36
-  fallback); `internal/hotkey` (installer window rules/desktop entries/
-  autostart + `runtime_linux.go`: `EnsureRuntimeBind` / `ClearRuntimeBind`
+  fallback); `internal/hotkey` (installer window rules + legacy host
+  launcher/autostart cleanup; Flatpak owns the app entry + `runtime_linux.go`:
+  `EnsureRuntimeBind` / `ClearRuntimeBind`
   over Hyprland IPC, skips a combo already owned by a legacy static or
   user bind, only removes its `steno dictation (app)` description; runtime
   stubs off Linux), `internal/clipboard`.
@@ -383,8 +389,9 @@ make test|vet   # all packages
 make dev        # 1s watcher rebuilding all binaries (docs/dev-loop.md)
 ```
 
-Run: launch the resident `steno-live` (autostart at login, launcher entry
-"steno", or `setsid bin/steno-live &`); hotkey SUPER+SHIFT+D toggles
+Run (daily): `flatpak run org.autoschool.Steno` or the single "steno"
+launcher entry (host dev binary: `setsid bin/steno-dashboard &`); hotkey
+SUPER+SHIFT+D toggles
 dictation (bind → `steno record`). Socket:
 `echo '{"cmd":"status"}' | socat - UNIX-CONNECT:$XDG_RUNTIME_DIR/steno/live.sock`
 (`start`/`finish`/`toggle`/`cancel`/`resize`/`status`/`quit`).
