@@ -1,0 +1,201 @@
+# Live dictation preview — internals, tuning, failure modes
+
+How the steno overlay turns microphone audio into the live, word-by-word
+preview (and the final transcript), with every constant, the bugs that
+shaped it, and how to diagnose it. Code lives in [`live/live.go`](../live/live.go)
+(tests: [`live/live_test.go`](../live/live_test.go)); the overlay wiring is in
+[`panel/app.go`](../panel/app.go). Architecture context:
+[docs/research/overlay-dictation-architecture.md](research/overlay-dictation-architecture.md).
+
+## Data flow
+
+```
+pw-record (16 kHz mono s16le, raw PCM on stdout)
+  → audio.Stream.ReadChunk  (panel feed goroutine, 8 KB chunks, ~25 Hz level events)
+    → live.Session.Feed(pcm)            appends to s.pcm under s.mu
+      → live.Session.tick() every 200 ms (ticker goroutine)
+        → decode → strip overlap → stable-commit → OnUpdate(snapshot) → panel emits "live" event → UI renders words
+finish hotkey → live.Session.Stop()
+  → VAD segmentation of the WHOLE recording → decode each speech piece → final text
+```
+
+`Session.Stop()` halts the tick loop, waits for any in-flight tick, then
+re-decodes the whole recording (full accuracy — preview text never degrades
+the final result).
+
+## Constants (`live/live.go`)
+
+| Constant | Value | Meaning |
+| --- | --- | --- |
+| `liveTick` | 200 ms | ticker cadence (was 900 → 350 → 200) |
+| `liveMinNew` | 0.15 s | fresh audio required since last commit before a tick decodes |
+| `liveOverlap` | 1 s | re-decoded audio behind the confirmed edge (context for the next decode) |
+| `liveStableN` | 2 | tail must be identical across this many consecutive ticks to commit |
+| `liveWindow` | 6 | legacy — not referenced by the code |
+| `voiceFrameBytes` | 640 | 20 ms s16 mono @ 16 kHz (one VAD frame) |
+| `voiceFrameRMS` | 0.006 | absolute minimum voiced threshold (≈197 of int16 32768) |
+| `voiceFloorMult` | 2.2 | adaptive threshold = noise floor × this |
+| `voiceFloorSec` | 10 | window over which the noise floor is estimated |
+| `minVoicedFrames` | 8 | merged speech segment must contain ≥8 voiced frames (160 ms) else it's a noise blip |
+
+## VAD — adaptive voiced threshold
+
+A 20 ms frame is **voiced** when its RMS exceeds a threshold that is NOT
+fixed:
+
+```
+noiseFloor = p10( frame RMS over the last voiceFloorSec (10 s) of audio )
+threshold  = max( voiceFrameRMS (0.006), noiseFloor × voiceFloorMult (2.2) )
+```
+
+Why adaptive: real mic noise floors vary wildly by setup and moment —
+measured **50–120** RMS in a quiet room, **300–390** with fans/ambient. A
+fixed 0.006 (197) threshold sat *below* the second case → every frame
+counted as voiced → silence trimming never fired → pauses went to the model
+→ Parakeet hallucinated into them (see Failure modes).
+
+For the 300–390 floor session, the adaptive threshold came out ≈ 610; real
+speech frames were 600–2500.
+
+### `voicedFrames(pcm, thresh) int`
+Counts 20 ms frames whose RMS exceeds `thresh` (`frameRMS` helper on
+`voiceFrameBytes` chunks).
+
+### `speechSegments(pcm, rate, thresh) []speechSpan`
+Splits PCM into speech pieces (returns byte-offset spans `{start, end}`):
+
+1. mark 20 ms frames voiced when `frameRMS > thresh`
+2. each voiced run is padded **8 frames (160 ms)** each side and merged
+   with the next run when they are **≤ 25 frames (500 ms)** apart
+   (`pad = 8`, `maxGap = 25`)
+3. merged runs with **< `minVoicedFrames` (8) voiced frames** are dropped —
+   a single frame padded to ~400 ms decoded as "Yeah." in real audio
+
+Returns `nil` when nothing is voiced.
+
+## Tick algorithm (`Session.tick`)
+
+1. **Gate — fresh audio**: if `total - confirmedBytes < bps*liveMinNew`
+   (0.15 s) → return.
+2. **Window**: `window = pcm[max(0, confirmedBytes - bps*liveOverlap):]`
+   (1 s of overlap behind the confirmed boundary + all newer audio).
+3. **Threshold + gate**:
+   `thresh := voiceThreshold(window, rate)` (adaptive, above)
+   `vf := voicedFrames(window, thresh)` — if `vf < 3` → return (silence gate).
+4. **Trim + decode**: `pieces := speechSegments(window, rate, thresh)`;
+   decode each piece `window[piece.start:piece.end]` with the transcriber;
+   join segment texts with spaces. Track `lastSpeechEnd = piece.end` of the
+   last decoded piece. If no pieces / no text → return.
+5. **Overlap strip**: `text = stripOverlapPrefix(text, confirmedText)`.
+6. **Onset blip guard**: if `confirmedText == "" && vf < 8 &&
+   len(fields(text)) <= 1` → return (a lone word from <160 ms drained as a
+   hallucination of the speech attack, e.g. "Yeah." before real words).
+7. **Stabilization / commit** (under lock):
+   - `if text == lastTail { stable++ } else { stable = 0 }`; `lastTail = text`
+   - `commit := stable >= liveStableN` (**no sentence-punctuation shortcut!**)
+   - snapshot = `confirmedText + " " + text`
+   - on commit: `confirmedText += " " + text`;
+     **`confirmedBytes = start + lastSpeechEnd`** (end of the last *speech*
+     piece — NOT `total`)
+8. `OnUpdate(snapshot)` → panel emits the `live` event → UI word-diff render.
+
+### Overlap stripping (`stripOverlapPrefix`)
+
+Compares the tail's first words with confirmed's last words (up to **12**
+words, longest match first). Words are normalized by `normWord`: lowercase +
+trim surrounding punctuation `.,!?;:"'()[]{}…—–-` + tolerate a trailing
+plural `s` (`len > 3`, not `ss`) — re-decodes flip "thing" ↔ "things" at the
+boundary. Stripped words are returned without the prefix.
+
+## Final transcript (`Session.Stop`)
+
+1. stop ticker, wait for in-flight tick.
+2. `all := clone(s.pcm)`; fallback = `confirmedText`.
+3. `pieces := speechSegments(all, rate, voiceThreshold(all, rate))`
+   — no voiced audio at all → return fallback (never decode silence).
+4. decode each piece at full accuracy, join texts; empty → fallback.
+
+So silence gaps never reach the model in the final pass either.
+
+## Failure modes we hit (and the fixes)
+
+| Symptom | Cause | Fix |
+| --- | --- | --- |
+| Preview appends **"Yeah." / "Thank you." / "Thanks for watching." / "Продолжение следует…"** at pauses or onset | Parakeet hallucinates on near-silence/noise. Noise-floor session (RMS 300–390) was above the fixed 0.006 threshold → no silence trimming; fixed-gate couldn't help | adaptive threshold (p10×2.2) + `speechSegments` trimming in ticks and final + `minVoicedFrames` blip filter |
+| **"Steno" at onset replaced by "Yeah."** flashing | first partial decode of the speech attack | onset blip guard (vf < 8 & 1 word → wait a tick) |
+| **Duplicate words in preview** ("The panel. must be. The panel must transcribe. this.") | commit rule included `endsWithSentence(text)`: Parakeet punctuates PARTIAL decodes ("The panel.", "must be.") → every such partial was committed immediately, freezing garbage into the append-only confirmed prefix; later re-decodes differed → strip couldn't match → re-appended | commit ONLY on `stable >= 2`; `endsWithSentence` removed (regression test `TestProgressivePartialsNeverDuplicate`) |
+| **"Yeah." appended right after committing a sentence** ("…staying out. Yeah.") | commit set `confirmedBytes = total` — often mid-pause; next window's 1 s overlap started mid-word and decoded the 0.4 s fragment as "Yeah." | commit boundary = `start + lastSpeechEnd` (end of last speech piece) |
+| **double double / "thing. The wrong things."** | overlap strip compared RAW tail vs LOWERCASED confirmed (capital at edge broke the match) and capped at 4 words (1 s overlap can be 5–6 words) | normalized comparison (`normWord`), cap 12, plural tolerance |
+| **"Thanks for a lot watching" / "staying out"** for "Steno" | Parakeet 0.6b accuracy limit (rare proper nouns, disfluent speech) — not a pipeline bug | future: LLM cleanup profile (DESIGN.md phase 1) with context; hotword support |
+
+### Measured evidence (2026-12-17)
+
+- 1 s random noise ±50 → Parakeet says `Yeah.`; 0.5–1 s ambient room slice
+  → `Yeah.` / `Thank you.`; digital zero silence → `no speech detected`.
+- Real session decode of paused audio (saved via `STENO_SAVE_AUDIO=1`):
+  noise floor frames 230–530 RMS (median ~383); speech 600–2500.
+  - fixed 0.006 (197) threshold: **0** frames could be called silent.
+  - adaptive p10×2.2 → threshold ≈ 500–610 → clean pause detection; per-segment
+    re-decode of that recording: 6 speech runs, one noise blip at 15.1–15.5 s
+    (1 voiced frame) decoded "Yeah." → dropped by `minVoicedFrames`.
+- Replay of that saved session through the fixed pipeline: preview shows
+  only progressive refinement ("This is a test." → "This is a test of …
+  staying out."), no Yeah/Thank you/Продолжение; final = full-decode text.
+
+## Diagnostics & knobs
+
+| Knob | Where | Effect |
+| --- | --- | --- |
+| `STENO_TICK_LOG=0` | panel env | disables `tick +Xms: "<snapshot>"` lines in `live.log` (default ON, `STENO_TICK_LOG` != "0") |
+| `STENO_SAVE_AUDIO=1` | panel env | on session finish writes the recording to `$XDG_RUNTIME_DIR/steno/last-<HHMMSS>.wav` (16 kHz mono s16) and logs `saved diagnostic audio: <path> (<n> bytes)` |
+| `STENO_GRACE_MS=<int>` | panel env | delivery grace before the paste chord (default 200 ms) |
+| `STENO_PORTAL_HOTKEY=1` | panel env | try the dormant GlobalShortcuts portal hotkey (needs Hyprland-Lua `global` dispatcher — not on 0.57.2) |
+
+`live.log` (`$XDG_RUNTIME_DIR/steno/live.log`) lines to know:
+
+```
+capture started, target="" (+0s)            — session start latency
+live session ready, drained N buffered bytes (+0s)
+first live update at +Xms: "..."            — first preview latency
+tick +Xms: "..."                            — every subsequent snapshot (STENO_TICK_LOG)
+finish signal, recording lasted Xs, N bytes fed
+saved diagnostic audio: ...                 — when STENO_SAVE_AUDIO=1
+final transcript: N chars: "..."
+delivered ok (chord terminal=false)
+```
+
+### Replaying a saved session offline (how the fixes were validated)
+
+Write a tiny main that reads the wav `data` chunk (skip 44-byte header +
+any chunks), loads `engine/parakeet` (`parakeet.New(modelPath, "en")` →
+`eng.Load` → `eng.StartLive(live.Callbacks{OnUpdate: ...})`), feeds it in
+640-byte (20 ms) chunks with a `time.Sleep(20*time.Millisecond)` loop, then
+prints `sess.Stop()`. Build/run with `make`'s cgo env (`CGO_CFLAGS`/
+`CGO_LDFLAGS` pointing at `third_party/toolchain`). This reproduces the exact
+tick-by-tick snapshots a live session would show.
+
+## Tests (`live/live_test.go`)
+
+- `TestFirstWordsAppearQuickly` — fake instant transcriber; first preview
+  within 900 ms (currently ~0.2 s) of a 200 ms tick + 0.15 s min-new.
+- `TestSilenceGateBlocksHallucinations` — silence must not call Transcribe
+  at all.
+- `TestSpeechSegmentsSplitsOnLongSilence` — 0.5 s tone + 1 s silence + 0.5 s
+  tone → 2 spans; pure silence → nil.
+- `TestFinalDecodeDropsSilenceGaps` — fake tx that hallucinates "Yeah." when
+  a >0.35 s pause is in the audio; segmented Stop returns "hello hello".
+- `TestProgressivePartialsNeverDuplicate` — progressive punctuated partials
+  ("The.", "The panel.", …) must never produce a snapshot with repeated
+  words (old sentence-commit bug).
+- `TestLiveTickTrimsTrailingSilence` — fake tx appends "Yeah." when audio
+  ends with >250 ms silence; live snapshots contain no "Yeah.".
+- `TestStripOverlapPrefixLongAndNormalized`,
+  `TestStripOverlapKeepsWhenNoMatch` — overlap edge cases (5- and 12-word
+  overlaps, capitalization/punctuation, no match).
+
+## Related
+
+- [DESIGN.md](../DESIGN.md) — phases; cleanup profile (LLM) for accuracy.
+- [docs/research/overlay-dictation-architecture.md](research/overlay-dictation-architecture.md)
+  — how other dictation tools structure the same loop.
+- [AGENTS.md](../AGENTS.md) — session handbook, layout, runtime facts.

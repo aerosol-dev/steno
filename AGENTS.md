@@ -14,6 +14,7 @@
 | [DESIGN.md](DESIGN.md) | Identity/personas (Personal + Managed), platform matrix, architecture, flows (dictation, meetings, AI layer), Local API, Ingest v2 contract, **phasing + acceptance**, v1 scope, decisions log (grill 2026-12-15). |
 | [README.md](README.md) | What steno is, quickstart on this machine, using it, build commands. |
 | [docs/dev-loop.md](docs/dev-loop.md) | `make dev` watcher (rebuilds ~1s after a `.go` save), pre-commit hook scope. |
+| [docs/live-preview.md](docs/live-preview.md) | Live preview internals: every constant (liveTick/Z, overlap, stable-N), adaptive VAD (`voiceThreshold` = max(0.006, p10×2.2), `speechSegments` spans, minVoicedFrames), tick/commit algorithm, `Stop()` VAD-segmented final decode, failure modes table (Yeah/Thank you/Продолжение hallucinations, duplicate preview, commit-boundary fragment), diagnostics (`STENO_TICK_LOG`, `STENO_SAVE_AUDIO`, wav replay), test list. |
 | [docs/research/overlay-dictation-architecture.md](docs/research/overlay-dictation-architecture.md) | Survey of hyprwhspr / whisper-overlay / OpenHyprWhisper / SwayOSD: resident daemon + resident overlay, layer-shell overlays, delivery ladder, FIFO/socket IPC, hotkey patterns; recommended architecture for steno. |
 | [docs/research/cf-ai-gateway-notes.md](docs/research/cf-ai-gateway-notes.md) | Cloudflare AI Gateway endpoints/auth/caching; when it wins (managed flow) vs direct provider (latency-sensitive dictation). Read before touching AI routing. |
 | [docs/research/go-speech-standards-cheatsheet.md](docs/research/go-speech-standards-cheatsheet.md) | Layout/config/logging/cgo/testing conventions from peer Go speech projects. |
@@ -32,12 +33,16 @@ dictates: `steno record` → `livecontrol.SendToggle` over
 `$XDG_RUNTIME_DIR/steno/live.sock` (never spawns/closes; when the resident
 isn't running the socket doesn't exist and the press does nothing).
 
-- **Live preview** (shared `live/`): ticks 200ms, min-new 0.15s, silence
-  gate (≥3 × 20ms frames above 0.006 RMS — stops Parakeet hallucinations
-  like "Yeah."/"Thank you." on noise), normalized overlap strip up to 12
-  words (stops duplicated words), stable-2 commit, word-by-word UI reveal.
-  First preview ~0.2–0.5s. `live.Stop()` re-decodes the ENTIRE recording
-  for the final text (full accuracy).
+- **Live preview** (shared `live/`): ticks 200ms, min-new 0.15s, stable-2
+  commit, word-by-word UI reveal. VAD is ADAPTIVE: threshold =
+  max(0.006, p10(frame RMS over last 10s) × 2.2), speech pieces trimmed
+  (speechSegments: 160ms pad, 500ms merge gap, ≥8 voiced frames or
+  dropped as noise blip) in BOTH ticks and the final decode; commit
+  boundary = end of last speech piece; overlap strip normalized (up to
+  12 words, plural-tolerant); onset blip guard for lone first words.
+  First preview ~0.2–0.5s. `live.Stop()` VAD-segments then re-decodes the
+  WHOLE recording for the final text (full accuracy). Details + failure
+  modes: [docs/live-preview.md](docs/live-preview.md).
 - **Delivery**: clipboard-ONLY (letter-typing retired after a held
   SUPER+SHIFT + synthetic letters fired Hyprland binds = session logout).
   `wl-copy` → **200ms grace** (`STENO_GRACE_MS` env override) → one uinput
@@ -131,7 +136,8 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   `paste/` (focused-window queries + focus dispatch), `uinput/` (virtual
   keyboard + paste chord), `internal/clipboard/` (wl-copy, cliphist,
   chord injection), `internal/hotkey/` (Hyprland binds + portal client).
-- `live/` — shared streaming loop (ticks, silence gate, overlap strip,
+- `live/` — shared streaming loop (ticks, adaptive VAD, silence gate,
+  overlap strip,
   stable commits, final full decode). Imported by panel and engines.
 - `livecontrol/` — the overlay control socket protocol (public; used by
   both `cmd/steno` and `panel`).
@@ -215,10 +221,10 @@ and [docs/research/overlay-dictation-architecture.md](docs/research/overlay-dict
   delivery/grace, hotkey), later history/meetings/agents. Needs a public
   settings/config seam between the dashboard, `steno-live`, and the CLI.
 - **Filler-word cleanup** (`cleanup.fillers`): remove um/uh/er/hmm etc.
-  from the final transcript (config toggle, dashboard UI). Also consider
-  VAD tuning (currently 0.006 RMS × 3 frames of 20ms) — brief one-word
-  hallucinations ("Yeah.") can still flash at speech onset; a
-  speech-duration gate on the first preview would help.
+  from the final transcript (config toggle, dashboard UI). Accuracy
+  limits left are Parakeet 0.6b quality (proper nouns: "Steno" →
+  "staying out"), not pipeline — see
+  [docs/live-preview.md](docs/live-preview.md) failure-modes table.
 - Layer-shell overlay: implement a **phase-2 standalone GTK overlay** (no
   Wails): gtk-layer-shell, layer OVERLAY, keyboard NONE, anchors TOP,
   namespace `steno` — client-sized so expand-down works, never steals
