@@ -28,7 +28,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode/utf8"
 
 	"steno"
 )
@@ -226,7 +225,13 @@ func (s *Session) tick() {
 	}
 	s.lastTail = text
 
-	commit := s.stable >= liveStableN || endsWithSentence(text)
+	// Commit ONLY when the tail is identical across consecutive ticks.
+	// (The previous rule ALSO committed on sentence-final punctuation —
+	// but Parakeet punctuates PARTIAL decodes ("The panel.", "must be."),
+	// freezing every partial into the confirmed prefix; later re-decodes
+	// differed and couldn't strip it → duplicated preview text and a
+	// stuck "Yeah." at the start.)
+	commit := s.stable >= liveStableN
 	snapshot := strings.TrimSpace(s.confirmedText + " " + text)
 	if commit {
 		s.confirmedText = strings.TrimSpace(s.confirmedText + " " + text)
@@ -351,22 +356,4 @@ func speechSegments(pcm []byte, rate int) [][]byte {
 		out = append(out, pcm[r.a*frameBytes:(r.b+1)*frameBytes])
 	}
 	return out
-}
-
-// endsWithSentence reports whether text looks finished: sentence-final
-// punctuation (whisper emits punctuation in the source language; these are
-// the common ones).
-func endsWithSentence(text string) bool {
-	t := strings.TrimRight(text, " \t\n")
-	if t == "" {
-		return false
-	}
-	// Decode the last RUNE — byte indexing breaks on multi-byte punctuation
-	// ('。' is three bytes in UTF-8).
-	r, _ := utf8.DecodeLastRuneInString(t)
-	switch r {
-	case '.', '!', '?', '。', '！', '？':
-		return true
-	}
-	return false
 }

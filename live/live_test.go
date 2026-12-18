@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/binary"
 	"math"
+	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -195,4 +197,69 @@ func TestFinalDecodeDropsSilenceGaps(t *testing.T) {
 	if got != "hello hello" {
 		t.Fatalf("final = %q, want %q (silence gaps must be cut before decode)", got, "hello hello")
 	}
+}
+
+// progressiveTx mimics the real model on growing partial windows: each
+// call returns a progressively longer prefix of the utterance, punctuated
+// as sentence fragments ("The.", "The panel.", …) — the exact pattern
+// that used to trigger commit-on-sentence and freeze duplicated garbage
+// into the confirmed prefix.
+type progressiveTx struct {
+	mu    sync.Mutex
+	calls int
+}
+
+func (p *progressiveTx) Transcribe(context.Context, []byte, steno.AudioFormat) (steno.Transcript, error) {
+	p.mu.Lock()
+	p.calls++
+	k := p.calls
+	p.mu.Unlock()
+	words := []string{"The", "panel", "must", "transcribe", "this", "sentence"}
+	if k > len(words) {
+		k = len(words)
+	}
+	text := strings.Join(words[:k], " ") + "."
+	return steno.Transcript{Text: text, Segments: []steno.Segment{{Text: text}}}, nil
+}
+
+// TestProgressivePartialsNeverDuplicate: snapshots must never contain a
+// word twice (the old sentence-commit turned "The panel.", "must be." …
+// into "The panel. must be. The panel must transcribe…").
+func TestProgressivePartialsNeverDuplicate(t *testing.T) {
+	updates := make(chan string, 64)
+	sess, err := Start(&progressiveTx{}, 16000, Callbacks{OnUpdate: func(s string) {
+		select {
+		case updates <- s:
+		default:
+		}
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() {
+		chunk := tonePCM(0.02)
+		for i := 0; i < 120; i++ { // 2.4s
+			sess.Feed(chunk)
+			time.Sleep(20 * time.Millisecond)
+		}
+	}()
+	time.Sleep(2600 * time.Millisecond)
+	close(updates)
+	var last string
+	n := 0
+	for s := range updates {
+		n++
+		last = s
+		low := strings.ToLower(s)
+		if strings.Count(low, "panel") > 1 || strings.Count(low, "must") > 1 || strings.Count(low, "the") > 1 {
+			t.Fatalf("duplicated words in snapshot %d: %q", n, s)
+		}
+	}
+	if n == 0 {
+		t.Fatal("no updates emitted")
+	}
+	if !strings.HasPrefix(last, "The panel must transcribe this sentence") {
+		t.Fatalf("final snapshot = %q", last)
+	}
+	sess.Stop()
 }
