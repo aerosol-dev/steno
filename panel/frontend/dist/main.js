@@ -97,7 +97,7 @@ drawWave();
 
 // ── phase handling ───────────────────────────────────────────
 const LABELS = {
-  loading: 'loading', recording: 'live', finalizing: 'finalizing',
+  loading: 'loading', recording: 'steno', finalizing: 'finalizing',
   done: 'delivered', error: 'error', idle: 'steno',
 };
 
