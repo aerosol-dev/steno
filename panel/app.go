@@ -83,11 +83,12 @@ func vadSensitivity() float64 {
 type phase string
 
 const (
-	phaseIdle       phase = "idle" // hidden
-	phaseLoading    phase = "loading"
-	phaseRecording  phase = "recording"
-	phaseFinalizing phase = "finalizing"
-	phaseDone       phase = "done"
+	phaseIdle      phase = "idle" // hidden
+	phaseLoading   phase = "loading"
+	phaseRecording phase = "recording"
+	phaseFinishing phase = "finishing" // final decode running
+	phaseCleaning  phase = "cleaning"  // LLM cleanup running
+	phaseDone      phase = "done"
 )
 
 // App is the Wails-bound overlay controller. One process, many sessions.
@@ -496,6 +497,10 @@ func (a *App) startSession(target, device string) {
 		a.endSession()
 		return
 	}
+	// Tell the UI right away that finishing started: the final decode and
+	// optional LLM cleanup take a while, and the label should show what is
+	// happening while the last preview text stays on screen.
+	a.setPhase(phaseFinishing)
 	liveLog("finish signal, recording lasted %v, %d bytes fed", time.Since(a.start).Round(time.Millisecond), fedBytes.Load())
 
 	if _, err = stream.Stop(); err != nil {
@@ -515,7 +520,6 @@ func (a *App) startSession(target, device string) {
 	// loop and WAITS for any in-flight tick before decoding. The model
 	// context is never used concurrently.
 	text := sess.Stop()
-	a.setPhase(phaseFinalizing)
 	a.finalText(text)
 }
 
@@ -529,7 +533,6 @@ func (a *App) finalText(text string) {
 
 	text = strings.TrimSpace(text)
 	liveLog("final transcript: %d chars: %q", len(text), text)
-	a.setPhase(phaseDone)
 	if text == "" {
 		a.notifyError("nothing heard - recording discarded")
 		time.Sleep(900 * time.Millisecond)
@@ -537,10 +540,18 @@ func (a *App) finalText(text string) {
 		return
 	}
 
+	// Show the complete raw final transcript in the bar before cleanup
+	// (the live ticks may have missed trailing words when finish was hit).
+	a.emit("live", text)
+
 	// OPTIONAL LLM CLEANUP (config: cleanup.enabled + llm profile assignment,
 	// BYOK - key from keyring or profile key_env). Removes filler words,
 	// fixes punctuation with sentence context. On any failure the raw
-	// transcript is delivered unchanged.
+	// transcript is delivered unchanged. The UI says "cleaning up" while
+	// the network call runs.
+	if cleanupEnabled() {
+		a.setPhase(phaseCleaning)
+	}
 	if cleaned, err := a.cleanupText(text); err != nil {
 		liveLog("cleanup skipped/failed (raw text delivered): %v", err)
 	} else if cleaned != "" {
@@ -569,6 +580,7 @@ func (a *App) finalText(text string) {
 	}
 	clipboard.ScheduleAfterlife(prev, text)
 
+	a.setPhase(phaseDone)
 	a.emit("done", map[string]string{"text": text, "pasted": "pasted"})
 	liveLog("delivered ok (chord terminal=%v)", term)
 	time.Sleep(650 * time.Millisecond)
@@ -789,7 +801,7 @@ func (a *App) previewSession() {
 	}
 	emit("live", map[string]string{"confirmed": strings.Join(sentence, " "), "partial": ""})
 
-	emit("state", map[string]string{"phase": "finalizing"})
+	emit("state", map[string]string{"phase": "finishing"})
 	emit("wave", flatBars())
 	time.Sleep(1400 * time.Millisecond)
 
@@ -859,6 +871,13 @@ func saveDiagnosticAudio(pcm []byte) {
 	liveLog("saved diagnostic audio: %s (%d bytes)", p, len(pcm))
 }
 
+// cleanupEnabled reports whether the optional LLM cleanup pass will run,
+// so the UI can show the cleaning phase before the request starts.
+func cleanupEnabled() bool {
+	cfg, err := config.Load("")
+	return err == nil && cfg.Cleanup.Enabled
+}
+
 // cleanupText runs the optional LLM cleanup pass over the final transcript.
 // Returns ("", nil) when cleanup is disabled. Secrets resolve at use time:
 // the profile's key_env variable first, then the OS keyring (account
@@ -891,7 +910,9 @@ func (a *App) cleanupText(text string) (string, error) {
 		return "", fmt.Errorf("no API key for profile %q (set it in steno settings)", profile.Name)
 	}
 	liveLog("cleanup via %s model %s (profile %s, key from %s)", profile.URL, profile.Model, profile.Name, source)
-	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
+	// Long notes can take 10s+ at the endpoint; 12s timed out on a 338-char
+	// transcript. Give cleanup plenty of room (the UI shows "cleaning up").
+	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	defer cancel()
 	out, err := llm.Clean(ctx, profile.URL, profile.Model, key, text)
 	if err != nil {

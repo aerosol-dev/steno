@@ -59,7 +59,8 @@ body {
 }
 #dot.loading   { background: var(--amber);  animation: breathe 1.6s ease-in-out infinite; }
 #dot.recording { background: var(--accent); box-shadow: 0 0 10px var(--accent-dim); animation: pulse 1.5s ease-in-out infinite; }
-#dot.finalizing{ background: var(--accent); animation: pulse 0.7s ease-in-out infinite; }
+#dot.finishing{ background: var(--accent); animation: pulse 0.7s ease-in-out infinite; }
+#dot.cleaning { background: var(--amber);  animation: pulse 1.1s ease-in-out infinite; }
 #dot.done      { background: var(--accent); }
 #dot.error     { background: var(--err); }
 #dot.idle      { background: var(--dim); }

@@ -1,5 +1,5 @@
 // steno-live overlay UI: one fixed expanded bar, phases (loading → recording
-// → finalizing → done → idle), driven by backend events.
+// → finishing → cleaning → done → idle), driven by backend events.
 //
 // Transcript: word-by-word diff rendering. Words that survive a re-decode
 // keep their DOM spans (no re-animation); NEW words materialize (fade/slide
@@ -68,7 +68,7 @@ function retarget() {
       const wiggle = 0.75 + 0.25 * Math.sin(t + i * 1.7);
       return Math.max(0.08, Math.min(1, liveLevel * wiggle));
     });
-  } else if (phase === 'finalizing') {
+  } else if (phase === 'finalizing' || phase === 'finishing' || phase === 'cleaning') {
     targets = targets.map(() => 0.06);
   } else {
     targets = targets.map((_, i) => 0.12 + 0.06 * Math.sin(Date.now() / 500 + i));
@@ -97,8 +97,8 @@ drawWave();
 
 // ── phase handling ───────────────────────────────────────────
 const LABELS = {
-  loading: 'loading', recording: 'steno', finalizing: 'finalizing',
-  done: 'delivered', error: 'error', idle: 'steno',
+  loading: 'loading', recording: 'steno', finishing: 'finishing',
+  cleaning: 'cleaning up', done: 'delivered', error: 'error', idle: 'steno',
 };
 
 function setPhase(p) {
@@ -106,8 +106,8 @@ function setPhase(p) {
   phase = p;
   dotEl.className = p;
   phaseEl.textContent = LABELS[p] || p;
-  phaseEl.classList.toggle('rec', p === 'recording' || p === 'finalizing');
-  barEl.classList.toggle('recording', p === 'recording' || p === 'finalizing');
+  phaseEl.classList.toggle('rec', p === 'recording' || p === 'finishing' || p === 'cleaning');
+  barEl.classList.toggle('recording', p === 'recording');
 
   if (p === 'idle') {
     confirmedEl.innerHTML = '';
