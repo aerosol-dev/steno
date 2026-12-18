@@ -279,7 +279,10 @@ func runHotkey(install, uninstall bool) error {
 			return err
 		}
 		exec.Command("pkill", "-x", "steno-live").Run()
-		if out, err := exec.Command("hyprctl", "reload").CombinedOutput(); err != nil || strings.TrimSpace(string(out)) != "ok" {
+		env, _ := hotkey.ReloadEnv()
+		reload := exec.Command("hyprctl", "reload")
+		reload.Env = env
+		if out, err := reload.CombinedOutput(); err != nil || strings.TrimSpace(string(out)) != "ok" {
 			fmt.Fprintf(os.Stderr, "note: hyprctl reload: %v %s\n", err, strings.TrimSpace(string(out)))
 		}
 		fmt.Println("uninstalled: autostart, window rule, legacy binds removed; resident killed")
@@ -315,7 +318,10 @@ func runHotkey(install, uninstall bool) error {
 		return err
 	}
 	fmt.Printf("installed in %s (+autostart):\n%s\n", hotkey.DefaultBindsFile(), block)
-	if out, err := exec.Command("hyprctl", "reload").CombinedOutput(); err != nil || strings.TrimSpace(string(out)) != "ok" {
+	env, _ := hotkey.ReloadEnv()
+	reload := exec.Command("hyprctl", "reload")
+	reload.Env = env
+	if out, err := reload.CombinedOutput(); err != nil || strings.TrimSpace(string(out)) != "ok" {
 		fmt.Fprintf(os.Stderr, "note: hyprctl reload: %v %s (reload manually if binds are stale)\n", err, strings.TrimSpace(string(out)))
 	}
 	return nil

@@ -139,10 +139,28 @@ func (a *App) Startup(ctx context.Context) {
 
 	// PERSISTENT BAR: visible whenever steno runs (grill decision) — the
 	// pill sits on screen idle, unfolds during dictation, collapses back.
-	// Delayed show: GTK drops WindowShow calls made too early in startup.
+	// Sequence: convert the (created, unmapped) window to a Wayland layer
+	// surface FIRST (layer-shell is client-sized → growth works; plain
+	// windows can neither move nor resize on Wayland), then show.
 	go func() {
-		time.Sleep(900 * time.Millisecond)
-		a.positionTopCenter("")
+		if !isWayland() {
+			liveLog("X11 session — plain window (geometry works there)")
+			layerActive = false
+		} else {
+			deadline := time.Now().Add(5 * time.Second)
+			for time.Now().Before(deadline) {
+				if initLayerShell() {
+					layerActive = true
+					liveLog("layer shell active (overlay, keyboard none)")
+					break
+				}
+				time.Sleep(50 * time.Millisecond)
+			}
+			if !layerActive {
+				liveLog("layer shell unavailable — plain window (lib missing?)")
+			}
+		}
+		a.positionTopCenter("") // plain-window fallback; layer surfaces self-anchor
 		runtime.WindowShow(a.ctx)
 		liveLog("bar visible (idle)")
 	}()
@@ -596,6 +614,12 @@ func (a *App) Probe(msg string) {
 // "open" the window downward). Wayland allows client-side SIZE (only
 // position is compositor-owned). Clamped to the pill height and a
 // readable maximum; the compositor rule only pins the initial map size.
+// isWayland: the layer shell is Wayland-only — on X11 the plain window
+// path is correct (client geometry works there).
+func isWayland() bool {
+	return os.Getenv("WAYLAND_DISPLAY") != ""
+}
+
 func (a *App) ResizeBar(h int) {
 	if h < 54 {
 		h = 54
@@ -603,7 +627,10 @@ func (a *App) ResizeBar(h int) {
 	if h > 230 {
 		h = 230
 	}
-	runtime.WindowSetSize(a.ctx, 440, h)
+	if layerResize(440, h) {
+		return // layer surface: client-sized, works on Wayland
+	}
+	runtime.WindowSetSize(a.ctx, 440, h) // X11 / plain-window path
 }
 
 // Quit binding (✕ button): busy → cancel the session; idle → exit.
