@@ -11,7 +11,6 @@ import (
 	"flag"
 	"fmt"
 	"os"
-	"path/filepath"
 
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
@@ -24,21 +23,10 @@ var assets embed.FS
 
 func main() {
 	device := flag.String("device", "", "capture target (empty = default mic)")
-	model := flag.String("model", "", "parakeet model path (default: $XDG_DATA_HOME/steno/models/ggml-parakeet-tdt-0.6b-v3-q8_0.bin)")
-	language := flag.String("language", "en", "transcription language")
+	model := flag.String("model", "", "parakeet model path override (default: config asr.parakeet_model_path)")
+	language := flag.String("language", "", "transcription language override (default: config language)")
 	preview := flag.Bool("preview", false, "design preview: fake session, no capture (for eyeballing the look)")
 	flag.Parse()
-
-	if *model == "" {
-		// Duplicate of steno's config default - this binary deliberately
-		// does not read steno's config package (module boundary).
-		base := os.Getenv("XDG_DATA_HOME")
-		if base == "" {
-			home, _ := os.UserHomeDir()
-			base = filepath.Join(home, ".local", "share")
-		}
-		*model = filepath.Join(base, "steno", "models", "ggml-parakeet-tdt-0.6b-v3-q8_0.bin")
-	}
 
 	app := NewApp(Options{
 		Preview:   *preview,

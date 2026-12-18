@@ -80,7 +80,19 @@ func ReloadEnv() ([]string, error) {
 		"HYPRLAND_INSTANCE_SIGNATURE="+best), nil
 }
 
-// Uninstall removes both managed blocks (bind/rule + autostart). Portal
+// xdgAutostartFile is the desktop-neutral Linux login autostart entry
+// (XDG autostart spec). macOS (LaunchAgent) and Windows (Run key / Startup
+// folder) get their own implementations when those ports land.
+func xdgAutostartFile() string {
+	base, err := os.UserConfigDir()
+	if err != nil {
+		base = filepath.Join(homeDir(), ".config")
+	}
+	return filepath.Join(base, "autostart", "steno-dashboard.desktop")
+}
+
+// Uninstall removes managed launcher entries, the login autostart entry
+// and legacy managed blocks (bind/rule + old Hyprland autostart). Portal
 // shortcut registrations are session-scoped: killing the resident drops
 // them.
 func Uninstall(bindsPath, autostartPath string) error {
@@ -90,6 +102,7 @@ func Uninstall(bindsPath, autostartPath string) error {
 	_ = os.Remove(filepath.Join(home, ".local", "share", "applications", "steno-dashboard.desktop"))
 	_ = os.Remove(filepath.Join(home, ".local", "share", "applications", "steno-settings.desktop"))
 	_ = os.Remove(filepath.Join(home, ".local", "share", "icons", "hicolor", "scalable", "apps", "steno.svg"))
+	_ = os.Remove(xdgAutostartFile())
 	for _, f := range []string{bindsPath, autostartPath} {
 		raw, err := os.ReadFile(f)
 		if err != nil {
@@ -176,7 +189,7 @@ func Install(bindsPath, autostartPath, exe string, p Parsed) (string, error) {
 			"Type=Application\n" +
 			"Name=steno\n" +
 			"GenericName=Dictation\n" +
-			"Comment=steno \u2014 dictation, settings, and modules\n" +
+			"Comment=steno - dictation, settings, and modules\n" +
 			"Exec=" + dashboardBin + "\n" +
 			"Icon=steno\n" +
 			"Terminal=false\n" +
@@ -188,6 +201,28 @@ func Install(bindsPath, autostartPath, exe string, p Parsed) (string, error) {
 			return "", err
 		}
 		desktopPaths = append(desktopPaths, dpath)
+
+		// Login autostart: the app opens at login and warms the resident
+		// bar (model loaded, hidden), so the hotkey works right away. The
+		// resident bar itself is never autostarted standalone. Linux uses
+		// the XDG autostart spec; macOS/Windows get native autostart when
+		// those facades land.
+		autoFile := xdgAutostartFile()
+		if err := os.MkdirAll(filepath.Dir(autoFile), 0o755); err != nil {
+			return "", err
+		}
+		autoDesktop := "[Desktop Entry]\n" +
+			"Type=Application\n" +
+			"Name=steno\n" +
+			"Comment=Local dictation app (opens the dashboard and warms the dictation bar)\n" +
+			"Exec=" + dashboardBin + "\n" +
+			"Icon=steno\n" +
+			"Terminal=false\n" +
+			"X-GNOME-Autostart-enabled=true\n"
+		if err := os.WriteFile(autoFile, []byte(autoDesktop), 0o644); err != nil {
+			return "", err
+		}
+		desktopPaths = append(desktopPaths, autoFile)
 	}
 
 	// App icon: dark pill + emerald waveform (same shape as the overlay).
@@ -211,29 +246,19 @@ func Install(bindsPath, autostartPath, exe string, p Parsed) (string, error) {
 		return "", err
 	}
 
-	// Resident overlay autostart: hidden + warm from session start, so the
-	// FIRST hotkey press is instant. The overlay refuses to double-start
-	// (socket ownership), so re-running this on Hyprland reload is safe.
-	// systemd user scope named app-stenolive-<N>.scope: the GlobalShortcuts
-	// portal resolves the caller's app_id FROM THIS UNIT NAME (plus the
-	// stenolive.desktop entry) - a bare exec would be rejected. Transient
-	// units vanish on logout; re-running install/reload is safe because the
-	// overlay refuses to double-start (socket ownership).
-	autoBlock := autoBeginMarker + "\n" +
-		"hl.on(\"hyprland.start\", function()\n" +
-		"    hl.exec_cmd(" + quote("setsid "+liveBin+" >/dev/null 2>&1") + ")\n" +
-		"end)\n" +
-		autoEndMarker + "\n"
-
+	// Resident overlay autostart is GONE: the dashboard app owns the bar
+	// lifecycle (it starts the bar warm and hidden when the app opens, and
+	// stops it on close). Strip any legacy Hyprland autostart block from
+	// older installs so the bar is not started standalone at login.
 	rawAuto, err := os.ReadFile(autostartPath)
-	if err != nil && !os.IsNotExist(err) {
-		return "", err
-	}
-	updatedAuto := replaceBlock(string(rawAuto), autoBlock, autoBeginMarker, autoEndMarker)
-	if err := os.MkdirAll(filepath.Dir(autostartPath), 0o755); err != nil {
-		return "", err
-	}
-	if err := os.WriteFile(autostartPath, []byte(updatedAuto), 0o644); err != nil {
+	if err == nil {
+		cleaned := stripBlock(string(rawAuto), autoBeginMarker, autoEndMarker)
+		if cleaned != string(rawAuto) {
+			if err := os.WriteFile(autostartPath, []byte(cleaned), 0o644); err != nil {
+				return "", err
+			}
+		}
+	} else if !os.IsNotExist(err) {
 		return "", err
 	}
 

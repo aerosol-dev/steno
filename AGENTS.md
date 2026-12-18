@@ -25,6 +25,7 @@
 | [DESIGN.md](DESIGN.md) | Identity/personas (Personal + Managed), platform matrix, architecture, flows (dictation, meetings, AI layer), Local API, Ingest v2 contract, **phasing + acceptance**, v1 scope, decisions log (grill 2026-12-15). |
 | [README.md](README.md) | What steno is, quickstart on this machine, using it, build commands. |
 | [docs/dev-loop.md](docs/dev-loop.md) | `make dev` watcher (rebuilds ~1s after a `.go` save), pre-commit hook scope. |
+| [docs/platform-integration.md](docs/platform-integration.md) | Environment detection (`platform`), per-desktop hotkey setup (Hyprland auto, Cinnamon, GNOME, KDE, XFCE, generic X11, macOS, Windows), login autostart, per-OS data/model dirs, portability gaps. |
 | [docs/live-preview.md](docs/live-preview.md) | Live preview internals: every constant (liveTick, min-new, overlap, stable-N), adaptive VAD (`voiceThreshold` = max(0.006, p10×2.2), `speechSegments` spans, minVoicedFrames), tick/commit algorithm, `Stop()` VAD-segmented final decode, failure modes table (Yeah/Thank you/Продолжение hallucinations, duplicate preview, commit-boundary fragment), diagnostics (`STENO_TICK_LOG`, `STENO_SAVE_AUDIO`, wav replay), test list. |
 | [docs/research/overlay-dictation-architecture.md](docs/research/overlay-dictation-architecture.md) | Survey of hyprwhspr / whisper-overlay / OpenHyprWhisper / SwayOSD: resident daemon + resident overlay, layer-shell overlays, delivery ladder, FIFO/socket IPC, hotkey patterns. Recommended architecture for steno. |
 | [docs/research/cf-ai-gateway-notes.md](docs/research/cf-ai-gateway-notes.md) | Cloudflare AI Gateway endpoints/auth/caching. When it wins (managed flow) vs direct provider (latency-sensitive dictation). Read before touching AI routing. |
@@ -34,16 +35,18 @@
 
 ## Status (2026-12-17, late)
 
-**Phase 1 (dictation) WORKING - persistent overlay app.** `steno-live`
-runs like any app (autostart via `steno hotkey --install` → managed block
-in `~/.config/hypr/conf/autostart.lua`; visible launcher entry is
-`~/.local/share/applications/steno-dashboard.desktop` ("steno"), with
-steno-live.desktop hidden as a portal helper + icon `steno.svg`). The
-bar is a persistent 460×280 window (float+pin rule) - visible whenever
-steno runs; ✕ = quit (discard if recording). The hotkey SUPER+SHIFT+D opens
-dictation: `steno record` sends `livecontrol.SendToggle` over
-`$XDG_RUNTIME_DIR/steno/live.sock`; if the resident isn't running it
-spawns `steno-live` detached, waits for the socket, then toggles.
+**Phase 1 (dictation) WORKING - the steno app owns the resident bar.**
+`steno-dashboard` (the app, "Home" plus Settings) is the visible launcher
+entry and the XDG login autostart entry
+(`~/.config/autostart/steno-dashboard.desktop`). Opening it warms the
+resident bar (`steno-live`) hidden (model loaded, socket up). Closing the
+app stops the bar. The bar never runs standalone, and bar ✕ stops only
+the bar (Home stays open, toggle off). Hotkey SUPER+SHIFT+D opens
+dictation while the app is running: `steno record` sends
+`livecontrol.SendToggle` over `$XDG_RUNTIME_DIR/steno/live.sock`, and does
+nothing when the app is not running. The Hyprland autostart block is
+retired (installer strips legacy copies). steno-live.desktop is hidden as
+a portal helper, steno.svg is the icon, bar window rule float+pin.
 
 - **Live preview** (shared `live/`): ticks 200ms, min-new 0.15s, stable-2
   commit, word-by-word UI reveal. VAD is ADAPTIVE: threshold =
@@ -55,27 +58,39 @@ spawns `steno-live` detached, waits for the socket, then toggles.
   First preview ~0.2–0.5s. `live.Stop()` VAD-segments then re-decodes the
   WHOLE recording for the final text (full accuracy). Details + failure
   modes: [docs/live-preview.md](docs/live-preview.md).
-- **Dashboard + LLM cleanup**: one desktop app - `steno-dashboard`
+- **Dashboard + Settings**: one desktop app - `steno-dashboard`
   (launcher "steno", `make dashboard`): sidebar modules Home (dictation),
-  Settings, and Soon placeholders (History, Meetings, Agents). Home has a
-  Dictation card: on/off toggle for the resident bar (starts/stops
-  `steno-live` via its control socket), hotkey keycaps, "Open dictation
-  bar" button (same toggle as the hotkey). Settings = LLM cleanup toggle,
-  OpenAI-compatible Base URL (`/v1`) + model + API key (key stored in the
-  OS keyring via `secret-tool`, never in config), plus a Test button.
-  When enabled, the panel runs the final transcript through
-  `llm.Clean` (config `cleanup.{enabled,profile}` + `llm[]` profile) before
-  delivery; raw text is the fallback. Key resolution: profile `key_env`
+  Settings (expands in place to anchor children Cleanup, Dictation,
+  Advanced, Danger zone), and Soon placeholders (History, Meetings, Agents).
+  Home has a Dictation card: resident status pill, on/off toggle for the
+  resident bar, hotkey keycaps, "Open dictation bar" button. Settings
+  cards: LLM cleanup (toggle, Base URL, model dropdown fetched from
+  `GET {url}/models` with the key plus editable fallback, keyring API key,
+  Test cleanup using current unsaved form values), Dictation (hotkey per
+  environment with Apply on Hyprland, language, model dropdown scanning
+  the per-OS data dir `models/*.bin`), Advanced (engine command, whisper
+  model path, debug, ASR mode disabled stub "Cloud (coming soon)",
+  read-only engine selection), Danger zone ("Changing these can degrade
+  performance": delivery grace 0-2000 default 200, VAD sensitivity 1-6
+  default 2.2, reset buttons). Config.json stays canonical, per-card Save
+  validates via `config.Save`, model/language change restarts the resident.
+  When cleanup is enabled the panel runs the final transcript through
+  `llm.Clean`; raw text is the fallback. Key resolution: profile `key_env`
   env first, then keyring account `llm:<profile>`.
 - **Delivery**: clipboard-ONLY (letter-typing retired after a held
   SUPER+SHIFT + synthetic letters fired Hyprland binds = session logout).
   `wl-copy` → **200ms grace** (`STENO_GRACE_MS` env override) → one uinput
   ctrl+v chord (terminal classes get ctrl+shift+v) → clipboard restore +
-  cliphist delete after 10s. The compositor `sendshortcut` path returns
-  success but injects nothing on Lua-Hyprland - uinput chord is primary.
+  cliphist delete after 10s. uinput chord is the only primary transport
+  (compositor `hl.dsp.send_shortcut` and wtype are fallbacks only when
+  uinput fails; running them after uinput pasted twice).
 - **Engine**: in-process parakeet on CPU (Vulkan decodes inside a
   GTK/WebKit process segfault `gtk_main`; the bridge subprocess keeps GPU
-  for batch). Model preloaded at resident startup.
+  for batch). Model preloaded when the app opens the resident.
+
+- **Platform detection** (`steno/platform`): `Detect()` returns OS,
+  session, desktop, canAutoHotkey and a per-desktop hotkey note. Hotkey
+  names map per OS via `HotkeyDisplay` (SUPER / WIN / CMD).
 - **Panel diagnostics**: `$XDG_RUNTIME_DIR/steno/live.log` - every stage
   incl. `first live update at +Xms`, `delivered ok`, `FAIL:`.
 - **Dormant**: portal hotkey (internal/hotkey, godbus - registers fine on
@@ -98,14 +113,10 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
 
 - **Phase 1 - dictation**: hotkey + VAD + local Parakeet + paste + one
   cleanup profile + history. Acceptance: replace hyprwhspr for a full day.
-  *Done except* cleanup profile/history.
-- **Next (being scoped, 2026-12-17)**: an optional **settings/dashboard
-  panel** as the app surface steno builds its other capabilities on
-  (settings, history, meetings, agents…). First candidate settings:
-  filler-word cleanup (`cleanup.fillers` - remove um/uh/er/hmm from final
-  text), VAD sensitivity, delivery options, hotkey. A separate Wails app
-  (single-window Wails v2; the overlay keeps its own binary) reading/
-  writing the same config.
+  *Done except* history (cleanup profile, settings UI, app lifecycle and
+  platform detection landed 2026-12-18).
+- **Dashboard modules**: Home + Settings are live. Next modules: History,
+  then Meetings (phase 2) and Agents.
 - **Phase 2 - meetings → auto-school**: dual capture (mic + system
   loopback, channel labels `Me`/`other`), chunked ASR, SQLite history,
   derived-first Ingest v2 (`POST /api/ingest/session`) + resumable
@@ -124,16 +135,19 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   error** (typos must not silently no-op).
   `Validate()` enforces invariants (engine command needs `{{.file}}`,
   asr.mode local|cloud, engines parakeet|whispercpp|cloud, sample_rate
-  16000, LLM profile names unique + URL ends `/v1`, cleanup profile
-  defaults to "cleanup").
-- **Keys** (`config/config.go`): `debug`, `daemon`, `hotkey`,
-  `model_path` (whisper), `sample_rate`, `language`, `llm[]`
-  {name,url,model,key_env}, `cleanup.{enabled,profile}` (LLM cleanup pass:
-  `profile` names an `llm[]` entry, default "cleanup"),
+  16000, delivery.grace_ms 0-2000, asr.vad_sensitivity 1-6, LLM profile
+  names unique + URL ends `/v1`, cleanup profile defaults to "cleanup").
+- **Keys** (`config/config.go`): `debug`, `hotkey`, `language`,
+  `model_path` (whispercpp path), `sample_rate` (fixed, hidden),
+  `llm[]` {name,url,model,key_env}, `cleanup.{enabled,profile}` (LLM
+  cleanup pass, profile names an `llm[]` entry, default "cleanup"),
   `engine.command` (cli bridge, `{{.file}}` placeholder, split on spaces,
-  no shell), `asr.{mode,dictation,meetings,parakeet_model_path,deliver,
-  overlay}`. `asr.deliver` (type/paste) and `asr.overlay` are relics - the
-  live resident owns delivery now.
+  no shell), `asr.{mode,dictation,meetings,parakeet_model_path,
+  vad_sensitivity}` (asr.mode shown as disabled stub "Cloud (coming
+  soon)"), `delivery.grace_ms`. Removed dead keys: `daemon`,
+  `asr.deliver`, `asr.overlay` (old files load fine, dropped on next
+  save). `asr.parakeet_model_path` is the resident bar's dictation model
+  path.
 - **LLM cleanup (BYOK)**: when `cleanup.enabled`, the final transcript is
   sent to the profile's OpenAI-compatible `/chat/completions` (package
   `steno/llm`, 12 s timeout). The prompt removes fillers/stutters, fixes
@@ -145,16 +159,17 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   Linux = libsecret via `secret-tool`, attributes `service=steno
   account=llm:<profile>`). The dashboard writes it to the keyring only,
   never into config/logs.
-- **Runtime knobs read directly by the panel** (not in config.json):
-  `STENO_GRACE_MS` (paste grace ms, default 200), `STENO_PORTAL_HOTKEY=1`
-  (try dormant portal hotkey).
+- **Runtime knobs**: diagnostics stay env-only: `STENO_TICK_LOG`,
+  `STENO_SAVE_AUDIO`, `STENO_PORTAL_HOTKEY=1`. `STENO_GRACE_MS` env still
+  overrides `delivery.grace_ms`.
 - **Module seam**: `panel/` is its own Go module (`go.work` workspace,
   import path `steno/panel` - allowed to import `steno/...` incl.
   `internal/*` by the internal-prefix rule). Shared code: `steno` root
   interfaces, `config`, `llm`, `secrets`, `live`, `livecontrol`, `paste`,
   `uinput`, `audio`, `engine/*`, `sys/*`. `steno-live` now reads config
-  (`config.Load` at finalize for cleanup) - the model path is still a
-  flag/default.
+  at startup for parakeet model path + language, per finalize for
+  cleanup and grace, per session for VAD sensitivity. `-model` and
+  `-language` flags override config.
 - **Not built yet**: DESIGN.md asks for a shipped JSON Schema + CI sync
   test (config structs ↔ schema) - no schema file or sync test exists in
   this repo yet. Env override nesting `STENO__SECTION__KEY` is also not
@@ -162,8 +177,10 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
 - **Secrets** (LLM keys, ingest token) resolve from the OS keyring
   (`steno/secrets`) / env (`key_env`); never write secret values into
   config or logs. Linux keyring = gnome-keyring via `secret-tool`.
-- Models in `$XDG_DATA_HOME/steno/models/`, runtime in
-  `$XDG_RUNTIME_DIR/steno/`.
+- Data dir is per OS (`config.DefaultDataDir`): Linux
+  `$XDG_DATA_HOME/steno` (fallback `~/.local/share/steno`), macOS
+  Application Support, Windows `%AppData%`. Dictation models live in
+  `<data dir>/models`. Runtime state in `$XDG_RUNTIME_DIR/steno` (Linux).
 
 ## Layout & contracts that matter
 
@@ -189,15 +206,20 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
 - `panel/dashboard/` - the **steno desktop app** (`steno-dashboard`,
   window title "steno", floating 960×660 via window rule): sidebar
   modules = Home (Dictation: resident toggle, hotkey keycaps, "Open
-  dictation bar") / Settings (LLM cleanup + Test) / Soon placeholders
-  (History, Meetings, Agents). Bindings: `State()` /
-  `SetDictation(on)` (spawn sibling `steno-live` detached via
-  `detach_linux.go` Setsid, or `SendQuit`; waits for the socket) /
-  `OpenDictationBar()` (start resident if needed + `SendToggle`),
-  `LoadSettings()` (SettingsView - never returns secrets, only
-  `keyStored`), `SaveSettings(SettingsInput)` (config.json + keyring),
-  `TestCleanup(sample)`. Frontend: `panel/dashboard/frontend/dist/`
-  (vanilla HTML/CSS/JS, pages switched by nav).
+  dictation bar") / Settings (anchor sub-nav + Cleanup, Dictation,
+  Advanced, Danger zone cards) / Soon placeholders (History, Meetings,
+  Agents). Startup warms the resident bar hidden and Shutdown stops it;
+  `State()` / `SetDictation(on)` / `OpenDictationBar()` manage the bar.
+  Settings bindings: `LoadSettings()` (never returns secrets, only
+  `keyStored` + env), `SaveCleanup`, `SaveDictation` (restarts bar on
+  model/language change), `SaveAdvanced`, `SaveDanger`, `ApplyHotkey`
+  (runs sibling `steno hotkey --install` on Hyprland only), `FetchModels`
+  (llm.ListModels with current form key), `TestCleanup` (current form
+  values). Frontend: `panel/dashboard/frontend/dist/` (vanilla HTML/CSS/JS).
+- `platform/` - environment detection facade: `Info{OS, Session, Desktop,
+  CanAutoHotkey, HotkeyNote}`, `Detect()`, `HotkeyDisplay()` (SUPER maps to
+  WIN/CMD). Linux env vars in `platform_linux.go`, macOS/Windows stubs in
+  `platform_other.go`.
 - `config/` - Config/LLMProfile/CleanupConfig, Load/Save/Validate
   (tests: `config/config_test.go`).
 - `llm/` - BYOK chat-completions client (`Clean(ctx, baseURL, model,
@@ -280,22 +302,28 @@ and [docs/research/overlay-dictation-architecture.md](docs/research/overlay-dict
 
 ## Open items
 
-- **Hotkey per OS**: dashboard maps stored `SUPER` to `WIN` on Windows and
-  `CMD` on macOS via `hotkeyDisplay` (runtime.GOOS). Verify the actual
-  modifier names and bindings when Windows/macOS hotkey facades land
-  (Windows key + Shift + D, Cmd + Shift + D on macOS). Linux bind is
-  `SUPER + SHIFT + D`.
-- **Dashboard modules**: scaffold exists - `panel/dashboard`
-  (`steno-dashboard`): Home/Dictation (toggle resident + open bar),
-  Settings (LLM cleanup BYOK + Test), placeholders History/Meetings/
-  Agents. Next: wire Settings delivery/hotkey/VAD knobs, build the History
-  and Meetings modules, decide whether icon/launcher install should also
-  autostart the dashboard.
-- **Cleanup follow-ups**: still to do - filler-word-only toggle separate
-  from LLM cleanup (non-LLM filler strip?), prompt tuning after real use,
-  other profile types (meeting notes) in the dashboard. Base Parakeet 0.6b
-  quality limits remain (proper nouns "Steno" → "staying out") - see
-  [docs/live-preview.md](docs/live-preview.md) failure-modes table.
+- **Windows/macOS ports**: detection, key names (`SUPER` maps to `WIN`/
+  `CMD` via `platform.HotkeyDisplay`), per-OS data dirs and the documented
+  autostart pattern (macOS LaunchAgent, Windows Run key) are in place and
+  written up in [docs/platform-integration.md](docs/platform-integration.md).
+  Still needed: native hotkey registration, paste/clipboard backends,
+  autostart writers and keyring backends (`secrets_other.go` stubs).
+- **Portability (non-Hyprland Linux / X11)**: dashboard detects the
+  desktop and shows per-desktop hotkey setup steps instead of Apply. Still
+  Hyprland-only runtime pieces: clipboard (wl-copy/wl-paste/cliphist need
+  X11 xclip/xsel equivalents), paste chord fallback (xdotool), focused
+  window lookup and window positioning (hyprctl), `/dev/uinput` udev rule.
+  Packaging: AppImage first (portable rpath, bundled libs, udev note),
+  Flatpak limited (`--device=all`). Details in the platform doc.
+- **Dashboard modules**: Home + Settings are live (cleanup, dictation,
+  advanced, danger zone). Next: History module, then Meetings/Agents when
+  phase 2 lands.
+- **Cleanup follow-ups**: prompt tuning after real use, a filler-only
+  toggle separate from LLM cleanup if still wanted, full multi-profile UI
+  when a second feature (meeting notes) needs its own profile. Base
+  Parakeet 0.6b quality limits remain (proper nouns "Steno" → "staying
+  out") - see [docs/live-preview.md](docs/live-preview.md) failure-modes
+  table.
 - Layer-shell overlay: implement a **phase-2 standalone GTK overlay** (no
   Wails): gtk-layer-shell, layer OVERLAY, keyboard NONE, anchors TOP,
   namespace `steno` - client-sized so expand-down works, never steals
@@ -303,8 +331,6 @@ and [docs/research/overlay-dictation-architecture.md](docs/research/overlay-dict
   `panel/layershell_linux.go` is dormant.)
 - `stenod` daemon empty-transcript bug (checkpoint/daemon-wip); phase-2
   meetings can reuse the socket/livecontrol patterns.
-- `asr.deliver`/`asr.overlay` config relics to retire. `steno-live` reads
-  config.json only for cleanup; model path is still flag/default.
 - Config JSON Schema + sync test (DESIGN.md requirement, not built yet).
   `STENO__SECTION__KEY` env overrides not wired.
 - Meetings (phase 2): dual capture, channel labels, SQLite store, Ingest

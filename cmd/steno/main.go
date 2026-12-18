@@ -35,7 +35,6 @@ import (
 	"steno/internal/record"
 	"steno/live"
 	"steno/livecontrol"
-	"steno/paste"
 	"steno/uinput"
 )
 
@@ -372,39 +371,16 @@ func runASRCheck(modelPath string) error {
 	return nil
 }
 
-// runRecordToggle: the hotkey always opens dictation. If the resident bar
-// (steno-live) is already running, send the toggle (start or finish). If it
-// is not running (first press, or after the bar was closed), start it
-// detached, wait for its control socket, then toggle. The resident owns
-// session state; the dashboard's on/off toggle just warms or stops the bar.
+// runRecordToggle: the hotkey toggles dictation on the resident bar that
+// the steno app (dashboard) owns and warms up. The bar never runs
+// standalone: when the app is not running the socket is absent and the
+// press does nothing.
 func runRecordToggle(device string) int {
-	if err := livecontrol.SendToggle(); err == nil {
-		return 0
-	}
-	exe, err := os.Executable()
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "steno:", err)
+	if err := livecontrol.SendToggle(); err != nil {
+		fmt.Fprintln(os.Stderr, "steno: app not running - open steno first")
 		return 1
 	}
-	liveBin := filepath.Join(filepath.Dir(exe), "steno-live")
-	if _, err := os.Stat(liveBin); err != nil {
-		fmt.Fprintln(os.Stderr, "steno: steno-live not built next to binary:", liveBin)
-		return 1
-	}
-	if _, err := record.SpawnChild(liveBin, nil); err != nil {
-		fmt.Fprintln(os.Stderr, "steno: start steno-live:", err)
-		return 1
-	}
-	// The socket comes up once the model is warm; retry the toggle.
-	deadline := time.Now().Add(6 * time.Second)
-	for time.Now().Before(deadline) {
-		time.Sleep(120 * time.Millisecond)
-		if err := livecontrol.SendToggle(); err == nil {
-			return 0
-		}
-	}
-	fmt.Fprintln(os.Stderr, "steno: steno-live did not come up")
-	return 1
+	return 0
 }
 
 // runRecordChild IS the recording session (detached by the toggle parent).
@@ -478,20 +454,14 @@ func runRecordChild(device string) int {
 	// delivery fails.
 	copyText(result.Text)
 
-	// Delivery per asr.deliver: "type" (uinput keystrokes into the focused
-	// window - the default, no compositor dispatch) or "paste" (clipboard +
-	// chord, focus-sensitive).
+	// Headless batch fallback delivery: uinput letter typing into the
+	// focused window. The resident bar (steno-live) does clipboard + paste
+	// chord instead; this path is CLI-only.
 	var deliverErr error
-	switch cfg.Asr.Deliver {
-	case "paste":
-		deliverErr = paste.Paste(txCtx, result.Text)
-	default:
-		var typer *uinput.Typer
-		typer, deliverErr = uinput.Open()
-		if deliverErr == nil {
-			deliverErr = typer.Type(result.Text, 0)
-			typer.Close()
-		}
+	typer, deliverErr := uinput.Open()
+	if deliverErr == nil {
+		deliverErr = typer.Type(result.Text, 0)
+		typer.Close()
 	}
 	if deliverErr != nil {
 		record.NotifyError(deliverErr)

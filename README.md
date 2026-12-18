@@ -14,8 +14,9 @@ dictation flow).
 cd /mnt/dev/Repos/steno
 make build      # bin/steno        (CLI + batch dictation child)
 make daemon     # bin/stenod       (resident daemon - WIP, gated off)
-make panel      # bin/steno-live   (live overlay - WIP, gated off)
-./bin/steno hotkey --install    # writes the Super+Shift+D bind + reloads
+make panel      # bin/steno-live   (resident dictation bar)
+make dashboard  # bin/steno-dashboard (the steno app: Home + Settings)
+./bin/steno hotkey --install    # Hyprland bind + XDG login autostart
 ```
 
 Requires `third_party/toolchain/` (built whisper.cpp - see
@@ -24,33 +25,40 @@ Requires `third_party/toolchain/` (built whisper.cpp - see
 
 ## Using it
 
+Open the **steno** app (the Home/dashboard window). Opening it warms the
+resident dictation bar (model loaded, hidden) so the hotkey is live. The bar
+only runs while the app is running.
+
 **Click into the destination window first** (the paste target is captured at
 hotkey press), then:
 
 ```
-Super+Shift+D    → start recording (invisible)
+Super+Shift+D    → start recording (bar appears)
 speak
-Super+Shift+D    → stop → transcribe (parakeet, ~90ms compute) → deliver
+Super+Shift+D    → stop → transcribe (parakeet) → cleanup (optional) → paste
 ```
 
-Delivery (default **type**): the transcript is **typed as keystrokes** into
-the focused window (virtual keyboard, `internal/uinput`) + copied to the
-clipboard as backup. Config `asr.deliver: "paste"` switches to clipboard +
-compositor chord (focus-sensitive - avoid while games steal focus).
+Delivery is clipboard plus a single paste chord (virtual keyboard,
+`internal/uinput`), then the previous clipboard is restored and the
+transcript removed from cliphist. Settings > LLM cleanup can run the final
+transcript through an OpenAI-compatible model (BYOK, key in the OS keyring).
 
-The transcript is also appended to `answers.log` in the repo.
+The **Settings** page edits the config: LLM cleanup (model list fetched from
+the endpoint), dictation (hotkey per desktop, language, model dropdown),
+Advanced (engine command, whisper path, debug, ASR mode stub), and the
+collapsed Danger zone (delivery grace, VAD sensitivity).
 
 ## Churning versions (after code changes)
 
 ```bash
-make build daemon panel     # rebuild all three binaries into bin/
+make build daemon panel dashboard   # rebuild all binaries into bin/
 ```
 
 - The compositor bind execs `bin/steno` directly → **the next hotkey press
   automatically runs the new binary**. No install step.
 - ⚠ Stale processes: any recording child or overlay still running when you
   rebuild keeps executing OLD code until it finishes. If behavior looks
-  stale: `pkill -x steno; pkill -x steno-live; pkill -x stenod`
+  stale: `pkill -x steno; pkill -x steno-live; pkill -x stenod; pkill -x steno-dashboard`
   (kills any in-flight recording too).
 - If `stenod` is ever enabled (systemd unit in `deploy/`):
   `systemctl --user restart stenod` after rebuilds - daemons don't pick up
@@ -58,33 +66,51 @@ make build daemon panel     # rebuild all three binaries into bin/
 
 ## Config - `~/.config/steno/config.json`
 
+Editable from the steno app's Settings page, or by hand (hand edits are
+honored on the next load).
+
 ```json
 {
+  "debug": false,
   "hotkey": "SUPER + SHIFT + D",
+  "language": "en",
+  "cleanup": { "enabled": false, "profile": "cleanup" },
   "engine": {
     "command": "/mnt/dev/Repos/steno/third_party/whisper.cpp/build/bin/parakeet-cli -m /home/lochis/.local/share/steno/models/ggml-parakeet-tdt-0.6b-v3-q8_0.bin {{.file}}"
   },
   "asr": {
     "mode": "local",
     "dictation": "parakeet",
-    "deliver": "type"
-  }
+    "meetings": "whispercpp",
+    "parakeet_model_path": "/home/lochis/.local/share/steno/models/ggml-parakeet-tdt-0.6b-v3-q8_0.bin",
+    "vad_sensitivity": 2.2
+  },
+  "delivery": { "grace_ms": 200 }
 }
 ```
 
-- `engine.command` - the dictation transcriber ({{.file}} placeholder). This
-  **bridge engine is the verified-working path**: it shells out to
-  `parakeet-cli` (vendored, GPU) per dictation. Empty string = in-process
-  cgo engines (parakeet/whispercpp) - built, but had intermittent issues;
-  see checkpoints.
-- `asr.dictation` - engine used when the bridge is empty: `parakeet` |
-  `whispercpp`.
-- `asr.deliver` - `type` (uinput keystrokes) | `paste` (clipboard + chord).
-- `asr.overlay` - hotkey spawns the Wails live-preview overlay (**WIP**,
-  had a focus/paste bug; fix written, gated off, see checkpoints).
-- `daemon` - resident warm-model daemon (**WIP** - produced empty
-  transcripts; gated off, see checkpoints).
-- API keys are never stored here (keyring/env, resolved at use time).
+- `hotkey` - stored as `SUPER + SHIFT + D`. The UI maps SUPER to WIN on
+  Windows and CMD on macOS.
+- `engine.command` - batch CLI engine, must contain `{{.file}}`. The
+  resident bar runs the in-process parakeet engine using
+  `asr.parakeet_model_path`.
+- `asr.mode` - `local` today. `cloud` is a stub in the UI (coming soon).
+- `asr.vad_sensitivity` - adaptive VAD threshold multiplier (1 to 6, default
+  2.2).
+- `delivery.grace_ms` - pause between finish and the paste chord (0 to 2000,
+  default 200). `STENO_GRACE_MS` env still overrides.
+- `cleanup` + `llm[]` - optional LLM cleanup profile. API keys live in the
+  OS keyring (`secret-tool`), never in the config file.
+
+## Other desktops and OSes
+
+Linux with Hyprland/Wayland is the first-class target. On other Linux
+desktops (Cinnamon/Linux Mint, GNOME, KDE, XFCE, generic X11) the app
+detects the environment and shows the right hotkey setup steps instead of
+the Apply button, and macOS/Windows show Cmd/Win key names marked coming
+soon. Full per-desktop instructions, data/model locations per OS, and the
+current portability gaps are in
+[docs/platform-integration.md](docs/platform-integration.md).
 
 ## Troubleshooting
 

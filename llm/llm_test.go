@@ -51,3 +51,33 @@ func TestCleanErrors(t *testing.T) {
 		t.Fatalf("want 401 error, got %v", err)
 	}
 }
+
+func TestListModels(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/models" {
+			t.Errorf("path = %s", r.URL.Path)
+		}
+		if r.Header.Get("Authorization") != "Bearer k1" {
+			t.Errorf("auth = %q", r.Header.Get("Authorization"))
+		}
+		_, _ = w.Write([]byte(`{"data":[{"id":"b-model"},{"id":"a-model"}]}`))
+	}))
+	defer srv.Close()
+	ids, err := ListModels(context.Background(), srv.URL+"/v1", "k1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ids) != 2 || ids[0] != "a-model" || ids[1] != "b-model" {
+		t.Fatalf("ids = %v", ids)
+	}
+}
+
+func TestListModelsError(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "nope", http.StatusUnauthorized)
+	}))
+	defer srv.Close()
+	if _, err := ListModels(context.Background(), srv.URL+"/v1", "bad"); err == nil {
+		t.Fatal("want error")
+	}
+}

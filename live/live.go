@@ -62,8 +62,11 @@ const (
 
 // Callbacks receives live updates. OnUpdate always carries the FULL
 // snapshot (confirmed prefix + in-flight tail) - the UI renders one string.
+// FloorMult overrides the adaptive VAD threshold multiplier (config
+// asr.vad_sensitivity). 0 uses the built-in default (voiceFloorMult).
 type Callbacks struct {
-	OnUpdate func(snapshot string)
+	OnUpdate  func(snapshot string)
+	FloorMult float64
 }
 
 // LiveSession is one in-progress live dictation.
@@ -71,6 +74,7 @@ type Session struct {
 	t    steno.Transcriber // model MUST be loaded before Start
 	rate int
 	cbs  Callbacks
+	mult float64 // adaptive VAD multiplier (callbacks.FloorMult or default)
 
 	mu             sync.Mutex
 	pcm            []byte
@@ -91,10 +95,15 @@ func Start(t steno.Transcriber, rate int, cbs Callbacks) (*Session, error) {
 	if t == nil {
 		return nil, errors.New("live: nil transcriber")
 	}
+	mult := cbs.FloorMult
+	if mult <= 0 {
+		mult = voiceFloorMult
+	}
 	s := &Session{
 		t:       t,
 		rate:    rate,
 		cbs:     cbs,
+		mult:    mult,
 		stop:    make(chan struct{}),
 		done:    make(chan struct{}),
 		running: true,
@@ -139,7 +148,7 @@ func (s *Session) Stop() string {
 	// model has no pauses to hallucinate into (Parakeet emits "Yeah."/
 	// "Thank you." inside pauses), then decode each speech piece at full
 	// accuracy and join. No voiced audio at all → nothing was said.
-	pieces := speechSegments(all, s.rate, voiceThreshold(all, s.rate))
+	pieces := speechSegments(all, s.rate, voiceThreshold(all, s.rate, s.mult))
 	if len(pieces) == 0 {
 		return fallback
 	}
@@ -199,7 +208,7 @@ func (s *Session) tick() {
 	// ("Yeah.", "Thank you." - measured: ambient RMS ≈ 0.002–0.004,
 	// speech RMS ≥ ~0.02). Skip ticks whose window has no voiced frames
 	// (≥3 frames of 20ms above 0.006 RMS) - no decode, no ghost text.
-	thresh := voiceThreshold(window, s.rate)
+	thresh := voiceThreshold(window, s.rate, s.mult)
 	vf := voicedFrames(window, thresh)
 	if vf < 3 {
 		return
@@ -321,9 +330,10 @@ func normWord(w string) string {
 }
 
 // voiceThreshold: adaptive voiced threshold = max(voiceFrameRMS,
-// p10(frameRMS over last ~10s) × 1.6). Rejecting a fixed threshold keeps
-// silence trimming working on loud-noise microphone setups.
-func voiceThreshold(pcm []byte, rate int) float64 {
+// p10(frameRMS over last ~10s) x mult). Rejecting a fixed threshold keeps
+// silence trimming working on loud-noise microphone setups. mult comes
+// from config asr.vad_sensitivity (default voiceFloorMult).
+func voiceThreshold(pcm []byte, rate int, mult float64) float64 {
 	frameBytes := rate * 2 / 50 // 20ms
 	if frameBytes <= 0 {
 		return voiceFrameRMS
@@ -343,7 +353,7 @@ func voiceThreshold(pcm []byte, rate int) float64 {
 	}
 	sort.Float64s(vals)
 	floor := vals[len(vals)/10]
-	th := floor * voiceFloorMult
+	th := floor * mult
 	if th < voiceFrameRMS {
 		th = voiceFrameRMS
 	}

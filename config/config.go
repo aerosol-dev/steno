@@ -6,8 +6,8 @@
 //  3. environment overrides (STENO__DEBUG=1 style, added in a later step)
 //
 // Secrets are deliberately NOT a config-file concern: the config stores
-// references (e.g. keyring entry names), and resolution happens at use time.
-// For now the LLM key may come from STENO_LLM_KEY; the keyring arrives later.
+// references (e.g. keyring entry names), and resolution happens at use time
+// (see package steno/secrets).
 package config
 
 import (
@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 )
 
@@ -25,9 +26,8 @@ type LLMProfile struct {
 	Name  string `json:"name"`  // profile key, e.g. "cleanup", "notes"
 	URL   string `json:"url"`   // base URL, e.g. https://api.example.com/v1
 	Model string `json:"model"` // model id at that endpoint
-	// KeyEnv names an environment variable holding the API key.
-	// (Keyring integration replaces this mechanism later; env is the honest
-	// v0 - at least the key never lands in the config file itself.)
+	// KeyEnv names an environment variable holding the API key. Optional
+	// dev escape hatch - normal keys live in the OS keyring (steno/secrets).
 	KeyEnv string `json:"key_env,omitempty"`
 }
 
@@ -43,15 +43,23 @@ type EngineConfig struct {
 	Command string `json:"command"`
 }
 
+// DeliveryConfig tunes transcript delivery.
+type DeliveryConfig struct {
+	// GraceMS is the pause between the finish signal and the paste chord.
+	// The finish hotkey may still be physically held when the chord fires,
+	// and a synthetic chord under held SUPER+SHIFT once fired compositor
+	// binds per keystroke. Default 200ms. STENO_GRACE_MS env still wins.
+	GraceMS int `json:"grace_ms"`
+}
+
 // Config is steno's whole configuration. Every field needs a default so a
 // missing config file still yields a working Load().
 type Config struct {
-	Debug  bool `json:"debug"`
-	Daemon bool `json:"daemon"`
+	Debug bool `json:"debug"`
 
-	// Model is the filesystem path to the ASR model for the default engine
-	// (phase 1: Parakeet TDT 0.6b v3 in a whisper.cpp/ggml-compatible form;
-	// exact packaging decided when engine/ lands).
+	// ModelPath is the whisper.cpp model path (whispercpp engine). The
+	// dictation bar runs parakeet, whose model path lives in
+	// asr.parakeet_model_path.
 	ModelPath string `json:"model_path"`
 
 	// Hotkey is the compositor-facing description of the record shortcut.
@@ -65,10 +73,11 @@ type Config struct {
 	SampleRate int    `json:"sample_rate"`
 	Language   string `json:"language"`
 
-	LLM     []LLMProfile  `json:"llm"`
-	Cleanup CleanupConfig `json:"cleanup"`
-	Engine  EngineConfig  `json:"engine"`
-	Asr     AsrConfig     `json:"asr"`
+	LLM      []LLMProfile   `json:"llm"`
+	Cleanup  CleanupConfig  `json:"cleanup"`
+	Engine   EngineConfig   `json:"engine"`
+	Asr      AsrConfig      `json:"asr"`
+	Delivery DeliveryConfig `json:"delivery"`
 }
 
 // CleanupConfig controls the optional LLM cleanup pass over the final
@@ -92,20 +101,14 @@ type AsrConfig struct {
 	Dictation string `json:"dictation"`
 	Meetings  string `json:"meetings"`
 
-	// ParakeetModelPath: dictation model (ggml parakeet tdt bin).
-	// The whisper model stays in ModelPath (top level).
+	// ParakeetModelPath: dictation model (ggml parakeet tdt bin) loaded by
+	// the resident overlay (steno-live). The whisper model stays in ModelPath.
 	ParakeetModelPath string `json:"parakeet_model_path"`
 
-	// Deliver: how finished transcripts reach the destination.
-	// "type" = virtual keyboard (uinput - keystrokes into the focused
-	// window, needs /dev/uinput write access). "paste" = clipboard +
-	// compositor chord (focus-sensitive). Clipboard copy happens either way.
-	Deliver string `json:"deliver"`
-
-	// Overlay: hotkey spawns the steno-live Wails overlay (live preview,
-	// focus-stealing - WIP: paste delivery unreliable, see checkpoint/
-	// live-overlay-wip). false = proven headless batch flow.
-	Overlay bool `json:"overlay"`
+	// VadSensitivity is the adaptive VAD threshold multiplier: voiced
+	// threshold = max(0.006, noise floor p10 x VadSensitivity). Default 2.2.
+	// Lower = more sensitive (more pauses count as speech), higher = stricter.
+	VadSensitivity float64 `json:"vad_sensitivity"`
 }
 
 // DefaultConfigDir returns $XDG_CONFIG_HOME/steno (falling back to
@@ -119,8 +122,18 @@ func DefaultConfigDir() (string, error) {
 	return filepath.Join(base, "steno"), nil
 }
 
-// DefaultDataDir returns $XDG_DATA_HOME/steno (models live here).
+// DefaultDataDir returns the per-OS data directory for steno (models live
+// here). Linux/BSD: $XDG_DATA_HOME/steno (fallback ~/.local/share/steno).
+// macOS: ~/Library/Application Support/steno. Windows: %AppData%\steno.
 func DefaultDataDir() (string, error) {
+	switch runtime.GOOS {
+	case "darwin", "windows":
+		base, err := os.UserConfigDir() // Application Support / %AppData%
+		if err != nil {
+			return "", err
+		}
+		return filepath.Join(base, "steno"), nil
+	}
 	base := os.Getenv("XDG_DATA_HOME")
 	if base == "" {
 		home, err := os.UserHomeDir()
@@ -168,8 +181,9 @@ func Defaults() *Config {
 		SampleRate: 16000,
 		Language:   "en",
 		Engine:     EngineConfig{Command: "/mnt/dev/Repos/steno/third_party/whisper.cpp/build/bin/parakeet-cli -m " + DefaultParakeetModelPath() + " {{.file}}"},
-		Asr:        AsrConfig{Mode: "local", Dictation: "parakeet", Meetings: "whispercpp", ParakeetModelPath: DefaultParakeetModelPath()},
+		Asr:        AsrConfig{Mode: "local", Dictation: "parakeet", Meetings: "whispercpp", ParakeetModelPath: DefaultParakeetModelPath(), VadSensitivity: 2.2},
 		Cleanup:    CleanupConfig{Enabled: false, Profile: "cleanup"},
+		Delivery:   DeliveryConfig{GraceMS: 200},
 	}
 }
 
@@ -214,12 +228,14 @@ func (c *Config) Validate() error {
 	if c.Engine.Command != "" && !strings.Contains(c.Engine.Command, "{{.file}}") {
 		return fmt.Errorf("engine.command must contain the {{.file}} placeholder (got %q)", c.Engine.Command)
 	}
-	switch c.Asr.Deliver {
-	case "":
-		c.Asr.Deliver = "type"
-	case "type", "paste":
-	default:
-		return fmt.Errorf("asr.deliver must be type or paste, got %q", c.Asr.Deliver)
+	if c.Delivery.GraceMS < 0 || c.Delivery.GraceMS > 2000 {
+		return fmt.Errorf("delivery.grace_ms must be 0-2000, got %d", c.Delivery.GraceMS)
+	}
+	if c.Asr.VadSensitivity < 1 || c.Asr.VadSensitivity > 6 {
+		return fmt.Errorf("asr.vad_sensitivity must be 1-6, got %v", c.Asr.VadSensitivity)
+	}
+	if c.Asr.ParakeetModelPath == "" {
+		c.Asr.ParakeetModelPath = DefaultParakeetModelPath()
 	}
 	switch c.Asr.Mode {
 	case "":

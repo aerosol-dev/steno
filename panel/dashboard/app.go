@@ -6,31 +6,61 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
+	"sort"
 	"strings"
 	"time"
 
 	"steno/config"
+	"steno/internal/hotkey"
 	"steno/livecontrol"
 	"steno/llm"
+	"steno/platform"
 	"steno/secrets"
 )
 
-// App is the Wails-bound controller for the steno desktop app. Modules are
-// pages in the UI; this file holds the bindings for the Home (dictation)
-// and Settings (cleanup/BYOK) modules.
+// App is the Wails-bound controller for steno (the Home / dashboard app).
+// Modules are pages in the UI: Home (dictation) and Settings (cleanup,
+// dictation, advanced, danger zone). The dashboard owns the resident
+// dictation bar's lifecycle: opening the app warms it (hidden), closing
+// the app stops it.
 type App struct{ ctx context.Context }
 
-func NewApp() *App                         { return &App{} }
-func (a *App) Startup(ctx context.Context) { a.ctx = ctx }
-func (a *App) Shutdown(context.Context)    {}
+func NewApp() *App { return &App{} }
+
+// Startup implements wails OnStartup: opening the steno app warms the
+// resident dictation bar (model loaded, hidden, socket up) so the hotkey
+// is active right away. The bar window is never shown until a session
+// starts.
+func (a *App) Startup(ctx context.Context) {
+	a.ctx = ctx
+	go func() {
+		time.Sleep(150 * time.Millisecond)
+		if !residentRunning() {
+			if err := startResident(); err != nil {
+				return
+			}
+		}
+	}()
+}
+
+// Shutdown implements wails OnShutdown: closing the steno app stops the
+// resident bar too. The bar never runs standalone.
+func (a *App) Shutdown(ctx context.Context) {
+	if residentRunning() {
+		_ = livecontrol.SendQuit()
+		deadline := time.Now().Add(2 * time.Second)
+		for time.Now().Before(deadline) && residentRunning() {
+			time.Sleep(80 * time.Millisecond)
+		}
+	}
+}
 
 // ---------- Home module: dictation ----------
 
 // DictationState is what the Home page renders.
 type DictationState struct {
 	Resident bool   `json:"resident"` // steno-live control socket reachable
-	Hotkey   string `json:"hotkey"`
+	Hotkey   string `json:"hotkey"`   // display string for this OS
 	Error    string `json:"error,omitempty"`
 }
 
@@ -51,23 +81,10 @@ func liveBinPath() string {
 	return filepath.Join(filepath.Dir(exe), "steno-live")
 }
 
-// hotkeyDisplay maps the stored modifier name to the current OS key name:
-// Linux SUPER, Windows WIN, macOS CMD (a note to verify the binding names
-// when the Windows/macOS facades land).
-func hotkeyDisplay(h string) string {
-	switch runtime.GOOS {
-	case "darwin":
-		return strings.ReplaceAll(h, "SUPER", "CMD")
-	case "windows":
-		return strings.ReplaceAll(h, "SUPER", "WIN")
-	}
-	return h
-}
-
 func (a *App) dictationState(err error) DictationState {
 	st := DictationState{Resident: residentRunning()}
 	if cfg, cfgErr := config.Load(""); cfgErr == nil {
-		st.Hotkey = hotkeyDisplay(cfg.Hotkey)
+		st.Hotkey = platform.HotkeyDisplay(cfg.Hotkey)
 	}
 	if err != nil {
 		st.Error = err.Error()
@@ -78,29 +95,38 @@ func (a *App) dictationState(err error) DictationState {
 // State reports whether the resident dictation bar is running.
 func (a *App) State() DictationState { return a.dictationState(nil) }
 
-// SetDictation turns the resident dictation bar on/off. On = spawn the
-// sibling steno-live binary detached and wait for its control socket;
-// off = send {"cmd":"quit"} over the socket.
+// startResident spawns the sibling steno-live binary detached and waits
+// for its control socket (the model warms before the socket comes up).
+func startResident() error {
+	if residentRunning() {
+		return nil
+	}
+	bin := liveBinPath()
+	if bin == "" {
+		return errString("cannot locate steno-live binary")
+	}
+	cmd := exec.Command(bin)
+	detach(cmd)
+	if err := cmd.Start(); err != nil {
+		return errWrap("start steno-live", err)
+	}
+	_ = cmd.Process.Release()
+	deadline := time.Now().Add(6 * time.Second)
+	for time.Now().Before(deadline) && !residentRunning() {
+		time.Sleep(120 * time.Millisecond)
+	}
+	if !residentRunning() {
+		return errString("steno-live did not come up (see $XDG_RUNTIME_DIR/steno/live.log)")
+	}
+	return nil
+}
+
+// SetDictation turns the resident dictation bar on/off. On = warm it
+// hidden. Off = send {"cmd":"quit"} over the socket.
 func (a *App) SetDictation(on bool) DictationState {
 	if on {
-		if !residentRunning() {
-			bin := liveBinPath()
-			if bin == "" {
-				return a.dictationState(errString("cannot locate steno-live binary"))
-			}
-			cmd := exec.Command(bin)
-			detach(cmd)
-			if err := cmd.Start(); err != nil {
-				return a.dictationState(errWrap("start steno-live", err))
-			}
-			_ = cmd.Process.Release()
-			deadline := time.Now().Add(6 * time.Second)
-			for time.Now().Before(deadline) && !residentRunning() {
-				time.Sleep(120 * time.Millisecond)
-			}
-			if !residentRunning() {
-				return a.dictationState(errString("steno-live did not come up (see $XDG_RUNTIME_DIR/steno/live.log)"))
-			}
+		if err := startResident(); err != nil {
+			return a.dictationState(err)
 		}
 	} else if residentRunning() {
 		if err := livecontrol.SendQuit(); err != nil {
@@ -117,14 +143,25 @@ func (a *App) SetDictation(on bool) DictationState {
 	return a.dictationState(nil)
 }
 
-// OpenDictationBar starts a dictation session from the dashboard - the
-// same toggle the hotkey sends. If the resident bar is off it starts it
-// first so the bar actually appears.
+// restartResident stops and re-warms the bar (used after model or
+// language changes so the new settings load).
+func restartResident() {
+	if residentRunning() {
+		_ = livecontrol.SendQuit()
+		deadline := time.Now().Add(4 * time.Second)
+		for time.Now().Before(deadline) && residentRunning() {
+			time.Sleep(100 * time.Millisecond)
+		}
+	}
+	_ = startResident()
+}
+
+// OpenDictationBar starts a dictation session from the dashboard (same
+// toggle as the hotkey). If the resident is off it warms it first.
 func (a *App) OpenDictationBar() DictationState {
 	if !residentRunning() {
-		st := a.SetDictation(true)
-		if st.Error != "" {
-			return st
+		if err := startResident(); err != nil {
+			return a.dictationState(err)
 		}
 	}
 	if err := livecontrol.SendToggle(); err != nil {
@@ -133,26 +170,94 @@ func (a *App) OpenDictationBar() DictationState {
 	return a.dictationState(nil)
 }
 
-// ---------- Settings module: LLM cleanup (BYOK) ----------
+// ---------- Settings module ----------
 
-// SettingsView is everything the Settings page needs. It never includes
+// CleanupView is the LLM cleanup card (single "cleanup" profile).
+type CleanupView struct {
+	Enabled   bool   `json:"enabled"`
+	URL       string `json:"url"`
+	Model     string `json:"model"`
+	KeyStored bool   `json:"keyStored"`
+}
+
+// DictationView is the dictation card.
+type DictationView struct {
+	Hotkey    string   `json:"hotkey"`
+	Language  string   `json:"language"`
+	ModelPath string   `json:"modelPath"`
+	Models    []string `json:"models"`
+}
+
+// AdvancedView is the collapsed Advanced card (read/write where sensible).
+type AdvancedView struct {
+	EngineCommand    string `json:"engineCommand"`
+	WhisperModelPath string `json:"whisperModelPath"`
+	Debug            bool   `json:"debug"`
+	AsrMode          string `json:"asrMode"`
+	AsrDictation     string `json:"asrDictation"`
+	AsrMeetings      string `json:"asrMeetings"`
+}
+
+// DangerView is the collapsed Danger zone card.
+type DangerView struct {
+	GraceMS               int     `json:"graceMs"`
+	VadSensitivity        float64 `json:"vadSensitivity"`
+	DefaultGraceMS        int     `json:"defaultGraceMs"`
+	DefaultVadSensitivity float64 `json:"defaultVadSensitivity"`
+}
+
+// SettingsView is everything the Settings page renders. It never includes
 // a stored secret - only whether one exists.
 type SettingsView struct {
-	ConfigPath     string `json:"configPath"`
-	Hotkey         string `json:"hotkey"`
-	CleanupEnabled bool   `json:"cleanupEnabled"`
-	Profile        string `json:"profile"`
-	URL            string `json:"url"`
-	Model          string `json:"model"`
-	KeyEnv         string `json:"keyEnv"`
-	KeyStored      bool   `json:"keyStored"`
-	Error          string `json:"error,omitempty"`
+	ConfigPath string        `json:"configPath"`
+	Cleanup    CleanupView   `json:"cleanup"`
+	Dictation  DictationView `json:"dictation"`
+	Advanced   AdvancedView  `json:"advanced"`
+	Danger     DangerView    `json:"danger"`
+	Env        platform.Info `json:"env"`
+	Error      string        `json:"error,omitempty"`
+}
+
+func cleanupProfileName(cfg *config.Config) string {
+	if cfg.Cleanup.Profile != "" {
+		return cfg.Cleanup.Profile
+	}
+	return "cleanup"
+}
+
+// localModels scans the models directory for dictation model files.
+// The location is per-OS (config.DefaultDataDir: Linux XDG data dir,
+// macOS Application Support, Windows AppData). The active model is
+// always included even if outside the directory.
+func localModels(current string) []string {
+	seen := map[string]bool{}
+	var out []string
+	if dir, err := config.DefaultDataDir(); err == nil {
+		mdir := filepath.Join(dir, "models")
+		if entries, err := os.ReadDir(mdir); err == nil {
+			for _, e := range entries {
+				if e.IsDir() || !strings.HasSuffix(e.Name(), ".bin") {
+					continue
+				}
+				p := filepath.Join(mdir, e.Name())
+				if !seen[p] {
+					seen[p] = true
+					out = append(out, p)
+				}
+			}
+		}
+	}
+	if current != "" && !seen[current] {
+		out = append(out, current)
+	}
+	sort.Strings(out)
+	return out
 }
 
 // LoadSettings returns the current settings from config.json + keyring
-// presence.
+// presence + detected environment.
 func (a *App) LoadSettings() SettingsView {
-	v := SettingsView{}
+	v := SettingsView{Env: platform.Detect()}
 	if p, err := config.DefaultConfigPath(); err == nil {
 		v.ConfigPath = p
 	}
@@ -161,50 +266,57 @@ func (a *App) LoadSettings() SettingsView {
 		v.Error = err.Error()
 		return v
 	}
-	v.Hotkey = hotkeyDisplay(cfg.Hotkey)
-	v.CleanupEnabled = cfg.Cleanup.Enabled
-	v.Profile = cfg.Cleanup.Profile
-	if v.Profile == "" {
-		v.Profile = "cleanup"
+	v.Cleanup.Enabled = cfg.Cleanup.Enabled
+	name := cleanupProfileName(cfg)
+	if p, ok := cfg.LLMByKey(name); ok {
+		v.Cleanup.URL = p.URL
+		v.Cleanup.Model = p.Model
 	}
-	if p, ok := cfg.LLMByKey(v.Profile); ok {
-		v.URL = p.URL
-		v.Model = p.Model
-		v.KeyEnv = p.KeyEnv
+	if k, kerr := secrets.Get("llm:" + name); kerr == nil && k != "" {
+		v.Cleanup.KeyStored = true
 	}
-	if k, err := secrets.Get("llm:" + v.Profile); err == nil && k != "" {
-		v.KeyStored = true
-	}
+	v.Dictation.Hotkey = platform.HotkeyDisplay(cfg.Hotkey)
+	v.Dictation.Language = cfg.Language
+	v.Dictation.ModelPath = cfg.Asr.ParakeetModelPath
+	v.Dictation.Models = localModels(cfg.Asr.ParakeetModelPath)
+	v.Advanced.EngineCommand = cfg.Engine.Command
+	v.Advanced.WhisperModelPath = cfg.ModelPath
+	v.Advanced.Debug = cfg.Debug
+	v.Advanced.AsrMode = cfg.Asr.Mode
+	v.Advanced.AsrDictation = cfg.Asr.Dictation
+	v.Advanced.AsrMeetings = cfg.Asr.Meetings
+	def := config.Defaults()
+	v.Danger.GraceMS = cfg.Delivery.GraceMS
+	v.Danger.VadSensitivity = cfg.Asr.VadSensitivity
+	v.Danger.DefaultGraceMS = def.Delivery.GraceMS
+	v.Danger.DefaultVadSensitivity = def.Asr.VadSensitivity
 	return v
 }
 
-// SettingsInput is the save payload from the UI. APIKey empty = keep the
-// existing stored key; ClearKey removes it from the keyring.
-type SettingsInput struct {
-	CleanupEnabled bool   `json:"cleanupEnabled"`
-	URL            string `json:"url"`
-	Model          string `json:"model"`
-	APIKey         string `json:"apiKey"`
-	ClearKey       bool   `json:"clearKey"`
+// CleanupInput is the LLM cleanup card save payload. APIKey empty keeps
+// the stored key; ClearKey removes it from the keyring.
+type CleanupInput struct {
+	Enabled  bool   `json:"enabled"`
+	URL      string `json:"url"`
+	Model    string `json:"model"`
+	APIKey   string `json:"apiKey"`
+	ClearKey bool   `json:"clearKey"`
 }
 
-// SaveSettings writes the config file (config.Save validates) and the
-// keyring entry. Returns "" on success or an error message for the UI.
-func (a *App) SaveSettings(in SettingsInput) string {
+// SaveCleanup persists cleanup settings and the keyring entry. Empty
+// return means success, otherwise the error message for the UI.
+func (a *App) SaveCleanup(in CleanupInput) string {
 	cfg, err := config.Load("")
 	if err != nil {
 		return err.Error()
 	}
-	name := cfg.Cleanup.Profile
-	if name == "" {
-		name = "cleanup"
-	}
-	cfg.Cleanup.Enabled = in.CleanupEnabled
+	name := cleanupProfileName(cfg)
+	cfg.Cleanup.Enabled = in.Enabled
 	cfg.Cleanup.Profile = name
 
 	url := strings.TrimSpace(in.URL)
 	model := strings.TrimSpace(in.Model)
-	if in.CleanupEnabled {
+	if in.Enabled {
 		if url == "" {
 			return "Base URL is required to enable cleanup"
 		}
@@ -212,7 +324,6 @@ func (a *App) SaveSettings(in SettingsInput) string {
 			return "Model is required to enable cleanup"
 		}
 	}
-
 	found := false
 	for i := range cfg.LLM {
 		if cfg.LLM[i].Name == name {
@@ -225,7 +336,6 @@ func (a *App) SaveSettings(in SettingsInput) string {
 	if !found && url != "" {
 		cfg.LLM = append(cfg.LLM, config.LLMProfile{Name: name, URL: url, Model: model})
 	}
-
 	if err := config.Save("", cfg); err != nil {
 		return err.Error()
 	}
@@ -241,40 +351,177 @@ func (a *App) SaveSettings(in SettingsInput) string {
 	return ""
 }
 
-// TestCleanup runs a sample through the configured cleanup profile and
-// returns either the cleaned text or "error: …".
-func (a *App) TestCleanup(sample string) string {
+// DictationInput is the dictation card save payload (hotkey is applied
+// separately via ApplyHotkey).
+type DictationInput struct {
+	Language  string `json:"language"`
+	ModelPath string `json:"modelPath"`
+}
+
+// SaveDictation persists language and dictation model path. Model or
+// language changes restart the resident bar if it is running.
+func (a *App) SaveDictation(in DictationInput) string {
 	cfg, err := config.Load("")
 	if err != nil {
-		return "error: " + err.Error()
+		return err.Error()
 	}
-	name := cfg.Cleanup.Profile
-	if name == "" {
-		name = "cleanup"
+	oldModel := cfg.Asr.ParakeetModelPath
+	oldLang := cfg.Language
+	lang := strings.TrimSpace(in.Language)
+	if lang == "" {
+		lang = "en"
 	}
-	profile, ok := cfg.LLMByKey(name)
-	if !ok {
-		return "error: no llm profile named " + name + " configured (save first)"
+	model := strings.TrimSpace(in.ModelPath)
+	if model == "" {
+		model = config.DefaultParakeetModelPath()
 	}
-	key := ""
-	if profile.KeyEnv != "" {
-		key = os.Getenv(profile.KeyEnv)
+	if fi, serr := os.Stat(model); serr != nil || fi.IsDir() {
+		return "model file not found: " + model
 	}
-	if key == "" {
-		if k, kerr := secrets.Get("llm:" + name); kerr == nil {
-			key = k
+	cfg.Language = lang
+	cfg.Asr.ParakeetModelPath = model
+	if err := config.Save("", cfg); err != nil {
+		return err.Error()
+	}
+	if (model != oldModel || lang != oldLang) && residentRunning() {
+		go restartResident()
+	}
+	return ""
+}
+
+// AdvancedInput is the Advanced card save payload.
+type AdvancedInput struct {
+	EngineCommand    string `json:"engineCommand"`
+	WhisperModelPath string `json:"whisperModelPath"`
+	Debug            bool   `json:"debug"`
+}
+
+// SaveAdvanced persists engine command, whisper model path and debug.
+func (a *App) SaveAdvanced(in AdvancedInput) string {
+	cfg, err := config.Load("")
+	if err != nil {
+		return err.Error()
+	}
+	cfg.Engine.Command = strings.TrimSpace(in.EngineCommand)
+	cfg.ModelPath = strings.TrimSpace(in.WhisperModelPath)
+	cfg.Debug = in.Debug
+	if err := config.Save("", cfg); err != nil {
+		return err.Error()
+	}
+	return ""
+}
+
+// DangerInput is the Danger zone card save payload.
+type DangerInput struct {
+	GraceMS        int     `json:"graceMs"`
+	VadSensitivity float64 `json:"vadSensitivity"`
+}
+
+// SaveDanger persists grace and VAD sensitivity. Values are re-read by
+// the resident per delivery / per session, no restart needed.
+func (a *App) SaveDanger(in DangerInput) string {
+	cfg, err := config.Load("")
+	if err != nil {
+		return err.Error()
+	}
+	cfg.Delivery.GraceMS = in.GraceMS
+	cfg.Asr.VadSensitivity = in.VadSensitivity
+	if err := config.Save("", cfg); err != nil {
+		return err.Error()
+	}
+	return ""
+}
+
+// ApplyHotkey validates the hotkey, saves it to config and (when the
+// environment supports auto-install: Hyprland on Linux) runs the installer
+// to rewrite the compositor bind. Other environments never call this -
+// the UI shows per-desktop instructions instead.
+func (a *App) ApplyHotkey(hotkeyStr string) string {
+	env := platform.Detect()
+	if !env.CanAutoHotkey {
+		return "automatic hotkey setup is not available on this desktop: " + env.HotkeyNote
+	}
+	parsed, err := hotkey.Parse(hotkeyStr)
+	if err != nil {
+		return err.Error()
+	}
+	cfg, err := config.Load("")
+	if err != nil {
+		return err.Error()
+	}
+	cfg.Hotkey = parsed.String()
+	if err := config.Save("", cfg); err != nil {
+		return err.Error()
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return err.Error()
+	}
+	cliBin := filepath.Join(filepath.Dir(exe), "steno")
+	out, err := exec.Command(cliBin, "hotkey", "--install").CombinedOutput()
+	if err != nil {
+		return "install hotkey: " + err.Error() + ": " + strings.TrimSpace(string(out))
+	}
+	return ""
+}
+
+// ModelsResult is the endpoint model list fetch result.
+type ModelsResult struct {
+	Models []string `json:"models"`
+	Error  string   `json:"error,omitempty"`
+}
+
+// resolveKey uses the provided key or falls back to the keyring entry for
+// the cleanup profile.
+func resolveKey(apiKey string) string {
+	if k := strings.TrimSpace(apiKey); k != "" {
+		return k
+	}
+	if cfg, err := config.Load(""); err == nil {
+		if k, kerr := secrets.Get("llm:" + cleanupProfileName(cfg)); kerr == nil {
+			return k
 		}
 	}
-	if key == "" {
-		return "error: no API key (paste one and Save, or set " + profile.KeyEnv + ")"
+	return ""
+}
+
+// FetchModels fetches the endpoint's model list using the current form
+// values (unsaved key allowed, in memory only; falls back to the keyring).
+func (a *App) FetchModels(url, apiKey string) ModelsResult {
+	url = strings.TrimSpace(url)
+	if url == "" {
+		return ModelsResult{Error: "Base URL is required"}
 	}
+	key := resolveKey(apiKey)
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	ids, err := llm.ListModels(ctx, url, key)
+	if err != nil {
+		return ModelsResult{Error: err.Error()}
+	}
+	return ModelsResult{Models: ids}
+}
+
+// TestCleanup runs a sample through the cleanup prompt using the current
+// form values (unsaved URL/model/key allowed, key stays in memory; empty
+// key falls back to the keyring). Returns "error: ..." on failure.
+func (a *App) TestCleanup(sample, url, model, apiKey string) string {
+	url = strings.TrimSpace(url)
+	model = strings.TrimSpace(model)
+	if url == "" {
+		return "error: Base URL is required"
+	}
+	if model == "" {
+		return "error: Model is required"
+	}
+	key := resolveKey(apiKey)
 	sample = strings.TrimSpace(sample)
 	if sample == "" {
 		sample = "um so like yeah I think we should probably you know start on the panel"
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	out, err := llm.Clean(ctx, profile.URL, profile.Model, key, sample)
+	out, err := llm.Clean(ctx, url, model, key, sample)
 	if err != nil {
 		return "error: " + err.Error()
 	}

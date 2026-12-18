@@ -1,4 +1,4 @@
-// steno-dashboard - steno's home window: one desktop app for everything
+// steno-dashboard - steno's Home window: one desktop app for everything
 // steno. a sidebar of modules where
 // dictation is a feature you turn on (hotkey SUPER+SHIFT+D or "Open
 // dictation bar"), settings live in their own module, and later History,

@@ -1,6 +1,7 @@
 package config
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 )
@@ -35,5 +36,46 @@ func TestValidateRejectsBadCleanupProfile(t *testing.T) {
 	cfg.LLM[0].URL = "https://api.example.com"
 	if err := cfg.Validate(); err == nil {
 		t.Fatal("want error for URL without /v1")
+	}
+}
+
+func TestDefaultsDeliveryAndVad(t *testing.T) {
+	d := Defaults()
+	if d.Delivery.GraceMS != 200 {
+		t.Fatalf("grace default = %d", d.Delivery.GraceMS)
+	}
+	if d.Asr.VadSensitivity != 2.2 {
+		t.Fatalf("vad default = %v", d.Asr.VadSensitivity)
+	}
+}
+
+func TestLoadKeepsNewDefaultsWhenAbsent(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, "config.json")
+	if err := os.WriteFile(p, []byte(`{"hotkey":"SUPER + SHIFT + D","asr":{"mode":"local"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Load(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Delivery.GraceMS != 200 || got.Asr.VadSensitivity != 2.2 {
+		t.Fatalf("new defaults lost: %+v %+v", got.Delivery, got.Asr)
+	}
+	if got.Asr.ParakeetModelPath == "" {
+		t.Fatal("parakeet model path empty")
+	}
+}
+
+func TestValidateRejectsDangerBounds(t *testing.T) {
+	cfg := Defaults()
+	cfg.Delivery.GraceMS = 5000
+	if err := cfg.Validate(); err == nil {
+		t.Fatal("want error for grace > 2000")
+	}
+	cfg = Defaults()
+	cfg.Asr.VadSensitivity = 0.5
+	if err := cfg.Validate(); err == nil {
+		t.Fatal("want error for vad < 1")
 	}
 }

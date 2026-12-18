@@ -53,21 +53,32 @@ type Options struct {
 	Language  string
 }
 
-// deliveryGrace: pause between the finish signal and the paste chord.
+// graceDuration: pause between the finish signal and the paste chord.
 // The finish hotkey may still be physically held when the chord fires,
 // a synthetic chord under held SUPER+SHIFT once fired compositor binds
-// per keystroke (logged the user out). 200ms in current use; override at
-// launch with STENO_GRACE_MS=<int> to tune live without a rebuild.
-const defaultDeliveryGrace = 200 * time.Millisecond
-
-var deliveryGrace = func() time.Duration {
+// per keystroke (logged the user out). Config delivery.grace_ms (default
+// 200ms), STENO_GRACE_MS env still wins for live tuning. Read per
+// delivery so dashboard changes apply without restarting the bar.
+func graceDuration() time.Duration {
 	if v := os.Getenv("STENO_GRACE_MS"); v != "" {
 		if ms, err := strconv.Atoi(v); err == nil && ms >= 0 {
 			return time.Duration(ms) * time.Millisecond
 		}
 	}
-	return defaultDeliveryGrace
-}()
+	if cfg, err := config.Load(""); err == nil && cfg.Delivery.GraceMS >= 0 {
+		return time.Duration(cfg.Delivery.GraceMS) * time.Millisecond
+	}
+	return 200 * time.Millisecond
+}
+
+// vadSensitivity reads the VAD threshold multiplier from config (per
+// session so dashboard changes apply on the next dictation).
+func vadSensitivity() float64 {
+	if cfg, err := config.Load(""); err == nil && cfg.Asr.VadSensitivity > 0 {
+		return cfg.Asr.VadSensitivity
+	}
+	return 2.2
+}
 
 type phase string
 
@@ -109,6 +120,24 @@ func (a *App) Startup(ctx context.Context) {
 	a.phase = phaseIdle
 	a.finishCh = make(chan struct{}, 1)
 	a.cancelCh = make(chan struct{}, 4)
+
+	// Config supplies the resident defaults (parakeet model path,
+	// language). Explicit -model/-language flags override. A broken config
+	// must not keep the bar from coming up warm.
+	cfg, cfgErr := config.Load("")
+	if cfgErr != nil {
+		liveLog("config load failed (using defaults): %v", cfgErr)
+		cfg = config.Defaults()
+	}
+	if a.cfg.ModelPath == "" {
+		a.cfg.ModelPath = cfg.Asr.ParakeetModelPath
+		if a.cfg.ModelPath == "" {
+			a.cfg.ModelPath = config.DefaultParakeetModelPath()
+		}
+	}
+	if a.cfg.Language == "" {
+		a.cfg.Language = cfg.Language
+	}
 
 	if a.cfg.Preview {
 		go func() {
@@ -173,9 +202,10 @@ func (a *App) Startup(ctx context.Context) {
 			liveLog("layer shell unavailable - plain window")
 		}
 		a.positionTopCenter("") // plain-window fallback; layer surfaces self-anchor
-		runtime.WindowShow(a.ctx)
-		a.setPhase(phaseIdle)
-		liveLog("bar visible (idle)")
+		// Hidden and warm: the bar window only appears when a dictation
+		// session starts (the steno app opens and warms this resident, the
+		// hotkey then shows the bar).
+		liveLog("resident ready (hidden, warm)")
 	}()
 
 	// Register as THE recording child (press 2 looks this pid up to
@@ -317,13 +347,11 @@ func (a *App) startSession(target, device string) {
 	}
 	a.mu.Unlock()
 
-	// SNAPPY START: the bar is persistent and already visible - no
-	// WindowShow (it re-presents the window → visible flicker), no
-	// positionTopCenter (hyprctl spawns + gtk move → visible jump and a
-	// 160ms delay before capture), no intermediate "loading" phase (dot
-	// flashed amber then green within ms). Capture begins immediately;
-	// the recording state lands when the live session is ready.
-	// phaseLoading only appears in the rare cold-engine fallback below.
+	// SNAPPY START: capture begins immediately (the first words after the
+	// hotkey must be caught), then the bar is shown. The window was
+	// positioned once at startup (positionTopCenter) so showing it does
+	// not run hyprctl on the hot path. phaseLoading only appears in the
+	// rare cold-engine fallback below.
 
 	// Warm transcriber, or load inline if the preload failed.
 	a.mu.Lock()
@@ -356,6 +384,12 @@ func (a *App) startSession(target, device string) {
 		liveLog("FAIL capture: %v", err)
 		a.fail("capture: " + err.Error())
 		return
+	}
+
+	// Show the bar now that capture is live. The window was already
+	// positioned at startup; hide again in endSession when idle.
+	if a.ctx != nil {
+		runtime.WindowShow(a.ctx)
 	}
 	liveLog("capture started, target=%q (+%v)", target, time.Since(t0).Round(time.Millisecond))
 
@@ -400,6 +434,7 @@ func (a *App) startSession(target, device string) {
 	var firstTick atomic.Bool // log the first preview latency once
 	tickLog := os.Getenv("STENO_TICK_LOG") != "0"
 	liveSess, err := a.eng.StartLive(live.Callbacks{
+		FloorMult: vadSensitivity(),
 		OnUpdate: func(snapshot string) {
 			if firstTick.CompareAndSwap(false, true) {
 				liveLog("first live update at +%v: %q", time.Since(t0).Round(time.Millisecond), snapshot)
@@ -525,7 +560,7 @@ func (a *App) finalText(text string) {
 	// held, and a synthetic chord under held SUPER+SHIFT fires compositor
 	// binds per keystroke (that logged the user out once). 700ms lets the
 	// chord release; TUNING: revisit after real use - likely can lower.
-	time.Sleep(deliveryGrace)
+	time.Sleep(graceDuration())
 
 	class, _, _ := paste.FocusedWindow()
 	term := clipboard.IsTerminalClass(class)
@@ -550,8 +585,11 @@ func (a *App) endSession() {
 	a.busy = false
 	a.phase = phaseIdle
 	a.mu.Unlock()
-	a.setPhase(phaseIdle) // fixed expanded bar - visible, never collapsed
-	liveLog("session ended, idle (bar visible)")
+	if a.ctx != nil {
+		runtime.WindowHide(a.ctx)
+	}
+	a.setPhase(phaseIdle)
+	liveLog("session ended, idle (bar hidden)")
 }
 
 // fail: report, surface, hide, idle.
