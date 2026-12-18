@@ -30,6 +30,8 @@
 | [docs/research/overlay-dictation-architecture.md](docs/research/overlay-dictation-architecture.md) | Survey of hyprwhspr / whisper-overlay / OpenHyprWhisper / SwayOSD: resident daemon + resident overlay, layer-shell overlays, delivery ladder, FIFO/socket IPC, hotkey patterns. Recommended architecture for steno. |
 | [docs/research/cf-ai-gateway-notes.md](docs/research/cf-ai-gateway-notes.md) | Cloudflare AI Gateway endpoints/auth/caching. When it wins (managed flow) vs direct provider (latency-sensitive dictation). Read before touching AI routing. |
 | [docs/research/go-speech-standards-cheatsheet.md](docs/research/go-speech-standards-cheatsheet.md) | Layout/config/logging/cgo/testing conventions from peer Go speech projects. |
+| [docs/research/flatpak-packaging.md](docs/research/flatpak-packaging.md) | Flatpak packaging research: what to bundle (engines, wl-clipboard, libsecret, model), sandbox facts (`/dev/uinput`, `xdg-run/hypr`, network, autostart), proposed manifest/finish-args, three integration decisions. |
+| [docs/research/windows-port.md](docs/research/windows-port.md) | Windows port research: current stub audit, Win32 facades (WASAPI, RegisterHotKey, clipboard/SendInput, Credential Manager, Run key, named pipe), engine DLL builds, Wails packaging and phasing. |
 | [third_party/PIN.md](third_party/PIN.md) | Vendored toolchain (whisper.cpp / parakeet), versions, rebuild commands. |
 | Ingest v2 (external) | `auto-school/docs/planning/recorder-decoupling-plan.md` §3, `auto-school-recorder/README.md` (repo family at `/mnt/dev/Repos/`). |
 
@@ -302,19 +304,22 @@ and [docs/research/overlay-dictation-architecture.md](docs/research/overlay-dict
 
 ## Open items
 
-- **Windows/macOS ports**: detection, key names (`SUPER` maps to `WIN`/
-  `CMD` via `platform.HotkeyDisplay`), per-OS data dirs and the documented
-  autostart pattern (macOS LaunchAgent, Windows Run key) are in place and
-  written up in [docs/platform-integration.md](docs/platform-integration.md).
-  Still needed: native hotkey registration, paste/clipboard backends,
-  autostart writers and keyring backends (`secrets_other.go` stubs).
-- **Portability (non-Hyprland Linux / X11)**: dashboard detects the
-  desktop and shows per-desktop hotkey setup steps instead of Apply. Still
-  Hyprland-only runtime pieces: clipboard (wl-copy/wl-paste/cliphist need
-  X11 xclip/xsel equivalents), paste chord fallback (xdotool), focused
-  window lookup and window positioning (hyprctl), `/dev/uinput` udev rule.
-  Packaging: AppImage first (portable rpath, bundled libs, udev note),
-  Flatpak limited (`--device=all`). Details in the platform doc.
+- **Windows port** (planned in [docs/research/windows-port.md](docs/research/windows-port.md)):
+  detection, key names (`SUPER` maps to `WIN`), per-OS data dirs and docs
+  are in place. Still needed: compile skeleton, WASAPI capture,
+  RegisterHotKey loop, Win32 clipboard/SendInput delivery, Credential
+  Manager secrets, Run-key autostart, named-pipe control, Windows engine
+  DLL builds, NSIS packaging. macOS is not scoped yet.
+- **Portability / packaging** (Flatpak plan in
+  [docs/research/flatpak-packaging.md](docs/research/flatpak-packaging.md)):
+  dashboard detects other desktops and shows per-desktop hotkey setup steps
+  instead of Apply. Still Hyprland-only runtime pieces: clipboard
+  (wl-copy/wl-paste/cliphist), paste chord fallback, focused window lookup
+  and window positioning (hyprctl), `/dev/uinput` udev rule. Flatpak route:
+  bundle engines/wl-clipboard/libsecret/model download, talk to Hyprland IPC
+  sockets directly (avoid hyprctl and uinput in the sandbox), show copyable
+  bind/autostart lines because the sandbox cannot write host config.
+  AppImage remains an alternate. Details in the platform and Flatpak docs.
 - **Dashboard modules**: Home + Settings are live (cleanup, dictation,
   advanced, danger zone). Next: History module, then Meetings/Agents when
   phase 2 lands.
