@@ -119,8 +119,12 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   cleanup profile + history. Acceptance: replace hyprwhspr for a full day.
   *Done except* history (cleanup profile, settings UI, app lifecycle and
   platform detection landed 2026-12-18).
-- **Dashboard modules**: Home + Settings are live. Next modules: History,
-  then Meetings (phase 2) and Agents.
+- **Dashboard modules**: Home + Settings are live. Dictation History is
+  intentionally deferred: no separate dictation store now. When Phase 2
+  meetings lands, one shared SQLite session store (sessions + segments
+  with channel labels + audio metadata; session kind meeting/dictation)
+  serves meetings first and can record dictations as single-channel
+  sessions later. Next real modules: Meetings (phase 2), then Agents.
 - **Phase 2 - meetings → auto-school**: dual capture (mic + system
   loopback, channel labels `Me`/`other`), chunked ASR, SQLite history,
   derived-first Ingest v2 (`POST /api/ingest/session`) + resumable
@@ -362,7 +366,9 @@ and [docs/research/overlay-dictation-architecture.md](docs/research/overlay-dict
 - **Dashboard modules**: Home + Settings are live (cleanup, dictation,
   advanced, danger zone). Home fills any window size, has a Download model
   / Delete model flow for testing downloads, and status names the hotkey.
-  Next: History module, then Meetings/Agents when phase 2 lands.
+  Dictation History deferred until the Phase 2 shared session store exists
+  (meetings-first; dictation rows later as a session kind). Next: Meetings
+  (phase 2), then Agents.
 - **Cleanup follow-ups**: prompt tuning after real use, a filler-only
   toggle separate from LLM cleanup if still wanted, full multi-profile UI
   when a second feature (meeting notes) needs its own profile. Base

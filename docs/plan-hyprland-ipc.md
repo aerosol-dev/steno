@@ -275,7 +275,9 @@ resident bar, live preview, paste, cleanup opt-in) on Windows 10/11 x64.
 
 ### Later
 
-- History module (separate from packaging work, still the last Phase 1 gap).
+- Dictation History deferred: no separate dictation store; the Phase 2
+  meetings shared SQLite session store will hold sessions/segments/audio
+  and can include dictations as a session kind later.
 - X11/generic Wayland backends: reuse the new delivery transport seam and
   platform detection; Hyprland IPC is not used there.
 
