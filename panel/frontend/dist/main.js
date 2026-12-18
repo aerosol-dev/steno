@@ -126,6 +126,7 @@ function setPhase(p) {
   dotEl.className = p;
   phaseEl.textContent = LABELS[p] || p;
   phaseEl.classList.toggle('rec', p === 'recording');
+  barEl.classList.toggle('recording', p === 'recording');
   if (p === 'idle') {
     confirmedEl.innerHTML = '';
     partialEl.innerHTML = '';
