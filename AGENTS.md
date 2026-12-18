@@ -55,6 +55,16 @@ Wails panel source lives in panel/ (thin daemon view).
 - Tests use the **fake engine** + committed golden audio; tests never touch
   user config, systemd, network, or keyring.
 
+## Runtime deps (session kind matters)
+
+- **Wayland (Hyprland, first-class)**: `gtk-layer-shell` (extra repo,
+  v0.10.1) — REQUIRED for the overlay's dynamic height, top-center
+  anchoring, above-all z-order and no-focus-steal (Wayland forbids
+  client-side geometry; normal windows can neither move nor resize
+  themselves, so the overlay must be a layer surface). Installer
+  warns when missing. X11 keeps the plain-window path (client geometry
+  works there) — runtime branches on `XDG_SESSION_TYPE`/`WAYLAND_DISPLAY`.
+
 ## Build / run
 
 Build-time deps for the Vulkan engine path (Arch): `cmake`, `vulkan-headers`,
@@ -129,6 +139,12 @@ per-call agent mode, CF-gateway-as-profile/managed-persona, Teams auto-join
 stays on recorder v1, MIT.
 
 ## Open items
+
+- Layer-shell overlay (Wayland): implement gtk-layer-shell binding
+  (~80 lines cgo) — layer OVERLAY, keyboard NONE, anchors TOP, namespace
+  "steno"; replaces SetPosition/ResizeBar (dead on Wayland GTK3) and the
+  focus hand-back. Gate: Wayland session AND gtk-layer-shell present,
+  else plain-window path (X11 / missing dep).
 
 - Filler-word cleanup pass ("yeah", "like", repeats survive transcription —
   live ticks show them): LLM cleanup profile at finalize, optional + OFF for

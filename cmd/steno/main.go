@@ -240,7 +240,37 @@ func runCapture(device, out string, duration time.Duration) error {
 // runHotkey --install writes the session wiring (autostart block, window
 // rule, legacy-bind strip) and reloads; --uninstall removes everything
 // steno owns and kills the resident.
+func fileExists(p string) bool {
+	_, err := os.Stat(p)
+	return err == nil
+}
+
+// isWaylandSession: WAYLAND_DISPLAY set, or session identifiers claim
+// wayland (X11 returns false — plain-window path).
+func isWaylandSession() bool {
+	if os.Getenv("WAYLAND_DISPLAY") != "" {
+		return true
+	}
+	for _, k := range []string{"XDG_SESSION_TYPE", "XDG_CURRENT_DESKTOP", "XDG_SESSION_DESKTOP"} {
+		if strings.Contains(strings.ToLower(os.Getenv(k)), "wayland") {
+			return true
+		}
+	}
+	return false
+}
+
 func runHotkey(install, uninstall bool) error {
+	// Session-kind dependency check (Wayland): the overlay's dynamic
+	// height / anchoring / no-focus-steal need gtk-layer-shell — Wayland
+	// forbids client-side geometry on plain windows. X11 keeps the plain
+	// window path (client geometry works there).
+	if runtime.GOOS == "linux" && isWaylandSession() &&
+		!fileExists("/usr/lib/libgtk-layer-shell.so") &&
+		!fileExists("/usr/lib/libgtk-layer-shell.so.0") {
+		fmt.Println("⚠  Wayland session: install gtk-layer-shell for the overlay")
+		fmt.Println("   (dynamic height, top-center anchor, no focus steal):")
+		fmt.Println("      sudo pacman -S gtk-layer-shell")
+	}
 	if uninstall {
 		if runtime.GOOS != "linux" {
 			return fmt.Errorf("hotkey uninstall is Linux/Hyprland-only right now")
