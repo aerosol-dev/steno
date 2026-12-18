@@ -36,8 +36,10 @@ import (
 	"steno/internal/record"
 	"steno/live"
 	"steno/livecontrol"
+	"steno/meetings"
 	"steno/model"
 	"steno/platform"
+	"steno/store"
 	"steno/uinput"
 )
 
@@ -110,6 +112,9 @@ func run(args []string) int {
 
 	case "model":
 		return runModel(args[1:])
+
+	case "meet":
+		return runMeet(args[1:])
 
 	case "record":
 		fs := flag.NewFlagSet("record", flag.ExitOnError)
@@ -756,6 +761,133 @@ func runLiveDemo(device string, duration time.Duration) error {
 	return copyText(result.Text)
 }
 
+func runMeet(args []string) int {
+	if len(args) == 0 || args[0] != "capture" {
+		fmt.Fprintln(os.Stderr, "usage: steno meet capture [-duration 5s] [-title t] [-mic d] [-system s]")
+		return 2
+	}
+	fs := flag.NewFlagSet("meet capture", flag.ContinueOnError)
+	title := fs.String("title", "", "session title (default: Meeting <date time>)")
+	dur := fs.Duration("duration", 5*time.Second, "record this long (Ctrl+C stops early)")
+	mic := fs.String("mic", "", "mic capture target (empty = default source)")
+	system := fs.String("system", "", "system loopback source (empty = default sink monitor)")
+	dbPath := fs.String("db", "", "session database path (default: per-OS data dir steno.db)")
+	outDir := fs.String("out-dir", "", "audio directory (default: per-OS data dir meetings/<session-id>)")
+	if err := fs.Parse(args[1:]); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return 2
+	}
+	if err := runMeetCapture(*title, *dur, *mic, *system, *dbPath, *outDir); err != nil {
+		fmt.Fprintln(os.Stderr, "steno:", err)
+		return 1
+	}
+	return 0
+}
+
+// runMeetCapture is the phase 2 capture spike: record both channels to
+// WAVs and persist a session row. ASR segments, dashboard UI, and Ingest
+// v2 land on top of this.
+func runMeetCapture(title string, dur time.Duration, mic, system, dbPath, outDir string) error {
+	if dur <= 0 {
+		return errors.New("duration must be positive")
+	}
+	if dbPath == "" {
+		p, err := store.DefaultPath()
+		if err != nil {
+			return err
+		}
+		dbPath = p
+	}
+	st, err := store.Open(dbPath)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = st.Close() }()
+
+	ctx, stopSignals := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stopSignals()
+
+	if title == "" {
+		title = "Meeting " + time.Now().Format("2006-01-02 15:04")
+	}
+	sess, err := st.CreateSession(ctx, store.Session{Title: title, Kind: store.KindMeeting})
+	if err != nil {
+		return err
+	}
+	cap, err := meetings.Start(ctx, meetings.CaptureOptions{MicDevice: mic, SystemDevice: system})
+	if err != nil {
+		_ = st.EndSession(context.Background(), sess.ID, 0, store.StatusFailed)
+		return err
+	}
+	fmt.Printf("recording %q (mic=%s, system=%s) for %s - Ctrl+C stops early\n",
+		title, displayDevice(mic, "default mic"), cap.Options().SystemDevice, dur)
+
+	timer := time.NewTimer(dur)
+	defer timer.Stop()
+	select {
+	case <-timer.C:
+	case <-ctx.Done():
+	}
+	res, err := cap.Stop()
+	if err != nil {
+		_ = st.EndSession(context.Background(), sess.ID, res.Duration.Milliseconds(), store.StatusFailed)
+		return err
+	}
+	if outDir == "" {
+		dataDir, derr := config.DefaultDataDir()
+		if derr != nil {
+			_ = st.EndSession(context.Background(), sess.ID, res.Duration.Milliseconds(), store.StatusFailed)
+			return derr
+		}
+		outDir = filepath.Join(dataDir, "meetings", sess.ID)
+	}
+	if err := os.MkdirAll(outDir, 0o700); err != nil {
+		_ = st.EndSession(context.Background(), sess.ID, res.Duration.Milliseconds(), store.StatusFailed)
+		return err
+	}
+	micPath := filepath.Join(outDir, "mic.wav")
+	sysPath := filepath.Join(outDir, "system.wav")
+	if err := writeWAVFile(micPath, res.MicPCM, res.SampleRate, res.Channels); err != nil {
+		_ = st.EndSession(context.Background(), sess.ID, res.Duration.Milliseconds(), store.StatusFailed)
+		return err
+	}
+	if err := writeWAVFile(sysPath, res.SystemPCM, res.SampleRate, res.Channels); err != nil {
+		_ = st.EndSession(context.Background(), sess.ID, res.Duration.Milliseconds(), store.StatusFailed)
+		return err
+	}
+	if err := st.SetSessionAudio(context.Background(), sess.ID, res.MicDevice, res.SystemDevice, micPath, sysPath); err != nil {
+		return err
+	}
+	if err := st.EndSession(context.Background(), sess.ID, res.Duration.Milliseconds(), store.StatusCompleted); err != nil {
+		return err
+	}
+	fmt.Printf("session %s saved\n  database: %s\n  duration: %s\n  mic (me): %s (%d bytes)\n  system (other): %s (%d bytes)\n  segments: 0 (ASR next)\n",
+		sess.ID, dbPath, res.Duration.Round(time.Millisecond),
+		micPath, len(res.MicPCM), sysPath, len(res.SystemPCM))
+	return nil
+}
+
+func displayDevice(device, fallback string) string {
+	if strings.TrimSpace(device) == "" {
+		return fallback
+	}
+	return device
+}
+
+func writeWAVFile(path string, pcm []byte, sampleRate, channels int) error {
+	f, err := os.Create(path)
+	if err != nil {
+		return err
+	}
+	if werr := audio.WriteWAV(f, pcm, sampleRate, channels); werr != nil {
+		_ = f.Close()
+		return werr
+	}
+	return f.Close()
+}
+
 func usage() {
 	fmt.Print(`steno - local speech-to-text (dictation + meetings)
 
@@ -774,6 +906,9 @@ Commands:
   record [--child] [-device d]
                    hotkey toggle: press = start, press again = transcribe+paste.
                    Exec this from a compositor bind.
+  meet capture [-duration 5s] [-title t] [-mic d] [-system s]
+                   record mic (me) + default sink monitor (other) to two WAVs
+                   and a local SQLite session row (no ASR yet)
   asr-check [-model path]
                    load the local whisper.cpp engine and report diagnostics
 

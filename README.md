@@ -104,6 +104,20 @@ honored on the next load).
 - `STENO_CHORD=auto|uinput|compositor` (env) picks the paste transport.
   `compositor` uses the Hyprland IPC chord only, no `/dev/uinput` access.
 
+## Meetings (early Phase 2)
+
+Local-first: everything is captured and stored on disk, no network or login.
+
+```bash
+./bin/steno meet capture -duration 5s -title "Test lecture"
+```
+
+Records the mic (`me`) and the default output sink monitor (`other`) to two
+16 kHz WAVs under the data dir plus a SQLite session row in
+`<data dir>/steno.db` (channel-labelled `segments` schema ready for chunked
+ASR; dashboard Meetings module is next). Details and the future auto-school
+ingest/auth seam: [docs/meetings.md](docs/meetings.md).
+
 ## Flatpak (beta, Hyprland)
 
 Build and install locally with `org.flatpak.Builder` and `org.gnome.Sdk//50`

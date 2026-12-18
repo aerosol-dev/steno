@@ -1,0 +1,402 @@
+// Package store is steno's local SQLite session store.
+//
+// Local-first: the database is the source of truth for recordings and
+// transcripts on this device. Auto-school Ingest v2 is an outbound client
+// layered on top later (with per-user auth from the OS keyring/env), so
+// capturing and transcribing a meeting never requires a network or login.
+//
+// The schema starts meetings-first: a session has a kind ("meeting" or
+// "dictation"), channel-labelled segments ("me" for the mic, "other" for
+// system audio) and optional audio file paths. Dictation rows can reuse
+// the same tables later as single-channel sessions.
+package store
+
+import (
+	"context"
+	"crypto/rand"
+	"database/sql"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"time"
+
+	_ "modernc.org/sqlite"
+
+	"steno/config"
+)
+
+// Kind distinguishes a meeting session from a later dictation row.
+type Kind string
+
+const (
+	KindMeeting   Kind = "meeting"
+	KindDictation Kind = "dictation"
+)
+
+// Status is a session's lifecycle state.
+type Status string
+
+const (
+	StatusRecording Status = "recording"
+	StatusCompleted Status = "completed"
+	StatusFailed    Status = "failed"
+)
+
+// Channel is a channel-based speaker label: the mic is "me", the system
+// loopback (other participants) is "other".
+type Channel string
+
+const (
+	ChannelMe    Channel = "me"
+	ChannelOther Channel = "other"
+)
+
+// ErrNotFound is returned when a session id does not exist.
+var ErrNotFound = errors.New("store: not found")
+
+// Session is one recording/transcription session.
+type Session struct {
+	ID           string     `json:"id"`
+	Kind         Kind       `json:"kind"`
+	Title        string     `json:"title"`
+	StartedAt    time.Time  `json:"startedAt"`
+	EndedAt      *time.Time `json:"endedAt,omitempty"`
+	DurationMS   int64      `json:"durationMs"`
+	Status       Status     `json:"status"`
+	MicDevice    string     `json:"micDevice,omitempty"`
+	SystemDevice string     `json:"systemDevice,omitempty"`
+	AudioMic     string     `json:"audioMic,omitempty"`
+	AudioSystem  string     `json:"audioSystem,omitempty"`
+	Notes        string     `json:"notes,omitempty"`
+}
+
+// Segment is one transcript row on a session channel.
+type Segment struct {
+	ID        int64     `json:"id"`
+	SessionID string    `json:"sessionId"`
+	Channel   Channel   `json:"channel"`
+	T0MS      int64     `json:"t0Ms"`
+	T1MS      int64     `json:"t1Ms"`
+	Text      string    `json:"text"`
+	RawText   string    `json:"rawText,omitempty"`
+	Model     string    `json:"model,omitempty"`
+	CreatedAt time.Time `json:"createdAt"`
+}
+
+// SessionDetail is a session with its ordered segments.
+type SessionDetail struct {
+	Session
+	Segments []Segment `json:"segments"`
+}
+
+// Store owns a SQLite database handle.
+type Store struct {
+	db   *sql.DB
+	path string
+}
+
+// DefaultPath returns the per-OS data-dir database path.
+func DefaultPath() (string, error) {
+	dir, err := config.DefaultDataDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "steno.db"), nil
+}
+
+// Open opens (creating parent dirs and schema if needed) the database at
+// path. Use ":memory:" for tests.
+func Open(path string) (*Store, error) {
+	if path != ":memory:" {
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			return nil, fmt.Errorf("store: mkdir: %w", err)
+		}
+	}
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		return nil, fmt.Errorf("store: open: %w", err)
+	}
+	// One connection keeps PRAGMAs (foreign_keys, busy_timeout, WAL)
+	// consistently applied for this single-user local store.
+	db.SetMaxOpenConns(1)
+	for _, pragma := range []string{
+		"PRAGMA foreign_keys = ON",
+		"PRAGMA busy_timeout = 5000",
+		"PRAGMA journal_mode = WAL",
+	} {
+		if _, err := db.Exec(pragma); err != nil {
+			_ = db.Close()
+			return nil, fmt.Errorf("store: %s: %w", pragma, err)
+		}
+	}
+	s := &Store{db: db, path: path}
+	if err := s.migrate(); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
+	return s, nil
+}
+
+// Close closes the database.
+func (s *Store) Close() error {
+	if s.db == nil {
+		return nil
+	}
+	return s.db.Close()
+}
+
+// migrate applies the embedded schema. v1 is idempotent; later schema
+// changes add numbered steps keyed on PRAGMA user_version.
+func (s *Store) migrate() error {
+	const schema = `
+CREATE TABLE IF NOT EXISTS sessions (
+	id TEXT PRIMARY KEY,
+	kind TEXT NOT NULL CHECK (kind IN ('meeting','dictation')),
+	title TEXT NOT NULL DEFAULT '',
+	started_at INTEGER NOT NULL,
+	ended_at INTEGER,
+	duration_ms INTEGER NOT NULL DEFAULT 0,
+	status TEXT NOT NULL CHECK (status IN ('recording','completed','failed')),
+	mic_device TEXT NOT NULL DEFAULT '',
+	system_device TEXT NOT NULL DEFAULT '',
+	audio_mic TEXT NOT NULL DEFAULT '',
+	audio_system TEXT NOT NULL DEFAULT '',
+	notes TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS segments (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+	channel TEXT NOT NULL CHECK (channel IN ('me','other')),
+	t0_ms INTEGER NOT NULL,
+	t1_ms INTEGER NOT NULL,
+	text TEXT NOT NULL,
+	raw_text TEXT NOT NULL DEFAULT '',
+	model TEXT NOT NULL DEFAULT '',
+	created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_segments_session ON segments(session_id, t0_ms, id);
+CREATE INDEX IF NOT EXISTS idx_sessions_started ON sessions(started_at DESC);
+`
+	if _, err := s.db.Exec(schema); err != nil {
+		return fmt.Errorf("store: migrate: %w", err)
+	}
+	return nil
+}
+
+func newID(now time.Time) string {
+	var b [4]byte
+	_, _ = rand.Read(b[:])
+	return fmt.Sprintf("%s-%s", now.UTC().Format("20060102T150405Z"), hex.EncodeToString(b[:]))
+}
+
+// CreateSession inserts a new session. Empty ID/StartedAt/Kind/Status are
+// filled with a generated ID, now, meeting, recording.
+func (s *Store) CreateSession(ctx context.Context, in Session) (Session, error) {
+	if in.ID == "" {
+		in.ID = newID(time.Now())
+	}
+	if in.StartedAt.IsZero() {
+		in.StartedAt = time.Now()
+	}
+	if in.Kind == "" {
+		in.Kind = KindMeeting
+	}
+	if in.Kind != KindMeeting && in.Kind != KindDictation {
+		return Session{}, fmt.Errorf("store: invalid session kind %q", in.Kind)
+	}
+	if in.Status == "" {
+		in.Status = StatusRecording
+	}
+	if in.Status != StatusRecording && in.Status != StatusCompleted && in.Status != StatusFailed {
+		return Session{}, fmt.Errorf("store: invalid session status %q", in.Status)
+	}
+	// Store timestamps in Unix milliseconds to keep SQLite rows compact
+	// and comparable across languages (the auto-school web app speaks ms).
+	_, err := s.db.ExecContext(ctx, `
+INSERT INTO sessions (id, kind, title, started_at, ended_at, duration_ms, status,
+	mic_device, system_device, audio_mic, audio_system, notes)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		in.ID, string(in.Kind), in.Title, in.StartedAt.UnixMilli(), nullTimeMillis(in.EndedAt),
+		in.DurationMS, string(in.Status), in.MicDevice, in.SystemDevice,
+		in.AudioMic, in.AudioSystem, in.Notes)
+	if err != nil {
+		return Session{}, fmt.Errorf("store: create session: %w", err)
+	}
+	return in, nil
+}
+
+// EndSession marks a session finished and records duration/status.
+func (s *Store) EndSession(ctx context.Context, id string, durationMS int64, status Status) error {
+	if status == "" {
+		status = StatusCompleted
+	}
+	if status != StatusCompleted && status != StatusFailed {
+		return fmt.Errorf("store: invalid end status %q", status)
+	}
+	res, err := s.db.ExecContext(ctx, `
+UPDATE sessions SET ended_at = ?, duration_ms = ?, status = ? WHERE id = ?`,
+		time.Now().UnixMilli(), durationMS, string(status), id)
+	if err != nil {
+		return fmt.Errorf("store: end session: %w", err)
+	}
+	return requireAffected(res)
+}
+
+// SetSessionAudio records the saved mic/system WAV paths and devices.
+func (s *Store) SetSessionAudio(ctx context.Context, id, micDevice, systemDevice, micPath, systemPath string) error {
+	res, err := s.db.ExecContext(ctx, `
+UPDATE sessions SET mic_device = ?, system_device = ?, audio_mic = ?, audio_system = ? WHERE id = ?`,
+		micDevice, systemDevice, micPath, systemPath, id)
+	if err != nil {
+		return fmt.Errorf("store: set audio: %w", err)
+	}
+	return requireAffected(res)
+}
+
+// AppendSegment adds one transcript segment and fills ID/CreatedAt.
+func (s *Store) AppendSegment(ctx context.Context, seg Segment) (Segment, error) {
+	if seg.SessionID == "" {
+		return Segment{}, errors.New("store: segment needs session id")
+	}
+	if seg.Channel != ChannelMe && seg.Channel != ChannelOther {
+		return Segment{}, fmt.Errorf("store: invalid channel %q", seg.Channel)
+	}
+	if seg.T0MS < 0 || seg.T1MS < seg.T0MS {
+		return Segment{}, fmt.Errorf("store: invalid segment times %d..%d", seg.T0MS, seg.T1MS)
+	}
+	if seg.CreatedAt.IsZero() {
+		seg.CreatedAt = time.Now()
+	}
+	res, err := s.db.ExecContext(ctx, `
+INSERT INTO segments (session_id, channel, t0_ms, t1_ms, text, raw_text, model, created_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		seg.SessionID, string(seg.Channel), seg.T0MS, seg.T1MS, seg.Text, seg.RawText, seg.Model, seg.CreatedAt.UnixMilli())
+	if err != nil {
+		return Segment{}, fmt.Errorf("store: append segment: %w", err)
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return Segment{}, fmt.Errorf("store: segment id: %w", err)
+	}
+	seg.ID = id
+	return seg, nil
+}
+
+// GetSession returns a session with segments in time order.
+func (s *Store) GetSession(ctx context.Context, id string) (SessionDetail, error) {
+	row := s.db.QueryRowContext(ctx, `
+SELECT id, kind, title, started_at, ended_at, duration_ms, status,
+	mic_device, system_device, audio_mic, audio_system, notes
+FROM sessions WHERE id = ?`, id)
+	sess, err := scanSession(row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return SessionDetail{}, ErrNotFound
+	}
+	if err != nil {
+		return SessionDetail{}, fmt.Errorf("store: get session: %w", err)
+	}
+	rows, err := s.db.QueryContext(ctx, `
+SELECT id, session_id, channel, t0_ms, t1_ms, text, raw_text, model, created_at
+FROM segments WHERE session_id = ? ORDER BY t0_ms, id`, id)
+	if err != nil {
+		return SessionDetail{}, fmt.Errorf("store: load segments: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	detail := SessionDetail{Session: sess}
+	for rows.Next() {
+		var seg Segment
+		var channel string
+		var createdMS int64
+		if err := rows.Scan(&seg.ID, &seg.SessionID, &channel, &seg.T0MS, &seg.T1MS,
+			&seg.Text, &seg.RawText, &seg.Model, &createdMS); err != nil {
+			return SessionDetail{}, fmt.Errorf("store: scan segment: %w", err)
+		}
+		seg.Channel = Channel(channel)
+		seg.CreatedAt = time.UnixMilli(createdMS)
+		detail.Segments = append(detail.Segments, seg)
+	}
+	if err := rows.Err(); err != nil {
+		return SessionDetail{}, fmt.Errorf("store: segments: %w", err)
+	}
+	return detail, nil
+}
+
+// ListSessions returns recent sessions (newest first) without segments.
+func (s *Store) ListSessions(ctx context.Context, limit int) ([]Session, error) {
+	if limit <= 0 || limit > 500 {
+		limit = 50
+	}
+	rows, err := s.db.QueryContext(ctx, `
+SELECT id, kind, title, started_at, ended_at, duration_ms, status,
+	mic_device, system_device, audio_mic, audio_system, notes
+FROM sessions ORDER BY started_at DESC LIMIT ?`, limit)
+	if err != nil {
+		return nil, fmt.Errorf("store: list sessions: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []Session
+	for rows.Next() {
+		sess, err := scanSession(rows)
+		if err != nil {
+			return nil, fmt.Errorf("store: scan session: %w", err)
+		}
+		out = append(out, sess)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("store: list sessions: %w", err)
+	}
+	return out, nil
+}
+
+// DeleteSession removes a session and its segments (ON DELETE CASCADE).
+func (s *Store) DeleteSession(ctx context.Context, id string) error {
+	res, err := s.db.ExecContext(ctx, `DELETE FROM sessions WHERE id = ?`, id)
+	if err != nil {
+		return fmt.Errorf("store: delete session: %w", err)
+	}
+	return requireAffected(res)
+}
+
+func requireAffected(res sql.Result) error {
+	n, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+type scanner interface {
+	Scan(dest ...any) error
+}
+
+func scanSession(sc scanner) (Session, error) {
+	var sess Session
+	var kind, status string
+	var startedMS int64
+	var endedMS sql.NullInt64
+	if err := sc.Scan(&sess.ID, &kind, &sess.Title, &startedMS, &endedMS,
+		&sess.DurationMS, &status, &sess.MicDevice, &sess.SystemDevice,
+		&sess.AudioMic, &sess.AudioSystem, &sess.Notes); err != nil {
+		return Session{}, err
+	}
+	sess.Kind = Kind(kind)
+	sess.Status = Status(status)
+	sess.StartedAt = time.UnixMilli(startedMS)
+	if endedMS.Valid {
+		t := time.UnixMilli(endedMS.Int64)
+		sess.EndedAt = &t
+	}
+	return sess, nil
+}
+
+func nullTimeMillis(t *time.Time) any {
+	if t == nil {
+		return nil
+	}
+	return t.UnixMilli()
+}

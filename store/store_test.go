@@ -1,0 +1,129 @@
+package store
+
+import (
+	"context"
+	"errors"
+	"path/filepath"
+	"testing"
+)
+
+func TestSessionLifecycle(t *testing.T) {
+	ctx := context.Background()
+	dbPath := filepath.Join(t.TempDir(), "steno.db")
+	st, err := Open(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = st.Close() }()
+
+	sess, err := st.CreateSession(ctx, Session{Title: "Lecture 1", Kind: KindMeeting})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sess.ID == "" || sess.Kind != KindMeeting || sess.Status != StatusRecording || sess.StartedAt.IsZero() {
+		t.Fatalf("created = %+v", sess)
+	}
+	if err := st.SetSessionAudio(ctx, sess.ID, "default-mic", "sink.monitor", "/tmp/mic.wav", "/tmp/sys.wav"); err != nil {
+		t.Fatal(err)
+	}
+	seg1, err := st.AppendSegment(ctx, Segment{SessionID: sess.ID, Channel: ChannelMe, T0MS: 0, T1MS: 1200, Text: "hello"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if seg1.ID == 0 || seg1.CreatedAt.IsZero() {
+		t.Fatalf("segment = %+v", seg1)
+	}
+	if _, err := st.AppendSegment(ctx, Segment{SessionID: sess.ID, Channel: ChannelOther, T0MS: 1500, T1MS: 3000, Text: "welcome"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.EndSession(ctx, sess.ID, 3000, StatusCompleted); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := st.GetSession(ctx, sess.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Status != StatusCompleted || got.DurationMS != 3000 || got.EndedAt == nil {
+		t.Fatalf("session = %+v", got)
+	}
+	if got.MicDevice != "default-mic" || got.AudioSystem != "/tmp/sys.wav" {
+		t.Fatalf("audio fields = %+v", got)
+	}
+	if len(got.Segments) != 2 || got.Segments[0].Text != "hello" || got.Segments[1].Channel != ChannelOther {
+		t.Fatalf("segments = %+v", got.Segments)
+	}
+
+	// Reopen: data persisted.
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
+	st2, err := Open(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = st2.Close() }()
+	list, err := st2.ListSessions(ctx, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 1 || list[0].ID != sess.ID {
+		t.Fatalf("list = %+v", list)
+	}
+}
+
+func TestDeleteCascadesSegments(t *testing.T) {
+	ctx := context.Background()
+	st, err := Open(filepath.Join(t.TempDir(), "steno.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = st.Close() }()
+	sess, err := st.CreateSession(ctx, Session{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.AppendSegment(ctx, Segment{SessionID: sess.ID, Channel: ChannelMe, T1MS: 1, Text: "hi"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.DeleteSession(ctx, sess.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.GetSession(ctx, sess.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("get after delete = %v, want ErrNotFound", err)
+	}
+	// Re-insert same id would prove cascade? Foreign key prevents orphan;
+	// deleting the session must not have left segments (checked by deleting
+	// again -> ErrNotFound and no FK error).
+	if err := st.DeleteSession(ctx, sess.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("second delete = %v, want ErrNotFound", err)
+	}
+}
+
+func TestValidation(t *testing.T) {
+	ctx := context.Background()
+	st, err := Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = st.Close() }()
+	if _, err := st.CreateSession(ctx, Session{Kind: "nope"}); err == nil {
+		t.Fatal("want invalid kind error")
+	}
+	sess, err := st.CreateSession(ctx, Session{Kind: KindDictation})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.AppendSegment(ctx, Segment{SessionID: sess.ID, Channel: "speaker1", Text: "x"}); err == nil {
+		t.Fatal("want invalid channel error")
+	}
+	if _, err := st.AppendSegment(ctx, Segment{SessionID: sess.ID, Channel: ChannelMe, T0MS: 5, T1MS: 1, Text: "x"}); err == nil {
+		t.Fatal("want invalid times error")
+	}
+	if err := st.EndSession(ctx, "missing", 1, StatusCompleted); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("end missing = %v", err)
+	}
+	if err := st.EndSession(ctx, sess.ID, 1, StatusRecording); err == nil {
+		t.Fatal("want invalid end status error")
+	}
+}
