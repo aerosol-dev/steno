@@ -14,7 +14,7 @@
 | [DESIGN.md](DESIGN.md) | Identity/personas (Personal + Managed), platform matrix, architecture, flows (dictation, meetings, AI layer), Local API, Ingest v2 contract, **phasing + acceptance**, v1 scope, decisions log (grill 2026-12-15). |
 | [README.md](README.md) | What steno is, quickstart on this machine, using it, build commands. |
 | [docs/dev-loop.md](docs/dev-loop.md) | `make dev` watcher (rebuilds ~1s after a `.go` save), pre-commit hook scope. |
-| [docs/live-preview.md](docs/live-preview.md) | Live preview internals: every constant (liveTick/Z, overlap, stable-N), adaptive VAD (`voiceThreshold` = max(0.006, p10×2.2), `speechSegments` spans, minVoicedFrames), tick/commit algorithm, `Stop()` VAD-segmented final decode, failure modes table (Yeah/Thank you/Продолжение hallucinations, duplicate preview, commit-boundary fragment), diagnostics (`STENO_TICK_LOG`, `STENO_SAVE_AUDIO`, wav replay), test list. |
+| [docs/live-preview.md](docs/live-preview.md) | Live preview internals: every constant (liveTick, min-new, overlap, stable-N), adaptive VAD (`voiceThreshold` = max(0.006, p10×2.2), `speechSegments` spans, minVoicedFrames), tick/commit algorithm, `Stop()` VAD-segmented final decode, failure modes table (Yeah/Thank you/Продолжение hallucinations, duplicate preview, commit-boundary fragment), diagnostics (`STENO_TICK_LOG`, `STENO_SAVE_AUDIO`, wav replay), test list. |
 | [docs/research/overlay-dictation-architecture.md](docs/research/overlay-dictation-architecture.md) | Survey of hyprwhspr / whisper-overlay / OpenHyprWhisper / SwayOSD: resident daemon + resident overlay, layer-shell overlays, delivery ladder, FIFO/socket IPC, hotkey patterns; recommended architecture for steno. |
 | [docs/research/cf-ai-gateway-notes.md](docs/research/cf-ai-gateway-notes.md) | Cloudflare AI Gateway endpoints/auth/caching; when it wins (managed flow) vs direct provider (latency-sensitive dictation). Read before touching AI routing. |
 | [docs/research/go-speech-standards-cheatsheet.md](docs/research/go-speech-standards-cheatsheet.md) | Layout/config/logging/cgo/testing conventions from peer Go speech projects. |
@@ -137,8 +137,8 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   keyboard + paste chord), `internal/clipboard/` (wl-copy, cliphist,
   chord injection), `internal/hotkey/` (Hyprland binds + portal client).
 - `live/` — shared streaming loop (ticks, adaptive VAD, silence gate,
-  overlap strip,
-  stable commits, final full decode). Imported by panel and engines.
+  overlap strip, stable commits, final VAD-segmented decode). Imported by
+  panel and engines.
 - `livecontrol/` — the overlay control socket protocol (public; used by
   both `cmd/steno` and `panel`).
 - `panel/` — Wails (v2, webkit2gtk-4.1 `webkit2_41` tag) overlay app:
