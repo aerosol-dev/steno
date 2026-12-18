@@ -128,32 +128,30 @@ func hyprEnv() ([]string, error) {
 	return append(os.Environ(), "HYPRLAND_INSTANCE_SIGNATURE="+best), nil
 }
 
-// SendPasteChord injects the paste keystroke via the compositor
-// (hyprctl sendshortcut - native, no synthetic keyboard). Falls back to
-// wtype when the dispatcher path is unavailable.
+// SendPasteChord injects ONE paste keystroke. Transport order matters:
+// the uinput virtual keyboard is primary and returns immediately when it
+// succeeds. The compositor dispatch forms are fallback only - running them
+// after a successful uinput chord pasted twice on Hyprland builds where
+// hl.dsp.send_shortcut injects (the dispatcher is inconsistent across
+// builds: some accept it and inject nothing, others inject).
 func SendPasteChord(terminal bool) error {
 	mods, key := "CTRL", "V"
 	if terminal {
 		mods, key = "CTRL SHIFT", "V"
 	}
+	// PRIMARY: our own virtual keyboard sends ONE chord. Callers run this
+	// only after the hotkey grace period (single chord, no letter typing).
+	uerr := uinput.PasteChord()
+	if uerr == nil {
+		return nil
+	}
+	// Fallback: compositor-native chord injection. Two syntaxes exist -
+	// Lua-hyprland wants a Lua expression (hl.dsp.send_shortcut), classic
+	// builds want sendshortcut args. Try both, cache the winner.
 	env, err := hyprEnv()
 	if err != nil {
 		env = nil
 	}
-	// PRIMARY: our own virtual keyboard sends ONE ctrl+v chord. The
-	// compositor sendshortcut forms return success on Lua-hyprland but
-	// inject nothing (their dispatch arg parser rejects the syntax), and
-	// wtype may not be installed - the uinput chord is verified-working
-	// here. Safety: callers run this only after the hotkey grace period,
-	// and it is a single chord, not letter-typing (grill decisions).
-	if err := uinput.PasteChord(); err != nil {
-		return fmt.Errorf("paste chord (uinput): %w", err)
-	}
-	_ = env // compositor forms below retained as alternates for other setups
-	// Compositor-native: hyprland injects the chord into the focused
-	// window. Two syntaxes exist - Lua-hyprland wants a Lua expression
-	// (hl.dsp.send_shortcut), classic builds want sendshortcut args.
-	// Try both, cache the winner (hyprwhspr's ladder, ported).
 	modsLua := strings.Join(upperAll(modsList(mods)), " + ")
 	lua := fmt.Sprintf(
 		"hl.dsp.send_shortcut({ mods = %q, key = %q, window = %q })",
@@ -194,7 +192,7 @@ func SendPasteChord(terminal bool) error {
 		wtype = exec.Command("wtype", "-M", "ctrl", "-k", key, "-m", "ctrl")
 	}
 	if werr := wtype.Run(); werr != nil {
-		return fmt.Errorf("paste chord: sendshortcut: %v, wtype: %w", err, werr)
+		return fmt.Errorf("paste chord: uinput: %v, sendshortcut: %v, wtype: %w", uerr, err, werr)
 	}
 	return nil
 }
