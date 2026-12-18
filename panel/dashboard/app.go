@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -50,10 +51,23 @@ func liveBinPath() string {
 	return filepath.Join(filepath.Dir(exe), "steno-live")
 }
 
+// hotkeyDisplay maps the stored modifier name to the current OS key name:
+// Linux SUPER, Windows WIN, macOS CMD (a note to verify the binding names
+// when the Windows/macOS facades land).
+func hotkeyDisplay(h string) string {
+	switch runtime.GOOS {
+	case "darwin":
+		return strings.ReplaceAll(h, "SUPER", "CMD")
+	case "windows":
+		return strings.ReplaceAll(h, "SUPER", "WIN")
+	}
+	return h
+}
+
 func (a *App) dictationState(err error) DictationState {
 	st := DictationState{Resident: residentRunning()}
 	if cfg, cfgErr := config.Load(""); cfgErr == nil {
-		st.Hotkey = cfg.Hotkey
+		st.Hotkey = hotkeyDisplay(cfg.Hotkey)
 	}
 	if err != nil {
 		st.Error = err.Error()
@@ -147,7 +161,7 @@ func (a *App) LoadSettings() SettingsView {
 		v.Error = err.Error()
 		return v
 	}
-	v.Hotkey = cfg.Hotkey
+	v.Hotkey = hotkeyDisplay(cfg.Hotkey)
 	v.CleanupEnabled = cfg.Cleanup.Enabled
 	v.Profile = cfg.Cleanup.Profile
 	if v.Profile == "" {

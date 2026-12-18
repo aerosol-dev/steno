@@ -372,20 +372,39 @@ func runASRCheck(modelPath string) error {
 	return nil
 }
 
-// runRecordToggle: press 1 spawns the live overlay (steno-live - capture +
-// live preview + paste, into the window focused at press time); press 2
-// stops it. Falls back to the headless batch child when steno-live is not
-// built.
+// runRecordToggle: the hotkey always opens dictation. If the resident bar
+// (steno-live) is already running, send the toggle (start or finish). If it
+// is not running (first press, or after the bar was closed), start it
+// detached, wait for its control socket, then toggle. The resident owns
+// session state; the dashboard's on/off toggle just warms or stops the bar.
 func runRecordToggle(device string) int {
-	// The hotkey only DICTATES - it never spawns or closes the app
-	// (grill decision). The resident owns its state; a single toggle
-	// command covers start/finish. No resident → silent nothing (the
-	// app-level hotkey doesn't exist when the app isn't running).
-	if err := livecontrol.SendToggle(); err != nil {
-		fmt.Fprintln(os.Stderr, "steno: overlay not running")
+	if err := livecontrol.SendToggle(); err == nil {
+		return 0
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "steno:", err)
 		return 1
 	}
-	return 0
+	liveBin := filepath.Join(filepath.Dir(exe), "steno-live")
+	if _, err := os.Stat(liveBin); err != nil {
+		fmt.Fprintln(os.Stderr, "steno: steno-live not built next to binary:", liveBin)
+		return 1
+	}
+	if _, err := record.SpawnChild(liveBin, nil); err != nil {
+		fmt.Fprintln(os.Stderr, "steno: start steno-live:", err)
+		return 1
+	}
+	// The socket comes up once the model is warm; retry the toggle.
+	deadline := time.Now().Add(6 * time.Second)
+	for time.Now().Before(deadline) {
+		time.Sleep(120 * time.Millisecond)
+		if err := livecontrol.SendToggle(); err == nil {
+			return 0
+		}
+	}
+	fmt.Fprintln(os.Stderr, "steno: steno-live did not come up")
+	return 1
 }
 
 // runRecordChild IS the recording session (detached by the toggle parent).

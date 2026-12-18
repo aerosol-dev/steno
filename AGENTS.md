@@ -40,10 +40,10 @@ in `~/.config/hypr/conf/autostart.lua`; visible launcher entry is
 `~/.local/share/applications/steno-dashboard.desktop` ("steno"), with
 steno-live.desktop hidden as a portal helper + icon `steno.svg`). The
 bar is a persistent 460×280 window (float+pin rule) - visible whenever
-steno runs; ✕ = quit (discard if recording). The hotkey SUPER+SHIFT+D only
-dictates: `steno record` → `livecontrol.SendToggle` over
-`$XDG_RUNTIME_DIR/steno/live.sock` (never spawns/closes; when the resident
-isn't running the socket doesn't exist and the press does nothing).
+steno runs; ✕ = quit (discard if recording). The hotkey SUPER+SHIFT+D opens
+dictation: `steno record` sends `livecontrol.SendToggle` over
+`$XDG_RUNTIME_DIR/steno/live.sock`; if the resident isn't running it
+spawns `steno-live` detached, waits for the socket, then toggles.
 
 - **Live preview** (shared `live/`): ticks 200ms, min-new 0.15s, stable-2
   commit, word-by-word UI reveal. VAD is ADAPTIVE: threshold =
@@ -263,8 +263,9 @@ Logs: `tail -f $XDG_RUNTIME_DIR/steno/live.log`. Close: ✕ button or
 
 ## Decisions log (grill 2026-12-17)
 
-Persistent bar visible whenever steno runs, ✕ the only close, hotkey only
-dictates (toggle via socket, resident owns start/finish). Clipboard-only
+Persistent bar visible whenever steno runs, ✕ the only close, hotkey
+dictates (toggle via socket, resident owns start/finish, hotkey starts the
+resident if it is off). Clipboard-only
 delivery (typing retired), grace ~200ms before paste chord (STENO_GRACE_MS
 tunable), terminal-class chord detection, clipboard save/restore +
 cliphist delete. No focus re-check before delivery (user owns focus at
@@ -279,6 +280,11 @@ and [docs/research/overlay-dictation-architecture.md](docs/research/overlay-dict
 
 ## Open items
 
+- **Hotkey per OS**: dashboard maps stored `SUPER` to `WIN` on Windows and
+  `CMD` on macOS via `hotkeyDisplay` (runtime.GOOS). Verify the actual
+  modifier names and bindings when Windows/macOS hotkey facades land
+  (Windows key + Shift + D, Cmd + Shift + D on macOS). Linux bind is
+  `SUPER + SHIFT + D`.
 - **Dashboard modules**: scaffold exists - `panel/dashboard`
   (`steno-dashboard`): Home/Dictation (toggle resident + open bar),
   Settings (LLM cleanup BYOK + Test), placeholders History/Meetings/
