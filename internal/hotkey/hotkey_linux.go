@@ -112,7 +112,9 @@ func Install(bindsPath, autostartPath, exe string, p Parsed) (string, error) {
 		// resize request - it would pin the bar and block expand/collapse.
 		// Initial geometry comes from the app (440x54).
 		"hl.window_rule({ match = { class = \"steno-live\" }, float = true, pin = true })\n" +
-		"hl.window_rule({ match = { class = \"steno-dashboard\" }, float = true, size = { 960, 660 } })\n" +
+		// No size rule: Hyprland re-enforces size rules on client resize
+		// requests, which would pin the app and block maximize/fullscreen.
+		"hl.window_rule({ match = { class = \"steno-dashboard\" }, float = true })\n" +
 		endMarker + "\n"
 
 	// Desktop entries. steno-live is a hidden background helper (NoDisplay)

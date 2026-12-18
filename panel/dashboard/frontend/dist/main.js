@@ -258,12 +258,13 @@ function renderDictation(st) {
     });
   }
 
+  const hotkey = st.hotkey || 'SUPER + SHIFT + D';
   if (st.error) {
     setStatus($('dictStatus'), st.error, 'err');
   } else {
     setStatus($('dictStatus'), running
-      ? 'Resident bar running, hotkey toggles a session.'
-      : 'Resident bar is off. The hotkey only works while steno is open.', running ? 'ok' : '');
+      ? 'Press ' + hotkey + ' to dictate, press it again to stop.'
+      : 'Turn dictation on above to use the ' + hotkey + ' hotkey.', running ? 'ok' : '');
   }
 }
 
@@ -462,9 +463,12 @@ async function loadSettings() {
       (v.dictation.models || []).map((p) => ({ value: p, label: basename(p) })),
       currentModel
     );
-    $('modelMissing').classList.toggle('hidden', !!v.dictation.modelExists);
-    if (v.dictation.modelExists) {
+    const modelExists = !!v.dictation.modelExists;
+    $('modelMissing').classList.toggle('hidden', modelExists);
+    $('modelPresent').classList.toggle('hidden', !modelExists);
+    if (modelExists) {
       $('downloadStatus').textContent = '';
+      $('modelStatus').textContent = '';
     }
 
     // advanced
@@ -605,6 +609,25 @@ async function downloadModel() {
   }
 }
 
+async function deleteModel() {
+  const btn = $('deleteModel');
+  btn.disabled = true;
+  setStatus($('modelStatus'), 'deleting...');
+  try {
+    const err = await window.go.main.App.DeleteModel();
+    if (err) {
+      setStatus($('modelStatus'), err, 'err');
+    } else {
+      await loadSettings();
+      await refreshState();
+    }
+  } catch (e) {
+    setStatus($('modelStatus'), 'delete failed: ' + e, 'err');
+  } finally {
+    btn.disabled = false;
+  }
+}
+
 async function copyText(text, statusEl) {
   try {
     await navigator.clipboard.writeText(text || '');
@@ -694,6 +717,7 @@ $('fetchModels').addEventListener('click', fetchModels);
 $('test').addEventListener('click', testCleanup);
 $('saveDictation').addEventListener('click', saveDictation);
 $('downloadModel').addEventListener('click', downloadModel);
+$('deleteModel').addEventListener('click', deleteModel);
 $('copyBind').addEventListener('click', () => copyText($('flatpakBind').textContent, $('flatpakHotkeyStatus')));
 $('copyAutostart').addEventListener('click', () => copyText($('flatpakAutostart').textContent, $('flatpakHotkeyStatus')));
 $('applyHotkey').addEventListener('click', applyHotkey);

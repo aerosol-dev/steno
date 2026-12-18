@@ -209,7 +209,7 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   (dormant), `frontend/dist/` (vanilla HTML/CSS/JS: word-by-word reveal,
   scrollable transcript, real RMS waveform via `level` events).
 - `panel/dashboard/` - the **steno desktop app** (`steno-dashboard`,
-  window title "steno", floating 960×660 via window rule): sidebar
+  window title "steno", floating window rule, no fixed size so maximize/fullscreen works): sidebar
   modules = Home (Dictation: resident toggle, hotkey keycaps, "Open
   dictation bar") / Settings (anchor sub-nav + Cleanup, Dictation,
   Advanced, Danger zone cards) / Soon placeholders (History, Meetings,

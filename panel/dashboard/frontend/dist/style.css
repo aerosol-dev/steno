@@ -29,7 +29,7 @@ body {
 /* ---------------- sidebar ---------------- */
 
 .sidebar {
-  width: 208px;
+  width: clamp(184px, 16vw, 224px);
   flex: none;
   background: var(--side);
   border-right: 1px solid var(--line);
@@ -100,17 +100,18 @@ nav { display: flex; flex-direction: column; gap: 2px; flex: 1; }
 
 main {
   flex: 1;
+  min-width: 0;
   overflow-y: auto;
-  padding: 26px 32px 32px;
+  padding: clamp(18px, 2.2vw, 40px) clamp(18px, 3vw, 48px) 32px;
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: stretch;
 }
 
 .page {
   display: none;
   width: 100%;
-  max-width: 760px;
+  max-width: none;
   flex-direction: column;
   gap: 14px;
 }
@@ -277,7 +278,7 @@ button.ghost:hover { color: var(--text); border-color: rgba(255, 255, 255, 0.2);
 
 .grid-soon {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
   gap: 12px;
 }
 .soon-card {

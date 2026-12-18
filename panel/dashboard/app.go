@@ -544,6 +544,36 @@ func (a *App) DownloadModel() string {
 	return ""
 }
 
+// DeleteModel removes the downloaded dictation model from the app-managed
+// path so it can be downloaded again (testing the download flow). The
+// resident bar is stopped if it is running; the Settings card then offers
+// Download model until the file is back.
+func (a *App) DeleteModel() string {
+	cfg, err := config.Load("")
+	if err != nil {
+		return err.Error()
+	}
+	dest := cfg.Asr.ParakeetModelPath
+	if dest == "" {
+		dest = config.DefaultParakeetModelPath()
+	}
+	if !model.Exists(dest) {
+		return "model file not found at " + dest
+	}
+	if err := os.Remove(dest); err != nil {
+		return err.Error()
+	}
+	_ = os.Remove(dest + ".part")
+	if residentRunning() {
+		_ = livecontrol.SendQuit()
+		deadline := time.Now().Add(3 * time.Second)
+		for time.Now().Before(deadline) && residentRunning() {
+			time.Sleep(80 * time.Millisecond)
+		}
+	}
+	return ""
+}
+
 // TestCleanup runs a sample through the cleanup prompt using the current
 // form values (unsaved URL/model/key allowed, key stays in memory; empty
 // key falls back to the keyring). Returns "error: ..." on failure.
