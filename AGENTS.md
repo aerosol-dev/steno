@@ -1,170 +1,236 @@
-# steno — session handbook
+# steno — agent handbook
 
 > Local speech-to-text for dictation and meetings; works in the auto-school
 > ecosystem as **auto-school-recorder v2** (capture + Ingest v2 successor).
-> Go, MIT, all major OSes targeted (Linux first-class ships first).
-> Not committed policy: this file is the living handoff doc — update it when
-> state changes. Design rationale and contracts live in [DESIGN.md](DESIGN.md).
+> Go, MIT, all major OSes are supported targets (Linux ships first-class
+> first). This file is the living handoff doc — update it when state
+> changes. Design rationale, personas, contracts and phasing live in
+> [DESIGN.md](DESIGN.md); read it before making architectural choices.
 
-## Status (2026-12-17)
+## Docs index — the source of truth, read these first
 
-**Phase 1 (dictation) WORKING — persistent-app architecture.**
-`steno-live` runs like any app (session autostart via
-`steno hotkey --install`), bar VISIBLE always, hidden never; ✕ = quit
-(discard if recording). Hotkey SUPER+SHIFT+D only DICTATES:
-`steno record` → `SendToggle` over `$XDG_RUNTIME_DIR/steno/live.sock`
-(resident decides start/finish; never spawns/closes — when steno is
-closed the socket doesn't exist and the press does nothing). Delivery:
-clipboard-ONLY (typing retired after the uinput chord disaster — a
-finish press held SUPER+SHIFT while synthetic letters fired Hyprland
-binds per keystroke = session logout). 200ms grace before the paste (STENO_GRACE_MS override)
-chord (TUNING KNOB — flagged, likely can lower), terminal-class chord
-detection (Ctrl+Shift+V / Ctrl+V), clipboard save/restore + cliphist
-delete after 10s. Visualizer = real mic RMS (25Hz level events).
-Panel diagnostics: `$XDG_RUNTIME_DIR/steno/live.log`.
-Portal hotkey client (internal/hotkey, godbus) is DORMANT behind
-STENO_PORTAL_HOTKEY=1: registers fine on hyprland portal, but
-Hyprland-Lua 0.57.2 exposes no `global` dispatcher, so keypresses can't
-reach the session. Engine: parakeet CPU in-process (Vulkan segfaults
-GTK processes); bridge CLI keeps GPU for batch. Renderer
-gotchas baked in: BackgroundColour alpha 0 for CSS glass,
-geometry post-map only, gtk_main_quit off-thread = segfault
-(gracefulExit via Wails' own SIGINT shutdown).
+| Doc | What it holds |
+| --- | --- |
+| [DESIGN.md](DESIGN.md) | Identity/personas (Personal + Managed), platform matrix, architecture, flows (dictation, meetings, AI layer), Local API, Ingest v2 contract, **phasing + acceptance**, v1 scope, decisions log (grill 2026-12-15). |
+| [README.md](README.md) | What steno is, quickstart on this machine, using it, build commands. |
+| [docs/dev-loop.md](docs/dev-loop.md) | `make dev` watcher (rebuilds ~1s after a `.go` save), pre-commit hook scope. |
+| [docs/research/overlay-dictation-architecture.md](docs/research/overlay-dictation-architecture.md) | Survey of hyprwhspr / whisper-overlay / OpenHyprWhisper / SwayOSD: resident daemon + resident overlay, layer-shell overlays, delivery ladder, FIFO/socket IPC, hotkey patterns; recommended architecture for steno. |
+| [docs/research/cf-ai-gateway-notes.md](docs/research/cf-ai-gateway-notes.md) | Cloudflare AI Gateway endpoints/auth/caching; when it wins (managed flow) vs direct provider (latency-sensitive dictation). Read before touching AI routing. |
+| [docs/research/go-speech-standards-cheatsheet.md](docs/research/go-speech-standards-cheatsheet.md) | Layout/config/logging/cgo/testing conventions from peer Go speech projects. |
+| [third_party/PIN.md](third_party/PIN.md) | Vendored toolchain (whisper.cpp / parakeet), versions, rebuild commands. |
+| Ingest v2 (external) | `auto-school/docs/planning/recorder-decoupling-plan.md` §3; `auto-school-recorder/README.md` (repo family at `/mnt/dev/Repos/`). |
 
-**Gated WIP** (tags `checkpoint/live-overlay-wip`, `checkpoint/daemon-wip`):
-live streaming engine (works headless), Wails overlay + resident daemon
-(empty-transcript bug in daemon session context — root cause unknown;
-overlay focus-return fix written, gated behind config asr.overlay/daemon).
-Wails panel source lives in panel/ (thin daemon view).
+## Status (2026-12-17, late)
 
-## Layout & the contracts that matter
+**Phase 1 (dictation) WORKING — persistent overlay app.** `steno-live`
+runs like any app (autostart via `steno hotkey --install` → managed block
+in `~/.config/hypr/conf/autostart.lua`; launcher entry
+`~/.local/share/applications/steno-live.desktop` + icon `steno.svg`). The
+bar is a persistent 460×280 window (float+pin rule) — visible whenever
+steno runs; ✕ = quit (discard if recording). The hotkey SUPER+SHIFT+D only
+dictates: `steno record` → `livecontrol.SendToggle` over
+`$XDG_RUNTIME_DIR/steno/live.sock` (never spawns/closes; when the resident
+isn't running the socket doesn't exist and the press does nothing).
 
-- `cmd/{stenod,steno}` daemon + CLI. `steno.go` root package = **interfaces only**
-  (`Transcriber`, `Engine`). Engines in `engine/<name>/` call bindings only.
-- **All cgo lives in `sys/whispercpp/`. Nothing else may import C.** Pure
-  builds: `CGO_ENABLED=0 go build -tags client`.
-- OS differences (capture, paste, hotkey) live behind **build-tag facades** in
-  `internal/{audio,paste,hotkey}` — one interface, per-OS files
-  (`foo_linux.go`, `foo_windows.go`, `foo_darwin.go`; sherpa-onnx-go pattern).
-- Config: `~/.config/steno/config.json` + shipped schema; **CI test keeps
-  schema and structs in sync** (this test has caught real drift in peer
-  projects — do not delete it). Models in `$XDG_DATA_HOME/steno/`, runtime in
-  `$XDG_RUNTIME_DIR/steno/`. Env override nesting: `STENO__SECTION__KEY`.
-  Secrets (LLM keys, ingest token) resolve from the OS **keyring**; never
-  write secret values into the config file or logs.
-- Tests use the **fake engine** + committed golden audio; tests never touch
-  user config, systemd, network, or keyring.
+- **Live preview** (shared `live/`): ticks 200ms, min-new 0.15s, silence
+  gate (≥3 × 20ms frames above 0.006 RMS — stops Parakeet hallucinations
+  like "Yeah."/"Thank you." on noise), normalized overlap strip up to 12
+  words (stops duplicated words), stable-2 commit, word-by-word UI reveal.
+  First preview ~0.2–0.5s. `live.Stop()` re-decodes the ENTIRE recording
+  for the final text (full accuracy).
+- **Delivery**: clipboard-ONLY (letter-typing retired after a held
+  SUPER+SHIFT + synthetic letters fired Hyprland binds = session logout).
+  `wl-copy` → **200ms grace** (`STENO_GRACE_MS` env override) → one uinput
+  ctrl+v chord (terminal classes get ctrl+shift+v) → clipboard restore +
+  cliphist delete after 10s. The compositor `sendshortcut` path returns
+  success but injects nothing on Lua-Hyprland — uinput chord is primary.
+- **Engine**: in-process parakeet on CPU (Vulkan decodes inside a
+  GTK/WebKit process segfault `gtk_main`; the bridge subprocess keeps GPU
+  for batch). Model preloaded at resident startup.
+- **Panel diagnostics**: `$XDG_RUNTIME_DIR/steno/live.log` — every stage
+  incl. `first live update at +Xms`, `delivered ok`, `FAIL:`.
+- **Dormant**: portal hotkey (internal/hotkey, godbus — registers fine on
+  Hyprland portal, but Hyprland-Lua 0.57.2 has no `global` dispatcher so
+  keypresses can't reach the session; `STENO_PORTAL_HOTKEY=1`),
+  gtk-layer-shell binding (panel/layershell_linux.go — Wails realizes the
+  window before OnStartup so layer init silently breaks mapping; needs a
+  phase-2 standalone GTK overlay), `stenod` daemon (checkpoint/daemon-wip,
+  empty-transcript bug unresolved) and headless batch child
+  (`steno record --child`) as fallback.
 
-## Runtime deps (session kind matters)
+**Known rough edges**: filler words ("um", "uh") survive in transcripts;
+one-word preview hallucinations can still flash at speech onset; the
+window is fixed size (no expand-down; Wayland forbids client geometry on
+plain GTK3 windows).
 
-- **Wayland (Hyprland, first-class)**: `gtk-layer-shell` (extra repo,
-  v0.10.1) — REQUIRED for the overlay's dynamic height, top-center
-  anchoring, above-all z-order and no-focus-steal (Wayland forbids
-  client-side geometry; normal windows can neither move nor resize
-  themselves, so the overlay must be a layer surface). Installer
-  warns when missing. X11 keeps the plain-window path (client geometry
-  works there) — runtime branches on `XDG_SESSION_TYPE`/`WAYLAND_DISPLAY`.
+## Plan
+
+Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
+
+- **Phase 1 — dictation**: hotkey + VAD + local Parakeet + paste + one
+  cleanup profile + history. Acceptance: replace hyprwhspr for a full day.
+  *Done except* cleanup profile/history.
+- **Next (being scoped, 2026-12-17)**: an optional **settings/dashboard
+  panel** as the app surface steno builds its other capabilities on
+  (settings, history, meetings, agents…). First candidate settings:
+  filler-word cleanup (`cleanup.fillers` — remove um/uh/er/hmm from final
+  text), VAD sensitivity, delivery options, hotkey. A separate Wails app
+  (single-window Wails v2; the overlay keeps its own binary) reading/
+  writing the same config.
+- **Phase 2 — meetings → auto-school**: dual capture (mic + system
+  loopback, channel labels `Me`/`other`), chunked ASR, SQLite history,
+  derived-first Ingest v2 (`POST /api/ingest/session`) + resumable
+  `pending-uploads.jsonl` queue; recorder v1 untouched until this passes.
+- **Phase 3 — live + polish**: SSE transcript → panel, notes profiles,
+  MCP server, layer-shell overlay (standalone GTK), macOS/Windows facades.
+- **Roadmap**: managed persona (admin-configured, CF AI Gateway,
+  credit-metered), Teams auto-join stays on recorder v1.
+
+## Config
+
+- **File**: `~/.config/steno/config.json` — loaded by `internal/config`
+  (`Load`): Defaults → file overlay; a **missing file is fine** (defaults
+  apply), a **malformed file is an error** (typos must not silently no-op).
+  `Validate()` enforces invariants (engine command needs `{{.file}}`,
+  asr.mode local|cloud, engines parakeet|whispercpp|cloud, sample_rate
+  16000, LLM profile names unique + URL ends `/v1`).
+- **Keys** (`internal/config/config.go`): `debug`, `daemon`, `hotkey`,
+  `model_path` (whisper), `sample_rate`, `language`, `llm[]`
+  {name,url,model,key_env}, `engine.command` (cli bridge, `{{.file}}`
+  placeholder, split on spaces — no shell), `asr.{mode,dictation,meetings,
+  parakeet_model_path,deliver,overlay}`.
+  `asr.deliver` (type/paste) and `asr.overlay` are relics — the live
+  resident owns delivery now.
+- **Runtime knobs read directly by the panel** (not in config.json):
+  `STENO_GRACE_MS` (paste grace ms, default 200), `STENO_PORTAL_HOTKEY=1`
+  (try dormant portal hotkey).
+- **Module seam**: `panel/` is its own Go module (`go.work` workspace).
+  It CANNOT import `internal/*`; shared code lives in public packages
+  (`steno` root interfaces, `live`, `livecontrol`, `paste`, `uinput`,
+  `audio`, `engine/*`, `sys/*`). The panel currently does NOT read
+  config.json (duplicates the model path default) — the dashboard/settings
+  work will need a public settings seam (or panel reads the JSON itself).
+- **Not built yet**: DESIGN.md asks for a shipped JSON Schema + CI sync
+  test (config structs ↔ schema) — no schema file or sync test exists in
+  this repo yet. Env override nesting `STENO__SECTION__KEY` is also not
+  wired in `config.go` (comment says "added in a later step").
+- **Secrets** (LLM keys, ingest token) resolve from the OS keyring / env
+  (`key_env`); never write secret values into config or logs.
+- Models in `$XDG_DATA_HOME/steno/models/`, runtime in
+  `$XDG_RUNTIME_DIR/steno/`.
+
+## Layout & contracts that matter
+
+- `steno.go` root package = **interfaces only** (`Transcriber`, `Engine`).
+  Engines in `engine/<name>/` call `sys/` bindings only.
+- **All cgo lives in `sys/{whispercpp,parakeet}/`**; build via `make` only
+  (it exports `CGO_CFLAGS/CGO_LDFLAGS` pointing at the vendored toolchain —
+  a bare `go build` fails at link, that failure is the lesson).
+- OS differences behind **build-tag facades**: per-OS files
+  (`_linux.go`, `_other.go`): `audio/` (capture: pw-record/parec),
+  `paste/` (focused-window queries + focus dispatch), `uinput/` (virtual
+  keyboard + paste chord), `internal/clipboard/` (wl-copy, cliphist,
+  chord injection), `internal/hotkey/` (Hyprland binds + portal client).
+- `live/` — shared streaming loop (ticks, silence gate, overlap strip,
+  stable commits, final full decode). Imported by panel and engines.
+- `livecontrol/` — the overlay control socket protocol (public; used by
+  both `cmd/steno` and `panel`).
+- `panel/` — Wails (v2, webkit2gtk-4.1 `webkit2_41` tag) overlay app:
+  `app.go` state machine + socket command handler, `layershell_linux.go`
+  (dormant), `frontend/dist/` (vanilla HTML/CSS/JS: word-by-word reveal,
+  scrollable transcript, real RMS waveform via `level` events).
+- `cmd/steno` — CLI: `record` (toggle only), `hotkey --install|--uninstall`
+  (writes managed blocks: bind + rule in `dms/binds-user.lua`, autostart in
+  `conf/autostart.lua`, desktop entry + icon; uninstall strips all + kills
+  resident), `version`, `config`, `say`, `capture`, `asr-check`,
+  `live-demo`. `cmd/stenod` — daemon (gated WIP).
+- `internal/record` — lockfile + SpawnChild + StopOverlayChild (signal 36
+  fallback); `internal/config`, `internal/hotkey`, `internal/clipboard`.
+- Tests use fake engines; never touch user config/network/keyring.
+  `live/live_test.go` pins first-word latency, silence gate, overlap strip.
+
+## Runtime deps & environment facts (Linux/Hyprland first-class)
+
+- **Wayland (Hyprland)**: `gtk-layer-shell` (extra repo 0.10.1) is the
+  intended runtime dep for the overlay's dynamic height/focus-free overlay
+  — currently DORMANT (unusable through Wails; see Open items). X11 keeps
+  the plain-window path. `steno hotkey --install` warns when a Wayland
+  session lacks the lib.
+- Hyprland-Lua 0.57.2 (this machine): `hl.window_rule` rejects unknown
+  fields; valid: float/pin/size/opacity/immediate. Live binds →
+  `~/.config/hypr/dms/binds-user.lua` (`conf/custom.lua` not in require
+  chain). Autostart → `conf/autostart.lua` (`hl.on("hyprland.start")` +
+  `hl.exec_cmd`). The compositor `sendshortcut` dispatcher exists only in
+  legacy form and no-ops on this build; there is NO `global` dispatcher
+  (portal hotkey dead-end). `hyprctl` needs the LIVE instance signature
+  (newest dir under `$XDG_RUNTIME_DIR/hypr`; stale dirs sort first).
+- Wails v2 Linux facts: `BackgroundColour` alpha must be 0 (255 = opaque
+  slab under the CSS glass); WindowShow/SetSize from non-main goroutine
+  lost/flicker on X11; `runtime.Quit` off main thread = gtk_main_quit
+  SIGSEGV → all exits via `gracefulExit()` (SIGINT to self, Wails' own
+  shutdown); Wails hooks SIGINT/SIGTERM; WebKit JSC owns SIGUSR1 (GC
+  signal — firing crashes GTK); fallback finish signal = 36 (RTMIN+2);
+  `gtk_layer_init_for_window` on a realized window silently breaks mapping.
+- Vulkan parakeet inside the GTK/WebKit process segfaults `gtk_main` →
+  panel runs parakeet CPU-only; the parakeet-cli bridge keeps GPU.
+- The user's `rg` config omits line numbers — always pass explicit flags.
 
 ## Build / run
 
-Build-time deps for the Vulkan engine path (Arch): `cmake`, `vulkan-headers`,
-`spirv-headers`, `shaderc` (glslc). Runtime needs only `vulkan-icd-loader` +
-GPU driver. Full matrix + rebuild commands: [third_party/PIN.md](third_party/PIN.md).
-End users of release binaries need none of the build-time list (packaging
-encodes it later via goreleaser/AUR makedepends).
-
 ```
-go build -o bin/stenod ./cmd/stenod        # cgo build (engines)
-CGO_ENABLED=0 go build -o bin/steno ./cmd/steno   # client/control-only
-go test ./...
+make build      # bin/steno (CLI)
+make panel      # bin/steno-live (overlay; webkit2_41 tag, cgo flags from Makefile)
+make test|vet   # all packages
+make dev        # 1s watcher rebuilding all binaries (docs/dev-loop.md)
 ```
 
-Run as a **systemd user service**; logs are `slog` → stderr → journald
-(`journalctl --user -u stenod`). `--debug` for verbose. No emojis in logs.
+Run: launch the resident `steno-live` (autostart at login, launcher entry
+"steno", or `setsid bin/steno-live &`); hotkey SUPER+SHIFT+D toggles
+dictation (bind → `steno record`). Socket:
+`echo '{"cmd":"status"}' | socat - UNIX-CONNECT:$XDG_RUNTIME_DIR/steno/live.sock`
+(`start`/`finish`/`toggle`/`cancel`/`resize`/`status`/`quit`).
+Logs: `tail -f $XDG_RUNTIME_DIR/steno/live.log`. Close: ✕ button or
+`pkill -x steno-live`. Session-scoped runtime state (socket, log, lock).
 
-## Commands (daemon control)
+## Decisions log (grill 2026-12-17)
 
-Second invocation of the binary toggles panel visibility (single-instance
-unix socket in `$XDG_RUNTIME_DIR/steno.sock`). CLI subcommands talk to the
-daemon over the same socket; the localhost HTTP API (SSE `/v1/events`)
-serves the panel and agents.
+Persistent bar visible whenever steno runs; ✕ the only close; hotkey only
+dictates (toggle via socket, resident owns start/finish). Clipboard-only
+delivery (typing retired), grace ~200ms before paste chord (STENO_GRACE_MS
+tunable), terminal-class chord detection, clipboard
+save/restore + cliphist delete. No focus re-check before delivery (user
+owns focus at finish). No cancel key/ESC bind for now. Live schedule
+200ms/0.15s + silence gate + overlap strip. One fixed expanded window
+(460×280, scrollable transcript, no expand button — it did nothing).
+Portal hotkey dormant; layer-shell binder dormant. Fillers: config in the
+upcoming dashboard + VAD tuning as follow-ups.
 
-## Integration: auto-school Ingest v2
-
-Contract table + idempotency rules in [DESIGN.md](DESIGN.md) — authoritative
-source: `auto-school/docs/planning/recorder-decoupling-plan.md` §3 and
-`auto-school-recorder/README.md` (repo family at `/mnt/dev/Repos/`).
-Non-negotiables: Bearer per-user ingest token; **derived-first** submission
-(`POST /api/ingest/session` with transcript/notes; media optional);
-resumable disk queue (`pending-uploads.jsonl`), replay-on-boot; every server
-op is an idempotent upsert, so at-least-once replay is safe.
-
-**Recorder v1 (`auto-school-recorder`) stays untouched until steno phase 2
-passes acceptance** (lecture captured locally → transcript+notes visible in
-the auto-school web app without media). Teams auto-join is NOT rebuilt in v1.
-
-## AI layer
-
-- BYOK **profiles** (named OpenAI-compatible endpoints) assigned per feature;
-  assigned per feature in config. CF AI Gateway is one possible profile — see
-  `docs/research/cf-ai-gateway-notes.md` before touching it: direct provider
-  calls win for latency-sensitive dictation; gateway earns its keep in the
-  **managed flow** (admin-configured, credit-metered — roadmap persona, must
-  be written into any managed-config work).
-- **Agent mode** spawns `pi -p --no-prompt-templates "<prompt>"` per deep task
-  (cwd = neutral dir; MCP tools available). Do NOT make a resident agent.
-- **Focus mode** = scope (folder/files) constraining quick search and
-  grounding agent answers.
-- STT never routes through Cloudflare or any LLM gateway.
-
-## Reference implementation notes (from meeting-copilot, reusable)
-
-- Panel: Wails v2 + webkit2gtk-4.1 needs build tag `webkit2_41` on Arch.
-  `/mnt/dev/repos/meeting-copilot` — retarget its UI in phase 3.
-- Hyprland: `hl.window_rule` rejects unknown fields (whole rule dropped);
-  valid: `float/pin/size/opacity/immediate`. Always put live binds in
-  `~/.config/hypr/dms/binds-user.lua` — `conf/custom.lua` is not in the
-  require chain.
-- opencode gateway requires `x-opencode-session` header on chat completions;
-  `deepseek-v4.1-flash` answers with `reasoning_tokens: 0` by default.
-- User's `rg` config omits line numbers — never rely on default rg output
-  format; always pass explicit flags.
-- DeepSeek-format models may inline `<think>` blocks — strip defensively.
-
-## Decisions log
-
-See [DESIGN.md § Decisions log](DESIGN.md#decisions-log-grill-2026-12-15) —
-all-OS targets, `steno` name, derived-first ingest, channel speaker labels,
-per-call agent mode, CF-gateway-as-profile/managed-persona, Teams auto-join
-stays on recorder v1, MIT.
+See also [DESIGN.md § Decisions log](DESIGN.md#decisions-log-grill-2026-12-15)
+and [docs/research/overlay-dictation-architecture.md](docs/research/overlay-dictation-architecture.md).
 
 ## Open items
 
-- Layer-shell overlay (Wayland): implement gtk-layer-shell binding
-  (~80 lines cgo, panel/layershell_linux.go — DORMANT, works but
-  unusable through wails) — layer OVERLAY, keyboard NONE, anchors TOP,
-  namespace "steno". FINDINGS: wails realizes its window before
-  OnStartup, and gtk_layer_init_for_window on a REALIZED window
-  silently breaks mapping (window never appears) — layer init must
-  precede realization, which wails' lifecycle does not offer. Also:
-  GDK_BACKEND=x11 makes the webkit view render BLANK under XWayland
-  (reverted). CONCLUSION: growth/expand + anchoring need the phase-2
-  standalone GTK overlay app (hyprwhspr mic-osd pattern: plain GTK +
-  gtk-layer-shell, no wails). Until then the bar is a fixed 440x54
-  pill; transcript also lands on the clipboard every time.
-
-- Filler-word cleanup pass ("yeah", "like", repeats survive transcription —
-  live ticks show them): LLM cleanup profile at finalize, optional + OFF for
-  raw output. Roadmap, phase 2+.
-
-- Phase 1 engine DONE: sys/whispercpp cgo (first-party bindings, replace ->
-  vendored submodule v1.9.5) + engine/whispercpp; model
-  ggml-large-v3-turbo-q5_0 at $XDG_DATA_HOME/steno/models/. GPU via Vulkan
-  (4080 SUPER verified). whisper.cpp built SHARED so the vulkan backend
-  registers; static --whole-archive fails (duplicate shader objects).
-- `make build|vet|test` are the ONLY entries — they export the cgo flags;
-  bare `go build` fails at link (that failure is the lesson, keep it).
-- CPU-only fallback build flag if Vulkan toolchain absent
-  (-DGGML_VULKAN=OFF) — document in bootstrap/doctor once exists.
-- Panel port: depends on phase 3; until then meeting-copilot keeps consuming
-  OpenWhisper.
+- **Settings/dashboard panel** (next): optional window app as steno's
+  home surface — settings (filler cleanup toggle, VAD sensitivity,
+  delivery/grace, hotkey), later history/meetings/agents. Needs a public
+  settings/config seam between the dashboard, `steno-live`, and the CLI.
+- **Filler-word cleanup** (`cleanup.fillers`): remove um/uh/er/hmm etc.
+  from the final transcript (config toggle, dashboard UI). Also consider
+  VAD tuning (currently 0.006 RMS × 3 frames of 20ms) — brief one-word
+  hallucinations ("Yeah.") can still flash at speech onset; a
+  speech-duration gate on the first preview would help.
+- Layer-shell overlay: implement a **phase-2 standalone GTK overlay** (no
+  Wails): gtk-layer-shell, layer OVERLAY, keyboard NONE, anchors TOP,
+  namespace `steno` — client-sized so expand-down works, never steals
+  focus. (gtk-layer-shell installed; binding in
+  `panel/layershell_linux.go` is dormant.)
+- `stenod` daemon empty-transcript bug (checkpoint/daemon-wip); phase-2
+  meetings can reuse the socket/livecontrol patterns.
+- `asr.deliver`/`asr.overlay` config relics to retire; panel doesn't read
+  config.json yet.
+- Config JSON Schema + sync test (DESIGN.md requirement, not built yet);
+  STENO__SECTION__KEY env overrides not wired.
+- Meetings (phase 2): dual capture, channel labels, SQLite store, Ingest
+  v2 queue; recorder v1 untouched until acceptance.
+- Clean up old gated tags/branches when phase 2 lands
+  (`checkpoint/live-overlay-wip`, `checkpoint/daemon-wip`).
