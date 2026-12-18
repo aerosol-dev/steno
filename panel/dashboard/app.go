@@ -260,9 +260,11 @@ type DictationView struct {
 // MeetingsView is the Meetings settings card: which system-audio monitor
 // source the "other" channel captures (empty = default output monitor).
 type MeetingsView struct {
-	SystemAudioDevice  string               `json:"systemAudioDevice"`
-	SystemAudioDevices []audio.SystemSource `json:"systemAudioDevices"`
-	DevicesError       string               `json:"devicesError,omitempty"`
+	MicrophoneDevice   string                   `json:"microphoneDevice"`
+	MicrophoneDevices  []audio.MicrophoneSource `json:"microphoneDevices"`
+	SystemAudioDevice  string                   `json:"systemAudioDevice"`
+	SystemAudioDevices []audio.SystemSource     `json:"systemAudioDevices"`
+	DevicesError       string                   `json:"devicesError,omitempty"`
 }
 
 // AdvancedView is the collapsed Advanced card (read/write where sensible).
@@ -362,14 +364,28 @@ func (a *App) LoadSettings() SettingsView {
 		_, v.Dictation.FlatpakAutostart =
 			platform.FlatpakBindLines(cfg.Hotkey, v.Env.FlatpakID)
 	}
+	v.Meetings.MicrophoneDevice = cfg.Meetings.MicrophoneDevice
 	v.Meetings.SystemAudioDevice = cfg.Meetings.SystemAudioDevice
 	dctx, dcancel := context.WithTimeout(context.Background(), 1500*time.Millisecond)
 	devices, derr := audio.SystemSources(dctx)
+	mics, merr := audio.MicrophoneSources(dctx)
 	dcancel()
-	if derr != nil {
-		v.Meetings.DevicesError = derr.Error()
-	} else {
+	if derr == nil {
 		v.Meetings.SystemAudioDevices = devices
+	}
+	if merr == nil {
+		v.Meetings.MicrophoneDevices = mics
+	}
+	if derr != nil || merr != nil {
+		if derr != nil {
+			v.Meetings.DevicesError = derr.Error()
+		}
+		if merr != nil {
+			if v.Meetings.DevicesError != "" {
+				v.Meetings.DevicesError += "; "
+			}
+			v.Meetings.DevicesError += merr.Error()
+		}
 	}
 	v.Advanced.EngineCommand = cfg.Engine.Command
 	v.Advanced.WhisperModelPath = cfg.ModelPath
@@ -483,6 +499,7 @@ func (a *App) SaveDictation(in DictationInput) string {
 
 // MeetingsInput is the Meetings card save payload.
 type MeetingsInput struct {
+	MicrophoneDevice  string `json:"microphoneDevice"`
 	SystemAudioDevice string `json:"systemAudioDevice"`
 }
 
@@ -493,6 +510,7 @@ func (a *App) SaveMeetings(in MeetingsInput) string {
 	if err != nil {
 		return err.Error()
 	}
+	cfg.Meetings.MicrophoneDevice = strings.TrimSpace(in.MicrophoneDevice)
 	cfg.Meetings.SystemAudioDevice = strings.TrimSpace(in.SystemAudioDevice)
 	if err := config.Save("", cfg); err != nil {
 		return err.Error()
@@ -716,6 +734,7 @@ func (a *App) TestCleanup(sample, url, model, apiKey string) string {
 type meetingPreview struct {
 	mic, system  *audio.Stream
 	start        time.Time
+	micDevice    string
 	systemDevice string
 
 	micMu, systemMu   sync.Mutex
@@ -748,12 +767,13 @@ func (mp *meetingPreview) stopLive() {
 
 // MeetingPreviewState is what the Meetings page renders while idle/recording.
 type MeetingPreviewState struct {
-	Recording       bool   `json:"recording"`
-	SystemDevice    string `json:"systemDevice,omitempty"`
-	StartedAtMillis int64  `json:"startedAtMillis,omitempty"`
-	MicText         string `json:"micText,omitempty"`
-	SystemText      string `json:"systemText,omitempty"`
-	Error           string `json:"error,omitempty"`
+	Recording        bool   `json:"recording"`
+	MicrophoneDevice string `json:"microphoneDevice,omitempty"`
+	SystemDevice     string `json:"systemDevice,omitempty"`
+	StartedAtMillis  int64  `json:"startedAtMillis,omitempty"`
+	MicText          string `json:"micText,omitempty"`
+	SystemText       string `json:"systemText,omitempty"`
+	Error            string `json:"error,omitempty"`
 }
 
 // MeetingPreviewResult is the final transcript preview (not persisted).
@@ -771,15 +791,17 @@ func (a *App) meetingPreviewStateLocked() MeetingPreviewState {
 		mic, sys := mp.liveMic, mp.liveSystem
 		mp.liveTextMu.Unlock()
 		return MeetingPreviewState{
-			Recording:       true,
-			SystemDevice:    mp.systemDevice,
-			StartedAtMillis: mp.start.UnixMilli(),
-			MicText:         mic,
-			SystemText:      sys,
+			Recording:        true,
+			MicrophoneDevice: mp.micDevice,
+			SystemDevice:     mp.systemDevice,
+			StartedAtMillis:  mp.start.UnixMilli(),
+			MicText:          mic,
+			SystemText:       sys,
 		}
 	}
 	st := MeetingPreviewState{}
 	if cfg, err := config.Load(""); err == nil {
+		st.MicrophoneDevice = cfg.Meetings.MicrophoneDevice
 		st.SystemDevice = cfg.Meetings.SystemAudioDevice
 	} else {
 		st.Error = err.Error()
@@ -810,6 +832,7 @@ func (a *App) StartMeetingPreview() MeetingPreviewState {
 	if err != nil {
 		return MeetingPreviewState{Error: err.Error()}
 	}
+	micDevice := strings.TrimSpace(cfg.Meetings.MicrophoneDevice)
 	sysDevice := strings.TrimSpace(cfg.Meetings.SystemAudioDevice)
 	if sysDevice == "" {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
@@ -820,7 +843,7 @@ func (a *App) StartMeetingPreview() MeetingPreviewState {
 		}
 		sysDevice = dev
 	}
-	mic, err := audio.StartStream(context.Background(), audio.Options{})
+	mic, err := audio.StartStream(context.Background(), audio.Options{Device: micDevice})
 	if err != nil {
 		return MeetingPreviewState{Error: "mic capture: " + err.Error()}
 	}
@@ -834,6 +857,7 @@ func (a *App) StartMeetingPreview() MeetingPreviewState {
 		mic:          mic,
 		system:       system,
 		start:        time.Now(),
+		micDevice:    micDevice,
 		systemDevice: sysDevice,
 		liveStop:     make(chan struct{}),
 		liveDone:     make(chan struct{}),
@@ -845,9 +869,10 @@ func (a *App) StartMeetingPreview() MeetingPreviewState {
 	go a.readMeetingStream(mp, "other", system, &mp.systemMu, &mp.systemBuf)
 	go a.runMeetingLive(mp, liveCtx)
 	return MeetingPreviewState{
-		Recording:       true,
-		SystemDevice:    sysDevice,
-		StartedAtMillis: mp.start.UnixMilli(),
+		Recording:        true,
+		MicrophoneDevice: micDevice,
+		SystemDevice:     sysDevice,
+		StartedAtMillis:  mp.start.UnixMilli(),
 	}
 }
 
@@ -864,10 +889,12 @@ func (s serialTranscriber) Transcribe(ctx context.Context, pcm []byte, format st
 	return s.tx.Transcribe(ctx, pcm, format)
 }
 
-// runMeetingLive is the provisional live pass: every ~1.5s it re-runs the
-// same final-pass chunked ASR over the PCM captured so far on both
-// channels and emits "meeting-live" text updates. Stop cancels it and the
-// final pass replaces these provisional previews.
+// runMeetingLive is the incremental provisional live pass: every ~1s it
+// feeds only newly captured PCM into per-channel meetings.LiveChannel
+// state (which decodes just the small uncommitted window with overlap,
+// commits finished chunks, and keeps a provisional tail), then emits
+// "meeting-live" text updates. Stop cancels it and the final pass replaces
+// these provisional previews.
 func (a *App) runMeetingLive(mp *meetingPreview, liveCtx context.Context) {
 	defer close(mp.liveDone)
 	cfg, err := config.Load("")
@@ -894,7 +921,7 @@ func (a *App) runMeetingLive(mp *meetingPreview, liveCtx context.Context) {
 	mp.tx = tx
 	mp.engMu.Unlock()
 
-	ticker := time.NewTicker(1500 * time.Millisecond)
+	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
 	stx := serialTranscriber{mu: &mp.decodeMu, tx: tx}
 	opts := meetings.TranscribeOptions{
@@ -903,8 +930,9 @@ func (a *App) runMeetingLive(mp *meetingPreview, liveCtx context.Context) {
 		VadSensitivity: cfg.Asr.VadSensitivity,
 		Model:          eng.Name(),
 	}
-	lastMic, lastSys := -1, -1
-	var micText, sysText string
+	micLive := meetings.NewLiveChannel(meetings.ChannelMe, 16000, opts)
+	sysLive := meetings.NewLiveChannel(meetings.ChannelOther, 16000, opts)
+	micFed, sysFed := 0, 0
 	for {
 		select {
 		case <-mp.liveStop:
@@ -914,34 +942,45 @@ func (a *App) runMeetingLive(mp *meetingPreview, liveCtx context.Context) {
 				return
 			}
 			mp.micMu.Lock()
-			micPCM := bytes.Clone(mp.micBuf.Bytes())
+			micAll := mp.micBuf.Bytes()
+			if micFed > len(micAll) {
+				micFed = 0
+			}
+			micNew := bytes.Clone(micAll[micFed:])
+			micFed = len(micAll)
 			mp.micMu.Unlock()
 			mp.systemMu.Lock()
-			sysPCM := bytes.Clone(mp.systemBuf.Bytes())
+			sysAll := mp.systemBuf.Bytes()
+			if sysFed > len(sysAll) {
+				sysFed = 0
+			}
+			sysNew := bytes.Clone(sysAll[sysFed:])
+			sysFed = len(sysAll)
 			mp.systemMu.Unlock()
-			if len(micPCM) == lastMic && len(sysPCM) == lastSys {
+			if len(micNew) == 0 && len(sysNew) == 0 {
 				continue
 			}
-			lastMic, lastSys = len(micPCM), len(sysPCM)
-			if len(micPCM) > 0 {
-				segs, terr := meetings.TranscribeChannel(liveCtx, stx, meetings.ChannelMe, micPCM, 16000, opts)
-				if terr != nil {
+			micText := micLive.Snapshot()
+			sysText := sysLive.Snapshot()
+			if len(micNew) > 0 {
+				micLive.Feed(micNew)
+				if _, _, terr := micLive.Tick(liveCtx, stx); terr != nil {
 					if liveCtx.Err() != nil {
 						return
 					}
 					continue
 				}
-				micText = joinTranscribed(segs)
+				micText = micLive.Snapshot()
 			}
-			if len(sysPCM) > 0 {
-				segs, terr := meetings.TranscribeChannel(liveCtx, stx, meetings.ChannelOther, sysPCM, 16000, opts)
-				if terr != nil {
+			if len(sysNew) > 0 {
+				sysLive.Feed(sysNew)
+				if _, _, terr := sysLive.Tick(liveCtx, stx); terr != nil {
 					if liveCtx.Err() != nil {
 						return
 					}
 					continue
 				}
-				sysText = joinTranscribed(segs)
+				sysText = sysLive.Snapshot()
 			}
 			mp.liveTextMu.Lock()
 			mp.liveMic, mp.liveSystem = micText, sysText

@@ -108,3 +108,29 @@ func TestMeetingsSystemAudioDeviceRoundtrip(t *testing.T) {
 		t.Fatalf("roundtrip = %q", got.Meetings.SystemAudioDevice)
 	}
 }
+
+func TestMeetingsMicrophoneDeviceRoundtrip(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, "config.json")
+	cfg := Defaults()
+	if cfg.Meetings.MicrophoneDevice != "" {
+		t.Fatalf("default microphone device = %q, want empty", cfg.Meetings.MicrophoneDevice)
+	}
+	cfg.Meetings.MicrophoneDevice = "  alsa_input.mic  "
+	if err := cfg.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Meetings.MicrophoneDevice != "alsa_input.mic" {
+		t.Fatalf("not trimmed: %q", cfg.Meetings.MicrophoneDevice)
+	}
+	if err := Save(p, cfg); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Load(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Meetings.MicrophoneDevice != "alsa_input.mic" {
+		t.Fatalf("roundtrip = %q", got.Meetings.MicrophoneDevice)
+	}
+}

@@ -45,3 +45,17 @@ func TestParsePactlSinksJSON(t *testing.T) {
 		t.Fatalf("src1 = %+v", srcs[1])
 	}
 }
+
+func TestParsePactlSourcesJSON(t *testing.T) {
+	data := []byte(`[
+		{"name":"alsa_input.mic","description":"QuadCast","monitor_of_sink":null},
+		{"name":"alsa_output.sink.monitor","description":"Monitor","monitor_of_sink":"alsa_output.sink"}
+	]`)
+	srcs, err := parsePactlSourcesJSON(data, "alsa_input.mic")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(srcs) != 1 || srcs[0].ID != "alsa_input.mic" || srcs[0].Label != "QuadCast" || !srcs[0].Default {
+		t.Fatalf("sources = %+v", srcs)
+	}
+}

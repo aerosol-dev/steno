@@ -83,6 +83,9 @@ type Config struct {
 
 // MeetingsConfig controls meeting capture behavior.
 type MeetingsConfig struct {
+	// MicrophoneDevice is the input source name used for the "me" channel
+	// (e.g. "alsa_input.usb-..."). Empty uses the default microphone.
+	MicrophoneDevice string `json:"microphone_device"`
 	// SystemAudioDevice is the Pulse/PipeWire monitor source used for the
 	// "other" channel (e.g. "alsa_output.usb-...monitor"). Empty follows
 	// the default output sink's monitor (default).
@@ -277,6 +280,7 @@ func (c *Config) Validate() error {
 	if c.SampleRate != 16000 {
 		return fmt.Errorf("sample_rate must be 16000 in v1 (engine contract), got %d", c.SampleRate)
 	}
+	c.Meetings.MicrophoneDevice = strings.TrimSpace(c.Meetings.MicrophoneDevice)
 	c.Meetings.SystemAudioDevice = strings.TrimSpace(c.Meetings.SystemAudioDevice)
 	seen := map[string]bool{}
 	for i, p := range c.LLM {

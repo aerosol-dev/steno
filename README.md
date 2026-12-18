@@ -85,7 +85,7 @@ honored on the next load).
     "parakeet_model_path": "/home/lochis/.local/share/steno/models/ggml-parakeet-tdt-0.6b-v3-q8_0.bin",
     "vad_sensitivity": 2.2
   },
-  "meetings": { "system_audio_device": "" },
+  "meetings": { "microphone_device": "", "system_audio_device": "" },
   "delivery": { "grace_ms": 200 }
 }
 ```
@@ -98,9 +98,10 @@ honored on the next load).
 - `asr.mode` - `local` today. `cloud` is a stub in the UI (coming soon).
 - `asr.vad_sensitivity` - adaptive VAD threshold multiplier (1 to 6, default
   2.2).
-- `meetings.system_audio_device` - Pulse/PipeWire monitor source captured as
-  `other` (e.g. `alsa_output.usb-...monitor`). Empty follows the current
-  default output monitor. Selectable in Settings > Meetings.
+- `meetings.microphone_device` - input source captured as `me` (empty =
+  default microphone). `meetings.system_audio_device` - Pulse/PipeWire
+  monitor source captured as `other` (empty = default output monitor). Both
+  are selectable in Settings > Meetings.
 - `delivery.grace_ms` - pause between finish and the paste chord (0 to 2000,
   default 200). `STENO_GRACE_MS` env still overrides.
 - `cleanup` + `llm[]` - optional LLM cleanup profile. API keys live in the
@@ -124,8 +125,10 @@ Parakeet ASR (VAD spans, 10s windows with 1s overlap) into channel-labelled
 (`meetings.system_audio_device` in config, empty = follow system default).
 The sidebar **Meetings** page has a live preview: Start preview shows
 per-channel level meters and provisional transcript text updating live
-(every ~1.5s) for mic/system; Stop & transcribe runs the final pass and
-replaces the preview without saving yet. Re-run saved ASR with
+(every ~1s, incremental committed text + tail) for mic/system; Stop &
+transcribe runs the final pass and replaces the preview without saving yet.
+Both microphone and system audio output are selectable in Settings >
+Meetings. Re-run saved ASR with
 `flatpak run --command=steno org.autoschool.Steno meet transcribe -session <id>`.
 Details and the future auto-school ingest/auth seam:
 [docs/meetings.md](docs/meetings.md).

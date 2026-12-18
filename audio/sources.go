@@ -88,3 +88,55 @@ func parsePactlSinksJSON(data []byte, defaultSink string) ([]SystemSource, error
 	}
 	return out, nil
 }
+
+// MicrophoneSource is one selectable input source (microphone).
+type MicrophoneSource struct {
+	ID      string `json:"id"`
+	Label   string `json:"label"`
+	Default bool   `json:"default"`
+}
+
+// MicrophoneSources lists input sources (microphones, not monitors) for
+// the settings UI. Implemented per OS in sources_linux.go / sources_other.go.
+var MicrophoneSources func(ctx context.Context) ([]MicrophoneSource, error)
+
+// parsePactlSourcesJSON parses `pactl -f json list sources`, skipping
+// monitor sources (loopbacks), and marks defaultSource.
+func parsePactlSourcesJSON(data []byte, defaultSource string) ([]MicrophoneSource, error) {
+	type source struct {
+		Name          string `json:"name"`
+		Description   string `json:"description"`
+		MonitorOfSink string `json:"monitor_of_sink"`
+	}
+	var sources []source
+	if err := json.Unmarshal(data, &sources); err != nil {
+		return nil, fmt.Errorf("audio: parse sources: %w", err)
+	}
+	var out []MicrophoneSource
+	for _, s := range sources {
+		id := strings.TrimSpace(s.Name)
+		if id == "" || strings.HasSuffix(id, ".monitor") || strings.TrimSpace(s.MonitorOfSink) != "" {
+			continue
+		}
+		label := strings.TrimSpace(s.Description)
+		if label == "" {
+			label = id
+		}
+		out = append(out, MicrophoneSource{ID: id, Label: label, Default: id == defaultSource})
+	}
+	return out, nil
+}
+
+// parsePactlInfoDefaultSource extracts "Default Source:" from pactl info.
+func parsePactlInfoDefaultSource(info string) string {
+	for _, line := range strings.Split(info, "\n") {
+		key, val, ok := strings.Cut(line, ":")
+		if !ok {
+			continue
+		}
+		if strings.EqualFold(strings.TrimSpace(key), "Default Source") {
+			return strings.TrimSpace(val)
+		}
+	}
+	return ""
+}

@@ -14,6 +14,7 @@ import (
 func init() {
 	DefaultSystemSource = defaultSystemSourceLinux
 	SystemSources = systemSourcesLinux
+	MicrophoneSources = microphoneSourcesLinux
 }
 
 // defaultSystemSourceLinux asks PulseAudio/PipeWire for the default sink
@@ -61,6 +62,38 @@ func systemSourcesLinux(ctx context.Context) ([]SystemSource, error) {
 		return nil, fmt.Errorf("audio: list sinks: %w", err)
 	}
 	srcs, err := parsePactlSinksJSON(out, defaultSinkLinux(ctx))
+	if err != nil {
+		return nil, err
+	}
+	sort.SliceStable(srcs, func(i, j int) bool {
+		if srcs[i].Default != srcs[j].Default {
+			return srcs[i].Default
+		}
+		return strings.ToLower(srcs[i].Label) < strings.ToLower(srcs[j].Label)
+	})
+	return srcs, nil
+}
+
+func defaultSourceLinux(ctx context.Context) string {
+	if out, err := exec.CommandContext(ctx, "pactl", "get-default-source").Output(); err == nil {
+		if src := strings.TrimSpace(string(out)); src != "" {
+			return src
+		}
+	}
+	if info, err := exec.CommandContext(ctx, "pactl", "info").Output(); err == nil {
+		return parsePactlInfoDefaultSource(string(info))
+	}
+	return ""
+}
+
+// microphoneSourcesLinux lists microphone input sources (monitor sources
+// filtered out), marking the default input first.
+func microphoneSourcesLinux(ctx context.Context) ([]MicrophoneSource, error) {
+	out, err := exec.CommandContext(ctx, "pactl", "-f", "json", "list", "sources").Output()
+	if err != nil {
+		return nil, fmt.Errorf("audio: list sources: %w", err)
+	}
+	srcs, err := parsePactlSourcesJSON(out, defaultSourceLinux(ctx))
 	if err != nil {
 		return nil, err
 	}

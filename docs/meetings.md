@@ -42,7 +42,10 @@ Dictation history stays deferred; later dictations can be inserted as
 `meetings/` starts both channels with the shared `audio` facade and stops
 them into mono 16 kHz s16le PCM:
 
-- **Mic (`me`)**: default source, or `CaptureOptions.MicDevice`.
+- **Mic (`me`)**: default source, or configured `meetings.microphone_device`.
+  Settings > Meetings lists input sources via `pactl -f json list sources`
+  (monitor sources filtered out, default marked) with "Default microphone
+  (follow system)" first. Dashboard preview and CLI `meet capture` use it.
 - **System loopback (`other`)**: Pulse/PipeWire monitor source. Default is
   the current output sink's `.monitor`, resolved with `pactl get-default-sink`.
   Config can pin a specific monitor source:
@@ -116,11 +119,15 @@ Sidebar **Meetings** is now an active page (not a Soon placeholder):
   using the configured `meetings.system_audio_device` (default output
   monitor when empty) and emits RMS `meeting-level` events for two channel
   meters: `Me` (mic) and `Other` (system).
-- **Live provisional transcript** while recording: a live loop loads the
-  meetings engine once, then every ~1.5s runs `meetings.TranscribeChannel`
-  over the PCM captured so far on both channels and emits `meeting-live`
-  text updates (serialized by a transcriber mutex). These updates are
-  provisional and replace the boxes while you speak/play audio.
+- **Live provisional transcript** while recording (incremental): a live
+  loop loads the meetings engine once, then every ~1s feeds only newly
+  captured PCM into per-channel `meetings.LiveChannel` state. Each tick
+  decodes only the uncommitted window (committed byte boundary minus 1s
+  overlap), strips words repeated from the previous committed segment,
+  commits finished chunks (all but the newest chunk), holds the newest as a
+  provisional tail, and commits a single-segment tail once it is identical
+  across ticks or followed by ~0.8s silence. It emits `meeting-live` text
+  updates (committed + tail), serialized by a transcriber mutex.
 - **Stop & transcribe** cancels the live loop, stops both streams, and runs
   the final `meetings.TranscribeChannel` pass over the full in-memory PCM;
   the final preview replaces the live provisional text. It does **not**
@@ -129,15 +136,17 @@ Sidebar **Meetings** is now an active page (not a Soon placeholder):
   in Settings > Meetings and start a new preview.
 - Manual backend test verified live provisional text (`system="Hello
   everyone, this is a test of the meeting trying to"` at ~4s) followed by
-  final text (`... transcription system.`), state back to idle.
+  final text (`... transcription system.`), state back to idle. LiveChannel
+  has unit tests for incremental window offsets, committed segments and
+  stable-tail commit.
 
 ## Next in Phase 2
 
-1. **Live pass v1 is in** (full-buffer re-decode every ~1.5s). Optimize to
-   incremental/stable-commit decoding for long sessions so old chunks are
-   not re-decoded each tick.
-2. **Persist sessions**: save preview WAVs + session row + segments from the
-   Meetings page (reuse store), add session list/detail and audio playback.
+1. **Persist sessions**: save preview WAVs + session row + segments from the
+   Meetings page (reuse store), add session list/detail and audio playback;
+   final pass replaces provisional text transactionally.
+2. **Live cleanup**: optional LLM cleanup on committed chunks vs final pass,
+   keep stable commit boundaries for long sessions.
 3. **Notes/LLM profile** for meetings, then Ingest v2 client + resumable
    queue and auto-school auth provisioning seam.
 4. **Windows facade later**: WASAPI capture + loopback behind `audio` and

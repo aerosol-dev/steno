@@ -51,6 +51,8 @@ type TranscribedSegment struct {
 	Channel Channel
 	T0      time.Duration
 	T1      time.Duration
+	T0Bytes int // byte offset in source PCM (for live commit boundaries)
+	T1Bytes int
 	Text    string
 	Model   string
 }
@@ -148,16 +150,19 @@ func TranscribeChannel(ctx context.Context, tx steno.Transcriber, channel Channe
 				text = stripOverlapPrefix(text, lastText)
 			}
 			text = strings.TrimSpace(text)
-			t0 := time.Duration(coveredEnd) * time.Second / time.Duration(byteRate)
+			priorCovered := coveredEnd
 			if end > coveredEnd {
 				coveredEnd = end
 			}
+			t0 := time.Duration(priorCovered) * time.Second / time.Duration(byteRate)
 			t1 := time.Duration(coveredEnd) * time.Second / time.Duration(byteRate)
 			if text != "" {
 				out = append(out, TranscribedSegment{
 					Channel: channel,
 					T0:      t0,
 					T1:      t1,
+					T0Bytes: priorCovered,
+					T1Bytes: coveredEnd,
 					Text:    text,
 					Model:   opts.Model,
 				})

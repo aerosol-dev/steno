@@ -838,13 +838,18 @@ func runMeetCapture(title string, dur time.Duration, mic, system, dbPath, outDir
 	if err != nil {
 		return err
 	}
-	if system == "" {
+	if mic == "" || system == "" {
 		cfg, cfgErr := config.Load("")
 		if cfgErr != nil {
 			_ = st.EndSession(context.Background(), sess.ID, 0, store.StatusFailed)
 			return cfgErr
 		}
-		system = cfg.Meetings.SystemAudioDevice
+		if mic == "" {
+			mic = cfg.Meetings.MicrophoneDevice
+		}
+		if system == "" {
+			system = cfg.Meetings.SystemAudioDevice
+		}
 	}
 	cap, err := meetings.Start(ctx, meetings.CaptureOptions{MicDevice: mic, SystemDevice: system})
 	if err != nil {

@@ -308,6 +308,7 @@ $('openBar').addEventListener('click', async () => {
 
 // ---------------- settings controls ----------------
 const dictModelSelect = makeSelect($('dictModelSelect'));
+const microphoneSelect = makeSelect($('microphoneSelect'));
 const systemAudioSelect = makeSelect($('systemAudioSelect'));
 const asrModeSelectRoot = $('asrModeSelect');
 // ASR mode is a stub control: Local works, Cloud shows as coming soon.
@@ -472,8 +473,21 @@ async function loadSettings() {
       $('modelStatus').textContent = '';
     }
 
-    // meetings: system audio output monitor
+    // meetings: microphone input + system audio output monitor
     const meetings = v.meetings || {};
+    const micDevices = meetings.microphoneDevices || [];
+    const micOpts = [{ value: '', label: 'Default microphone (follow system)' }];
+    micDevices.forEach((d) => {
+      micOpts.push({
+        value: d.id,
+        label: (d.label || d.id) + (d.default ? ' (default)' : ''),
+      });
+    });
+    const currentMic = meetings.microphoneDevice || '';
+    if (currentMic && !micDevices.some((d) => d.id === currentMic)) {
+      micOpts.push({ value: currentMic, label: currentMic + ' (unavailable)' });
+    }
+    microphoneSelect.setOptions(micOpts, currentMic);
     const audioDevices = meetings.systemAudioDevices || [];
     const audioOpts = [{ value: '', label: 'Default output (follow system)' }];
     audioDevices.forEach((d) => {
@@ -702,6 +716,7 @@ async function saveMeetings() {
   setStatus($('meetingsStatus'), 'saving...');
   try {
     const err = await window.go.main.App.SaveMeetings({
+      microphoneDevice: microphoneSelect.getValue(),
       systemAudioDevice: systemAudioSelect.getValue(),
     });
     if (err) {
@@ -815,6 +830,11 @@ function renderMeetingState(st) {
   $('meetingStop').disabled = false;
   $('meetingPill').className = 'pill ' + (rec ? 'on' : 'off');
   $('meetingState').textContent = rec ? 'recording' : 'idle';
+  if (st && st.microphoneDevice) {
+    $('meetingMicDevice').textContent = st.microphoneDevice;
+  } else {
+    $('meetingMicDevice').textContent = 'Default microphone (follow system)';
+  }
   if (st && st.systemDevice) {
     $('meetingSystemDevice').textContent = st.systemDevice;
   } else {
