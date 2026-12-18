@@ -105,6 +105,9 @@ finish-args:
   # - --device=all
 ```
 
+The ordered implementation steps and the Hyprland IPC client design that this
+doc depends on live in [../plan-hyprland-ipc.md](../plan-hyprland-ipc.md).
+
 ## Three integration decisions to make before a manifest lands
 
 1. **Hyprland IPC instead of `hyprctl`** (recommended): write a small
