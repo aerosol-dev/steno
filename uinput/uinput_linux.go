@@ -34,6 +34,7 @@ const (
 	evKey = 0x01
 
 	keyLeftShift = 42
+	keyLeftCtrl  = 29
 )
 
 // evdevCodes maps shared key names to Linux input-event codes
@@ -74,6 +75,13 @@ func openDevice() (keyDevice, error) {
 	}
 	for _, code := range evdevCodes {
 		if err := dev.ioctlInt(uiSetKeybit, int(code)); err != nil {
+			f.Close()
+			return nil, err
+		}
+	}
+	// Modifier keys for chord() (paste transport fallback).
+	for _, code := range []int{keyLeftCtrl, keyLeftShift} {
+		if err := dev.ioctlInt(uiSetKeybit, code); err != nil {
 			f.Close()
 			return nil, err
 		}
@@ -132,6 +140,52 @@ func (d *uinputDev) tap(name string, shift bool, gap time.Duration) error {
 
 // emit writes one 24-byte input_event. Field offsets are hand-placed:
 // timeval(16 zeroed bytes) + type(2) + code(2) + value(4).
+// chord presses+releases key with mods held (mods are evdev key NAMES
+// from the keyDevice's own vocabulary, e.g. "leftctrl").
+func (d *uinputDev) chord(mods []string, key string) error {
+	codeOf := map[string]uint16{
+		"leftctrl":  uint16(keyLeftCtrl),
+		"leftshift": uint16(keyLeftShift),
+		"v":         evdevCodes["v"],
+	}
+	hold := make([]uint16, 0, len(mods))
+	for _, m := range mods {
+		code, ok := codeOf[m]
+		if !ok {
+			return fmt.Errorf("uinput: unknown chord modifier %q", m)
+		}
+		hold = append(hold, code)
+	}
+	for _, code := range hold {
+		if err := d.emit(evKey, code, 1); err != nil {
+			return err
+		}
+	}
+	if err := d.emit(evSyn, 0, 0); err != nil {
+		return err
+	}
+	kc, ok := codeOf[key]
+	if !ok {
+		return fmt.Errorf("uinput: unknown chord key %q", key)
+	}
+	if err := d.emit(evKey, kc, 1); err != nil {
+		return err
+	}
+	if err := d.emit(evSyn, 0, 0); err != nil {
+		return err
+	}
+	if err := d.emit(evKey, kc, 0); err != nil {
+		return err
+	}
+	// Release modifiers in reverse — never leave a stuck modifier.
+	for i := len(hold) - 1; i >= 0; i-- {
+		if err := d.emit(evKey, hold[i], 0); err != nil {
+			return err
+		}
+	}
+	return d.emit(evSyn, 0, 0)
+}
+
 func (d *uinputDev) emit(typ, code uint16, value int32) error {
 	var b [24]byte
 	b[16] = byte(typ)

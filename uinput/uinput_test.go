@@ -1,6 +1,7 @@
 package uinput
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
@@ -42,6 +43,14 @@ func (c *countingDev) tap(name string, shift bool, gap time.Duration) error {
 		c.taps = append(c.taps, "LSHIFT")
 	}
 	c.taps = append(c.taps, name)
+	return nil
+}
+
+func (c *countingDev) chord(mods []string, key string) error {
+	for _, m := range mods {
+		c.taps = append(c.taps, strings.ToUpper(m))
+	}
+	c.taps = append(c.taps, key)
 	return nil
 }
 

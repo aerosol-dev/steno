@@ -55,6 +55,7 @@ type Cmd struct {
 	Cmd    string `json:"cmd"`
 	Target string `json:"target,omitempty"` // start: destination window address
 	Device string `json:"device,omitempty"` // start: capture device override
+	H      int    `json:"h,omitempty"`      // resize: bar height probe
 }
 
 // ListenLive serves the overlay control socket, dispatching each parsed
@@ -182,6 +183,11 @@ func SendCancel() error {
 // state, so the CLI never guesses from press counts.
 func SendToggle() error {
 	return sendCommand(Cmd{Cmd: "toggle"})
+}
+
+// SendResize probes the bar-resize path (diagnostics for growth issues).
+func SendResize(h int) error {
+	return sendCommand(Cmd{Cmd: "resize", H: h})
 }
 
 // SendQuit exits the overlay process entirely.

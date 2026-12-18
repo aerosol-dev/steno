@@ -137,6 +137,16 @@ func (a *App) Startup(ctx context.Context) {
 		}()
 	}
 
+	// PERSISTENT BAR: visible whenever steno runs (grill decision) — the
+	// pill sits on screen idle, unfolds during dictation, collapses back.
+	// Delayed show: GTK drops WindowShow calls made too early in startup.
+	go func() {
+		time.Sleep(900 * time.Millisecond)
+		a.positionTopCenter("")
+		runtime.WindowShow(a.ctx)
+		liveLog("bar visible (idle)")
+	}()
+
 	// Register as THE recording child (press 2 looks this pid up to
 	// signal the fallback finish path).
 	if err := record.WriteLock(os.Getpid()); err != nil {
@@ -211,6 +221,9 @@ func (a *App) handleCommand(c livecontrol.Cmd) map[string]any {
 		case a.cancelCh <- struct{}{}:
 		default:
 		}
+		return nil
+	case "resize":
+		a.ResizeBar(c.H)
 		return nil
 	case "status":
 		a.mu.Lock()
@@ -473,8 +486,9 @@ func (a *App) endSession() {
 	a.busy = false
 	a.phase = phaseIdle
 	a.mu.Unlock()
-	runtime.WindowHide(a.ctx)
-	liveLog("session ended, idle (hidden)")
+	a.ResizeBar(54) // collapse to the idle pill — the bar NEVER hides
+	a.setPhase(phaseIdle)
+	liveLog("session ended, idle (bar visible)")
 }
 
 // fail: report, surface, hide, idle.

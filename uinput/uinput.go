@@ -36,6 +36,7 @@ type Typer struct {
 // keyDevice is the per-OS keyboard backend.
 type keyDevice interface {
 	tap(name string, shift bool, gap time.Duration) error
+	chord(mods []string, key string) error
 	close() error
 }
 
@@ -54,6 +55,20 @@ func (t *Typer) Close() error {
 		return t.dev.close()
 	}
 	return nil
+}
+
+// PasteChord sends ONE ctrl+v through the virtual keyboard. Used as the
+// paste-transport fallback where compositor chord injection is
+// unavailable. Call only AFTER the hotkey grace period — a synthetic
+// chord under a physically-held hotkey fires compositor binds (see
+// panel delivery notes).
+func PasteChord() error {
+	t, err := Open()
+	if err != nil {
+		return err
+	}
+	defer t.Close()
+	return t.dev.chord([]string{"leftctrl"}, "v")
 }
 
 // Type types text into the focused window. Runes outside the US keymap are

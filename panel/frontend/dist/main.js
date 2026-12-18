@@ -126,6 +126,15 @@ function setPhase(p) {
   dotEl.className = p;
   phaseEl.textContent = LABELS[p] || p;
   phaseEl.classList.toggle('rec', p === 'recording');
+  if (p === 'idle') {
+    confirmedEl.innerHTML = '';
+    partialEl.innerHTML = '';
+    textEl.classList.add('empty');
+    textEl.classList.remove('open');
+    timerEl.textContent = '0:00';
+    window.go.main.App.ResizeBar(54);
+    return;
+  }
   if (p === 'loading' || p === 'recording') {
     // re-trigger the settle animation on every session start
     barEl.classList.remove('enter');

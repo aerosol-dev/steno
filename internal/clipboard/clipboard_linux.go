@@ -21,6 +21,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"steno/uinput"
 )
 
 // TerminalClasses get Ctrl+Shift+V; everything else gets Ctrl+V.
@@ -136,8 +138,18 @@ func SendPasteChord(terminal bool) error {
 	}
 	env, err := hyprEnv()
 	if err != nil {
-		return fmt.Errorf("paste chord: %w", err)
+		env = nil
 	}
+	// PRIMARY: our own virtual keyboard sends ONE ctrl+v chord. The
+	// compositor sendshortcut forms return success on Lua-hyprland but
+	// inject nothing (their dispatch arg parser rejects the syntax), and
+	// wtype may not be installed — the uinput chord is verified-working
+	// here. Safety: callers run this only after the hotkey grace period,
+	// and it is a single chord, not letter-typing (grill decisions).
+	if err := uinput.PasteChord(); err != nil {
+		return fmt.Errorf("paste chord (uinput): %w", err)
+	}
+	_ = env // compositor forms below retained as alternates for other setups
 	// Compositor-native: hyprland injects the chord into the focused
 	// window. Two syntaxes exist — Lua-hyprland wants a Lua expression
 	// (hl.dsp.send_shortcut), classic builds want sendshortcut args.

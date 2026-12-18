@@ -22,4 +22,8 @@ func (d *otherDev) tap(name string, shift bool, gap time.Duration) error {
 	return ErrUnsupportedOS
 }
 
+func (d *otherDev) chord(mods []string, key string) error {
+	return ErrUnsupportedOS
+}
+
 func (d *otherDev) close() error { return nil }
