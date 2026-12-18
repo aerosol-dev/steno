@@ -1,0 +1,91 @@
+# Flatpak manifest for steno (Linux + Hyprland beta).
+# Build + install locally (from the repo root):
+#   flatpak run --command=flatpak-builder org.flatpak.Builder \
+#     --force-clean --user --install --install-deps-from=flathub \
+#     build-flatpak packaging/flatpak/org.autoschool.Steno.yml
+# See packaging/flatpak/README.md and docs/plan-hyprland-ipc.md.
+app-id: org.autoschool.Steno
+runtime: org.gnome.Platform
+runtime-version: "50"
+sdk: org.gnome.Sdk
+command: steno-dashboard
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.golang
+
+finish-args:
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --share=ipc
+  - --share=network
+  - --filesystem=xdg-run/hypr
+  - --filesystem=xdg-run/pipewire-0
+  - --socket=pulseaudio
+  - --talk-name=org.freedesktop.secrets
+  # No --device=all: the Flatpak chord uses Hyprland IPC (STENO_CHORD
+  # defaults to compositor when FLATPAK_ID is set), so /dev/uinput is not
+  # needed. The model is downloaded into the app data dir on first run.
+
+build-options:
+  env:
+    GOROOT: /usr/lib/sdk/golang
+    PATH: /usr/lib/sdk/golang/bin:/app/bin:/usr/bin
+
+modules:
+  - name: whisper-parakeet
+    buildsystem: cmake-ninja
+    builddir: true
+    config-opts:
+      - -DCMAKE_BUILD_TYPE=Release
+      - -DCMAKE_INSTALL_PREFIX=/app
+      - -DBUILD_SHARED_LIBS=ON
+      - -DGGML_VULKAN=OFF
+      - -DWHISPER_BUILD_TESTS=OFF
+      - -DWHISPER_BUILD_EXAMPLES=OFF
+    sources:
+      - type: git
+        url: https://github.com/ggml-org/whisper.cpp.git
+        tag: v1.9.5
+        commit: d1be6fde11ac6e0407606b4e42fe72d34add8037
+
+  - name: wl-clipboard
+    buildsystem: meson
+    config-opts:
+      - -Dzshcompletiondir=no
+      - -Dfishcompletiondir=no
+    sources:
+      - type: git
+        url: https://github.com/bugaevc/wl-clipboard.git
+        tag: v2.3.0
+        commit: 67a7b937895bceec1ae5ccebb10216f63f70ca1b
+
+  - name: steno
+    buildsystem: simple
+    build-options:
+      env:
+        GOROOT: /usr/lib/sdk/golang
+        PATH: /usr/lib/sdk/golang/bin:/app/bin:/usr/bin
+      build-args:
+        - --share=network
+    build-commands:
+      - make build panel dashboard CGO_INC=/app/include CGO_LIB=/app/lib RPATH=/app/lib WAILS_TAGS=desktop,production,webkit2_41,nolayershell
+      - install -Dm755 bin/steno /app/bin/steno
+      - install -Dm755 bin/steno-live /app/bin/steno-live
+      - install -Dm755 bin/steno-dashboard /app/bin/steno-dashboard
+      - install -Dm644 packaging/flatpak/org.autoschool.Steno.desktop /app/share/applications/org.autoschool.Steno.desktop
+      - install -Dm644 packaging/flatpak/org.autoschool.Steno.metainfo.xml /app/share/metainfo/org.autoschool.Steno.metainfo.xml
+      - install -Dm644 packaging/flatpak/org.autoschool.Steno.svg /app/share/icons/hicolor/scalable/apps/org.autoschool.Steno.svg
+    sources:
+      - type: dir
+        path: ../..
+        skip:
+          - .git
+          - bin
+          - build-flatpak
+          - third_party/toolchain
+          - third_party/whisper.cpp/build
+          - third_party/whisper.cpp/ggml
+          - third_party/whisper.cpp/models
+          - third_party/whisper.cpp/examples
+          - third_party/whisper.cpp/samples
+          - third_party/whisper.cpp/tests
+          - third_party/whisper.cpp/media

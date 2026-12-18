@@ -162,6 +162,18 @@
           </div>
           <div id="hotkeyReadonly" class="keys hidden"></div>
           <p id="hotkeyNote" class="hint hidden"></p>
+          <div id="flatpakHotkey" class="hidden">
+            <p class="hint">Flatpak install: add these lines to your Hyprland config on the host.</p>
+            <pre class="codeblock" id="flatpakBind"></pre>
+            <div class="row actions">
+              <button id="copyBind" class="ghost" type="button">Copy bind</button>
+              <span id="flatpakHotkeyStatus" class="status"></span>
+            </div>
+            <pre class="codeblock" id="flatpakAutostart"></pre>
+            <div class="row actions">
+              <button id="copyAutostart" class="ghost" type="button">Copy autostart</button>
+            </div>
+          </div>
           <span id="hotkeyStatus" class="status"></span>
         </div>
 
@@ -178,6 +190,14 @@
               <svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
             </button>
             <ul class="listbox" id="modelPathList" role="listbox" hidden></ul>
+          </div>
+        </div>
+
+        <div id="modelMissing" class="field hidden">
+          <span>Model not installed</span>
+          <div class="row field-row">
+            <button id="downloadModel" class="primary" type="button">Download model (638 MB)</button>
+            <span id="downloadStatus" class="status"></span>
           </div>
         </div>
 

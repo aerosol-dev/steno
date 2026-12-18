@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=steno
+GenericName=Dictation
+Comment=Local speech-to-text dictation
+Exec=steno-dashboard
+Icon=org.autoschool.Steno
+Terminal=false
+Categories=AudioVideo;Audio;Utility;
+Keywords=speech;voice;transcribe;microphone;steno;dictation;
+StartupNotify=false

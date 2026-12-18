@@ -104,6 +104,24 @@ honored on the next load).
 - `STENO_CHORD=auto|uinput|compositor` (env) picks the paste transport.
   `compositor` uses the Hyprland IPC chord only, no `/dev/uinput` access.
 
+## Flatpak (beta, Hyprland)
+
+Build and install locally with `org.flatpak.Builder` and `org.gnome.Sdk//50`
+(see [packaging/flatpak/README.md](packaging/flatpak/README.md)):
+
+```bash
+flatpak run org.flatpak.Builder --force-clean --user --install \
+  --install-deps-from=flathub \
+  build-flatpak packaging/flatpak/org.autoschool.Steno.yml
+flatpak run org.autoschool.Steno
+```
+
+The Flatpak bundles the CPU engines, wl-clipboard and the model downloader,
+uses the Hyprland IPC chord (no `/dev/uinput` access needed), and shows
+copy-paste Hyprland bind and autostart lines in Settings > Dictation (the
+sandbox cannot write host config). Model download from the CLI:
+`flatpak run --command=steno org.autoschool.Steno model download`.
+
 ## Other desktops and OSes
 
 Linux with Hyprland/Wayland is the first-class target. On other Linux

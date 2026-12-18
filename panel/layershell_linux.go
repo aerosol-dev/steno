@@ -1,4 +1,4 @@
-//go:build linux
+//go:build linux && !nolayershell
 
 // Layer-shell binding: turns the steno-live window into a Wayland layer
 // surface BEFORE it is mapped.

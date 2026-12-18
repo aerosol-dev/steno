@@ -6,15 +6,22 @@
 # it upgrades to instant rebuilds automatically.
 
 TOOLCHAIN := $(CURDIR)/third_party/toolchain
+# Packaging overrides (Flatpak/AppImage): point CGO_INC/CGO_LIB at the
+# bundled headers/libs and RPATH at the runtime path (/app/lib or
+# $$ORIGIN/../lib). Dev defaults stay the vendored toolchain.
+CGO_INC ?= $(TOOLCHAIN)/include
+CGO_LIB ?= $(TOOLCHAIN)/lib
+RPATH ?= $(CGO_LIB)
+WAILS_TAGS ?= desktop,production,webkit2_41
 VERSION := $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 BUILDTIME := $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
 LDFLAGS_VERSION := -X main.version=$(VERSION) -X main.buildTime=$(BUILDTIME)
 
-export CGO_CFLAGS := -I$(TOOLCHAIN)/include
-export CGO_LDFLAGS := -L$(TOOLCHAIN)/lib -lwhisper -lparakeet -Wl,-rpath,$(TOOLCHAIN)/lib
+export CGO_CFLAGS := -I$(CGO_INC)
+export CGO_LDFLAGS := -L$(CGO_LIB) -lwhisper -lparakeet -Wl,-rpath,$(RPATH)
 export GOFLAGS :=
 export CGO_ENABLED := 1
-export LD_LIBRARY_PATH := $(TOOLCHAIN)/lib$(if $(LD_LIBRARY_PATH),:$(LD_LIBRARY_PATH))
+export LD_LIBRARY_PATH := $(CGO_LIB)$(if $(LD_LIBRARY_PATH),:$(LD_LIBRARY_PATH))
 
 .PHONY: build daemon panel dashboard test vet lint dev hooks all
 
@@ -25,10 +32,10 @@ daemon:
 	go build -ldflags "$(LDFLAGS_VERSION)" -o bin/stenod ./cmd/stenod
 
 panel:
-	cd panel && CGO_CFLAGS="-I$(TOOLCHAIN)/include" CGO_LDFLAGS="-L$(TOOLCHAIN)/lib -lwhisper -lparakeet -Wl,-rpath,$(TOOLCHAIN)/lib" go build -tags "desktop,production,webkit2_41" -ldflags "-X main.version=$(VERSION)" -o ../bin/steno-live .
+	cd panel && CGO_CFLAGS="-I$(CGO_INC)" CGO_LDFLAGS="-L$(CGO_LIB) -lwhisper -lparakeet -Wl,-rpath,$(RPATH)" go build -tags "$(WAILS_TAGS)" -ldflags "-X main.version=$(VERSION)" -o ../bin/steno-live .
 
 dashboard:
-	cd panel && CGO_CFLAGS="-I$(TOOLCHAIN)/include" CGO_LDFLAGS="-L$(TOOLCHAIN)/lib -Wl,-rpath,$(TOOLCHAIN)/lib" go build -tags "desktop,production,webkit2_41" -ldflags "-X main.version=$(VERSION)" -o ../bin/steno-dashboard ./dashboard
+	cd panel && CGO_CFLAGS="-I$(CGO_INC)" CGO_LDFLAGS="-L$(CGO_LIB) -Wl,-rpath,$(RPATH)" go build -tags "$(WAILS_TAGS)" -ldflags "-X main.version=$(VERSION)" -o ../bin/steno-dashboard ./dashboard
 
 test:
 	go test ./...
@@ -39,7 +46,7 @@ vet:
 # golangci-lint on the root module and the panel module (Wails tags).
 lint:
 	golangci-lint run ./...
-	cd panel && golangci-lint run --build-tags "desktop,production,webkit2_41" ./...
+	cd panel && golangci-lint run --build-tags "$(WAILS_TAGS)" ./...
 
 # Watch for .go changes and rebuild all binaries automatically.
 # Entr (if installed) gives instant rebuilds; otherwise a 1s poll.

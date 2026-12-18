@@ -40,6 +40,7 @@ import (
 	"steno/live"
 	"steno/livecontrol"
 	"steno/llm"
+	"steno/model"
 	"steno/paste"
 	"steno/secrets"
 )
@@ -139,6 +140,10 @@ func (a *App) Startup(ctx context.Context) {
 	if a.cfg.Language == "" {
 		a.cfg.Language = cfg.Language
 	}
+	// Configured data-dir path first, then bundled locations (/app/share
+	// in Flatpak, ../share next to the binary, /usr/share).
+	a.cfg.ModelPath = model.Resolve(a.cfg.ModelPath)
+	liveLog("model: %s", a.cfg.ModelPath)
 
 	if a.cfg.Preview {
 		go func() {

@@ -122,9 +122,13 @@ ported:
 - Global hotkey: xdg shortcut UI + `steno record` works anywhere the
   desktop lets users define custom commands (no grab code needed). A
   portal-based or XGrabKey path can follow later.
-- Packaging: Flatpak is the target (bundle engines, wl-clipboard, libsecret,
-  model download, use the Hyprland IPC chord so no uinput is needed, show
-  copyable bind/autostart lines). See
+- Packaging: Flatpak manifest is built and verified at
+  `packaging/flatpak/org.autoschool.Steno.yml` (GNOME 50 runtime, CPU
+  engines, wl-clipboard, model download in the sandbox, Hyprland IPC chord
+  with no uinput). Build and run steps:
+  [../packaging/flatpak/README.md](../packaging/flatpak/README.md). Inside
+  Flatpak the Settings Dictation card shows copyable Hyprland bind and
+  autostart lines because the sandbox cannot write host config. See
   [research/flatpak-packaging.md](research/flatpak-packaging.md) and
-  [plan-hyprland-ipc.md](plan-hyprland-ipc.md). AppImage remains an
-  alternate.
+  [plan-hyprland-ipc.md](plan-hyprland-ipc.md). Flathub publication and
+  X11 backends remain future work; AppImage is an alternate.

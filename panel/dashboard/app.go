@@ -10,10 +10,13 @@ import (
 	"strings"
 	"time"
 
+	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
+
 	"steno/config"
 	"steno/internal/hotkey"
 	"steno/livecontrol"
 	"steno/llm"
+	"steno/model"
 	"steno/platform"
 	"steno/secrets"
 )
@@ -182,10 +185,13 @@ type CleanupView struct {
 
 // DictationView is the dictation card.
 type DictationView struct {
-	Hotkey    string   `json:"hotkey"`
-	Language  string   `json:"language"`
-	ModelPath string   `json:"modelPath"`
-	Models    []string `json:"models"`
+	Hotkey           string   `json:"hotkey"`
+	Language         string   `json:"language"`
+	ModelPath        string   `json:"modelPath"`
+	Models           []string `json:"models"`
+	ModelExists      bool     `json:"modelExists"`
+	FlatpakBind      string   `json:"flatpakBind,omitempty"`
+	FlatpakAutostart string   `json:"flatpakAutostart,omitempty"`
 }
 
 // AdvancedView is the collapsed Advanced card (read/write where sensible).
@@ -279,6 +285,11 @@ func (a *App) LoadSettings() SettingsView {
 	v.Dictation.Language = cfg.Language
 	v.Dictation.ModelPath = cfg.Asr.ParakeetModelPath
 	v.Dictation.Models = localModels(cfg.Asr.ParakeetModelPath)
+	v.Dictation.ModelExists = model.Exists(model.Resolve(cfg.Asr.ParakeetModelPath))
+	if v.Env.Flatpak {
+		v.Dictation.FlatpakBind, v.Dictation.FlatpakAutostart =
+			platform.FlatpakBindLines(cfg.Hotkey, v.Env.FlatpakID)
+	}
 	v.Advanced.EngineCommand = cfg.Engine.Command
 	v.Advanced.WhisperModelPath = cfg.ModelPath
 	v.Advanced.Debug = cfg.Debug
@@ -500,6 +511,37 @@ func (a *App) FetchModels(url, apiKey string) ModelsResult {
 		return ModelsResult{Error: err.Error()}
 	}
 	return ModelsResult{Models: ids}
+}
+
+// DownloadModel downloads the dictation model into the app data dir and
+// emits "model-progress" events (done/total/percent) for the UI. After a
+// successful download the resident bar is restarted so it loads warm.
+func (a *App) DownloadModel() string {
+	cfg, err := config.Load("")
+	if err != nil {
+		return err.Error()
+	}
+	dest := cfg.Asr.ParakeetModelPath
+	if dest == "" {
+		dest = config.DefaultParakeetModelPath()
+	}
+	err = model.Parakeet.Download(context.Background(), dest, func(done, total int64) {
+		if a.ctx == nil {
+			return
+		}
+		pct := -1
+		if total > 0 {
+			pct = int(done * 100 / total)
+		}
+		wailsruntime.EventsEmit(a.ctx, "model-progress", map[string]any{
+			"done": done, "total": total, "percent": pct,
+		})
+	})
+	if err != nil {
+		return err.Error()
+	}
+	go restartResident()
+	return ""
 }
 
 // TestCleanup runs a sample through the cleanup prompt using the current

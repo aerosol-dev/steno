@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>org.autoschool.Steno</id>
+  <name>steno</name>
+  <summary>Local speech-to-text dictation</summary>
+  <metadata_license>MIT</metadata_license>
+  <project_license>MIT</project_license>
+  <description>
+    <p>Local dictation with live preview and clipboard delivery. Press the hotkey, speak, press again, and the text lands at your cursor.</p>
+    <p>Optional LLM cleanup runs the final transcript through an OpenAI-compatible endpoint, using a key you provide.</p>
+  </description>
+  <launchable type="desktop-id">org.autoschool.Steno.desktop</launchable>
+  <url type="homepage">https://github.com/autoschool-aerosol/steno</url>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.0.1-beta.1" date="2026-12-18"/>
+  </releases>
+</component>

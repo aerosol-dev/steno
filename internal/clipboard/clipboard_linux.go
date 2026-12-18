@@ -63,6 +63,11 @@ func Restore(prev string) {
 // DeleteCliphistEntry removes the transcript from cliphist history
 // (best-effort; cliphist may not be running - that's fine).
 func DeleteCliphistEntry(text string) {
+	// cliphist is a host tool; inside Flatpak there is no host clipboard
+	// manager to scrub (and the binary is not in the sandbox).
+	if os.Getenv("FLATPAK_ID") != "" {
+		return
+	}
 	needle := text
 	if len(needle) > 40 {
 		needle = needle[:40]
@@ -94,9 +99,15 @@ func chordTransport() string {
 		return "uinput"
 	case "compositor":
 		return "compositor"
-	default:
+	case "auto":
 		return "auto"
 	}
+	// Flatpak sandboxes usually lack /dev/uinput access (Flatpak cannot
+	// grant it), so default to the Hyprland IPC chord there.
+	if os.Getenv("FLATPAK_ID") != "" {
+		return "compositor"
+	}
+	return "auto"
 }
 
 // SendPasteChord injects ONE paste keystroke into the focused window.

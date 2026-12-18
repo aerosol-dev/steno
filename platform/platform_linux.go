@@ -19,11 +19,17 @@ func detect() Info {
 	if i.Desktop == "unknown" && os.Getenv("HYPRLAND_INSTANCE_SIGNATURE") != "" {
 		i.Desktop = "Hyprland"
 	}
-	if i.Desktop == "Hyprland" {
+	if id := os.Getenv("FLATPAK_ID"); id != "" {
+		i.Flatpak = true
+		i.FlatpakID = id
+	}
+	if i.Desktop == "Hyprland" && !i.Flatpak {
 		i.CanAutoHotkey = true
 		return i
 	}
-	i.HotkeyNote = hotkeyNote(i.Desktop)
+	if !i.Flatpak {
+		i.HotkeyNote = hotkeyNote(i.Desktop)
+	}
 	return i
 }
 

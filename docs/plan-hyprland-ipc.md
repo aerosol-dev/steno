@@ -196,7 +196,7 @@ tests. `wl-copy` / `wl-paste` remain until the packaging step bundles them.
 Acceptance: same dictation behavior as `v0.0.1-beta.1`, zero runtime shell
 calls to `hyprctl`, `go test ./...` and `golangci-lint run` green.
 
-### Phase 1: self-contained packaging prep
+### Phase 1: self-contained packaging prep (landed 2026-12-18)
 
 1. Portable rpath: build outputs should reference a relative
    `$ORIGIN/../lib` or `/app/lib` in packaging builds instead of the repo
@@ -219,6 +219,35 @@ Acceptance: Flatpak runs on a clean Hyprland machine with no Go, no
 whisper.cpp, no parakeet, no wl-clipboard installed on the host, and the
 dictation cycle works using the Hyprland IPC chord with no `/dev/uinput`
 access.
+
+Implementation notes (verified):
+- Makefile override knobs `CGO_INC`, `CGO_LIB`, `RPATH`, `WAILS_TAGS`.
+  Flatpak builds with `/app` paths and `nolayershell` (the dormant
+  gtk-layer-shell cgo binding is excluded; the plain-window stub is used).
+- New `steno/model` package: `Resolve` (configured path, data dir, bundled
+  `/app/share/steno/models`, ../share, /usr/share), `Artifact.Download`
+  with SHA-256 verify, atomic rename and progress callback, `Exists`.
+- Resident bar resolves the model path at startup; Settings Dictation card
+  shows a Download model button when missing (Wails `model-progress`
+  events stream percent/bytes), and `steno model download` does the same
+  from the CLI. Success restarts the resident warm.
+- `platform.Info` reports `flatpak` / `flatpakID`; when `FLATPAK_ID` is set
+  the Settings Dictation card shows copyable `hl.bind(...)` and
+  `hl.on("hyprland.start", ...)` lines instead of Apply, and
+  `steno hotkey --install` prints the same lines without touching host
+  config. `STENO_CHORD` defaults to `compositor` under Flatpak.
+- Manifest at `packaging/flatpak/org.autoschool.Steno.yml`: GNOME 50
+  runtime (has GTK3, WebKitGTK 4.1, secret-tool, pw-record/parec,
+  notify-send) + Go extension 25.08; CPU-only whisper/parakeet CMake
+  module; wl-clipboard 2.3.0 module; steno modules with `--share=network`,
+  `--filesystem=xdg-run/hypr`, `--filesystem=xdg-run/pipewire-0`,
+  `--socket=pulseaudio`, `--talk-name=org.freedesktop.secrets`. Build
+  steps in `packaging/flatpak/README.md`.
+- Verified locally with `org.flatpak.Builder`: clean build and install,
+  model downloaded inside the sandbox with matching SHA-256, dashboard
+  opened, resident bar preloaded the model, `flatpak run --command=steno
+  org.autoschool.Steno record` captured audio and delivered through the
+  Hyprland IPC chord with no `/dev/uinput`.
 
 ### Phase 2: Windows port
 

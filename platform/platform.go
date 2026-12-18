@@ -6,7 +6,10 @@
 // macOS and Windows. Shared here: the Info shape and the key-name mapping.
 package platform
 
-import "runtime"
+import (
+	"fmt"
+	"runtime"
+)
 
 // Info is the detected environment exposed to the dashboard.
 type Info struct {
@@ -15,6 +18,25 @@ type Info struct {
 	Desktop       string `json:"desktop"`              // Hyprland, Cinnamon, GNOME, KDE, XFCE, ...
 	CanAutoHotkey bool   `json:"canAutoHotkey"`        // steno can write the shortcut itself
 	HotkeyNote    string `json:"hotkeyNote,omitempty"` // setup hint otherwise
+	Flatpak       bool   `json:"flatpak"`              // running inside a Flatpak sandbox
+	FlatpakID     string `json:"flatpakID,omitempty"`  // FLATPAK_ID when set
+}
+
+// DefaultFlatpakAppID is the app id used in copy-paste instructions when
+// FLATPAK_ID is not set.
+const DefaultFlatpakAppID = "org.autoschool.Steno"
+
+// FlatpakBindLines returns the Hyprland bind and autostart lines a Flatpak
+// install must add to the host config. The sandbox cannot write
+// ~/.config/hypr, so the UI and CLI print these for the user to copy.
+func FlatpakBindLines(hotkey, appID string) (bind, autostart string) {
+	if appID == "" {
+		appID = DefaultFlatpakAppID
+	}
+	cmd := "flatpak run --command=steno " + appID + " record"
+	bind = fmt.Sprintf("hl.bind(%q, hl.dsp.exec_cmd(%q), { description = \"steno dictation\" })", hotkey, cmd)
+	autostart = fmt.Sprintf("hl.on(\"hyprland.start\", function()\n    hl.exec_cmd(%q)\nend)", "flatpak run "+appID)
+	return bind, autostart
 }
 
 // Detect reports the current environment.

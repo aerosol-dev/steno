@@ -1,9 +1,14 @@
 # Flatpak packaging research
 
-Status: research notes and plan (2026-12-18). No manifest is shipped yet.
-Update: Phase 0 landed (Hyprland IPC client + `STENO_CHORD=compositor`),
-so the hyprctl and uinput blockers below are resolved in code. Remaining
-work is packaging prep and the manifest (see `docs/plan-hyprland-ipc.md`).
+Status: implemented (2026-12-18). Manifest lives at
+`packaging/flatpak/org.autoschool.Steno.yml`, build/run steps at
+`packaging/flatpak/README.md`. Verified with org.flatpak.Builder:
+CPU engines + wl-clipboard bundled, GNOME 50 runtime supplies GTK/WebKit,
+secret-tool, pw-record/parec and notify-send, model downloads inside the
+sandbox with SHA-256 check, and dictation delivers via the Hyprland IPC
+chord with no `/dev/uinput` permission. Remaining: Flathub publication
+(public source URL, screenshots, appdata polish) and the X11/generic
+compositor work.
 Goal: a self-contained Flatpak for steno, the steno app (Home + Settings),
 the resident dictation bar, both cgo engines, the Parakeet model download and
 every runtime tool it shells out to, so a machine with no Go, no whisper.cpp

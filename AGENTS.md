@@ -30,7 +30,8 @@
 | [docs/research/overlay-dictation-architecture.md](docs/research/overlay-dictation-architecture.md) | Survey of hyprwhspr / whisper-overlay / OpenHyprWhisper / SwayOSD: resident daemon + resident overlay, layer-shell overlays, delivery ladder, FIFO/socket IPC, hotkey patterns. Recommended architecture for steno. |
 | [docs/research/cf-ai-gateway-notes.md](docs/research/cf-ai-gateway-notes.md) | Cloudflare AI Gateway endpoints/auth/caching. When it wins (managed flow) vs direct provider (latency-sensitive dictation). Read before touching AI routing. |
 | [docs/research/go-speech-standards-cheatsheet.md](docs/research/go-speech-standards-cheatsheet.md) | Layout/config/logging/cgo/testing conventions from peer Go speech projects. |
-| [docs/plan-hyprland-ipc.md](docs/plan-hyprland-ipc.md) | Ordered plan: Hyprland IPC client design (verified 0.57.2 socket protocol, package API, dialect handling, migration map), packaging prep, Flatpak, Windows phases. |
+| [docs/plan-hyprland-ipc.md](docs/plan-hyprland-ipc.md) | Ordered plan and status: Hyprland IPC client design (verified 0.57.2 socket protocol, package API, dialect handling, migration map), Phase 1 packaging prep and Flatpak implementation notes, Windows phases. |
+| [packaging/flatpak/README.md](packaging/flatpak/README.md) | Flatpak build, run and Hyprland setup steps for `org.autoschool.Steno`. |
 | [docs/research/flatpak-packaging.md](docs/research/flatpak-packaging.md) | Flatpak packaging research: what to bundle (engines, wl-clipboard, libsecret, model), sandbox facts (`/dev/uinput`, `xdg-run/hypr`, network, autostart), proposed manifest/finish-args, three integration decisions. |
 | [docs/research/windows-port.md](docs/research/windows-port.md) | Windows port research: current stub audit, Win32 facades (WASAPI, RegisterHotKey, clipboard/SendInput, Credential Manager, Run key, named pipe), engine DLL builds, Wails packaging and phasing. |
 | [third_party/PIN.md](third_party/PIN.md) | Vendored toolchain (whisper.cpp / parakeet), versions, rebuild commands. |
@@ -224,6 +225,17 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   spawning): `ActiveWindow`, `Monitors`, `Clients`, `Version`,
   `FocusWindow`, `SendShortcut`, `Reload`. Lua/classic dispatch dialect
   cached. `client_linux.go` + `client_other.go` stub + fake-socket tests.
+- `model/` - model resolution and download: `Resolve` (configured path, app
+  data dir, bundled `/app/share/steno/models`, ../share, /usr/share),
+  `Parakeet.Download` (HTTP + SHA-256 + atomic rename + progress),
+  `Exists`. Used by the resident, dashboard Download button and
+  `steno model download`.
+- `packaging/flatpak/` - Flatpak manifest (`org.autoschool.Steno.yml`),
+  desktop entry, metainfo, icon, build/run README. Builds GNOME 50 runtime,
+  CPU-only whisper/parakeet module, wl-clipboard module, steno binaries;
+  finish-args share network, xdg-run/hypr, xdg-run/pipewire-0, pulseaudio
+  socket, org.freedesktop.secrets. `WAILS_TAGS` includes `nolayershell` so
+  the dormant gtk-layer-shell cgo binding is skipped.
 - `platform/` - environment detection facade: `Info{OS, Session, Desktop,
   CanAutoHotkey, HotkeyNote}`, `Detect()`, `HotkeyDisplay()` (SUPER maps to
   WIN/CMD). Linux env vars in `platform_linux.go`, macOS/Windows stubs in
@@ -327,16 +339,16 @@ and [docs/research/overlay-dictation-architecture.md](docs/research/overlay-dict
   RegisterHotKey loop, Win32 clipboard/SendInput delivery, Credential
   Manager secrets, Run-key autostart, named-pipe control, Windows engine
   DLL builds, NSIS packaging. macOS is not scoped yet.
-- **Portability / packaging** (Flatpak plan in
-  [docs/research/flatpak-packaging.md](docs/research/flatpak-packaging.md)):
-  dashboard detects other desktops and shows per-desktop hotkey setup steps
-  instead of Apply. Still Hyprland-only runtime pieces: clipboard
-  (wl-copy/wl-paste/cliphist), `/dev/uinput` udev rule. Phase 0 Hyprland
-  IPC client landed (no hyprctl spawns, `STENO_CHORD=compositor` gives a
-  chord path without uinput, see `docs/plan-hyprland-ipc.md`). Flatpak route
-  next: bundle engines/wl-clipboard/libsecret/model download, show copyable
-  bind/autostart lines because the sandbox cannot write host config.
-  AppImage remains an alternate. Details in the platform and Flatpak docs.
+- **Portability / packaging**: Phase 0 (Hyprland IPC client, no hyprctl
+  spawns, `STENO_CHORD=compositor` chord without uinput) and Phase 1
+  (model resolver/downloader, Flatpak mode UI with copyable bind and
+  autostart lines, `packaging/flatpak` manifest built and verified with
+  org.flatpak.Builder) are done. Still Hyprland-only runtime pieces:
+  clipboard (`wl-copy`/`wl-paste`/cliphist), X11 focus/positioning and
+  X11 paste chord (`xdotool`), `/dev/uinput` udev rule for non-Flatpak
+  installs. Flatpak publication (public source URL, Flathub metadata) and
+  AppImage are future work. See `docs/plan-hyprland-ipc.md` and
+  `docs/research/flatpak-packaging.md`.
 - **Dashboard modules**: Home + Settings are live (cleanup, dictation,
   advanced, danger zone). Next: History module, then Meetings/Agents when
   phase 2 lands.

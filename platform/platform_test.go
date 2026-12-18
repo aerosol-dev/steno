@@ -17,3 +17,24 @@ func TestDetectNotEmpty(t *testing.T) {
 		t.Fatalf("incomplete info: %+v", info)
 	}
 }
+
+func TestFlatpakBindLines(t *testing.T) {
+	bind, auto := FlatpakBindLines("SUPER + SHIFT + D", "org.autoschool.Steno")
+	if bind == "" || auto == "" {
+		t.Fatal("empty lines")
+	}
+	for _, want := range []string{"hl.bind", "flatpak run --command=steno org.autoschool.Steno record", "hl.on", "flatpak run org.autoschool.Steno"} {
+		if !contains(bind, want) && !contains(auto, want) {
+			t.Fatalf("missing %q in %q / %q", want, bind, auto)
+		}
+	}
+}
+
+func contains(s, sub string) bool {
+	for i := 0; i+len(sub) <= len(s); i++ {
+		if s[i:i+len(sub)] == sub {
+			return true
+		}
+	}
+	return false
+}

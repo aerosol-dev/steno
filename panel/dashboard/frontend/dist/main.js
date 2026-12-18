@@ -402,6 +402,17 @@ document.addEventListener('click', (e) => {
 // ---------------- settings: load ----------------
 function renderHotkeySection(v) {
   const env = v.env || {};
+  if (env.flatpak) {
+    $('hotkeyEnv').textContent = 'Flatpak';
+    $('hotkeyEditRow').classList.add('hidden');
+    $('hotkeyReadonly').classList.add('hidden');
+    $('hotkeyNote').classList.add('hidden');
+    $('flatpakHotkey').classList.remove('hidden');
+    $('flatpakBind').textContent = v.dictation.flatpakBind || '';
+    $('flatpakAutostart').textContent = v.dictation.flatpakAutostart || '';
+    return;
+  }
+  $('flatpakHotkey').classList.add('hidden');
   $('hotkeyEnv').textContent = env.desktop && env.desktop !== 'unknown'
     ? env.desktop + ' (' + env.os + ')'
     : env.os;
@@ -451,6 +462,10 @@ async function loadSettings() {
       (v.dictation.models || []).map((p) => ({ value: p, label: basename(p) })),
       currentModel
     );
+    $('modelMissing').classList.toggle('hidden', !!v.dictation.modelExists);
+    if (v.dictation.modelExists) {
+      $('downloadStatus').textContent = '';
+    }
 
     // advanced
     $('engineCommand').value = v.advanced.engineCommand || '';
@@ -550,6 +565,55 @@ async function testCleanup() {
   }
 }
 
+function fmtMB(n) {
+  return (n / (1024 * 1024)).toFixed(1) + ' MB';
+}
+
+if (window.runtime && window.runtime.EventsOn) {
+  window.runtime.EventsOn('model-progress', (p) => {
+    const st = $('downloadStatus');
+    if (!st || !p) return;
+    let msg = 'downloading';
+    if (p.percent >= 0) msg += ' ' + p.percent + '%';
+    if (p.total > 0) {
+      msg += ' (' + fmtMB(p.done) + ' / ' + fmtMB(p.total) + ')';
+    } else if (p.done > 0) {
+      msg += ' (' + fmtMB(p.done) + ')';
+    }
+    st.textContent = msg;
+    st.className = 'status';
+  });
+}
+
+async function downloadModel() {
+  const btn = $('downloadModel');
+  btn.disabled = true;
+  setStatus($('downloadStatus'), 'starting download...');
+  try {
+    const err = await window.go.main.App.DownloadModel();
+    if (err) {
+      setStatus($('downloadStatus'), err, 'err');
+    } else {
+      setStatus($('downloadStatus'), 'downloaded', 'ok');
+      await loadSettings();
+      await refreshState();
+    }
+  } catch (e) {
+    setStatus($('downloadStatus'), 'download failed: ' + e, 'err');
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function copyText(text, statusEl) {
+  try {
+    await navigator.clipboard.writeText(text || '');
+    setStatus(statusEl, 'copied', 'ok');
+  } catch (e) {
+    setStatus(statusEl, 'copy failed', 'err');
+  }
+}
+
 async function saveDictation() {
   const btn = $('saveDictation');
   btn.disabled = true;
@@ -629,6 +693,9 @@ $('clearKey').addEventListener('click', () => saveCleanup(true));
 $('fetchModels').addEventListener('click', fetchModels);
 $('test').addEventListener('click', testCleanup);
 $('saveDictation').addEventListener('click', saveDictation);
+$('downloadModel').addEventListener('click', downloadModel);
+$('copyBind').addEventListener('click', () => copyText($('flatpakBind').textContent, $('flatpakHotkeyStatus')));
+$('copyAutostart').addEventListener('click', () => copyText($('flatpakAutostart').textContent, $('flatpakHotkeyStatus')));
 $('applyHotkey').addEventListener('click', applyHotkey);
 $('saveAdvanced').addEventListener('click', saveAdvanced);
 $('saveDanger').addEventListener('click', saveDanger);

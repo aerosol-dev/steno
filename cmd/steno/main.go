@@ -36,6 +36,8 @@ import (
 	"steno/internal/record"
 	"steno/live"
 	"steno/livecontrol"
+	"steno/model"
+	"steno/platform"
 	"steno/uinput"
 )
 
@@ -105,6 +107,9 @@ func run(args []string) int {
 			return 1
 		}
 		return 0
+
+	case "model":
+		return runModel(args[1:])
 
 	case "record":
 		fs := flag.NewFlagSet("record", flag.ExitOnError)
@@ -276,6 +281,27 @@ func runHotkey(install, uninstall bool) error {
 		fmt.Println("   (dynamic height, top-center anchor, no focus steal):")
 		fmt.Println("      sudo pacman -S gtk-layer-shell")
 	}
+	// Flatpak sandbox: the host Hyprland config is not writable (unless the
+	// user granted xdg-config/hypr, which we do not ask for). Print the
+	// copy-paste lines instead of writing sandbox-local files.
+	if id := os.Getenv("FLATPAK_ID"); id != "" {
+		hk := "SUPER + SHIFT + D"
+		if cfg, cerr := config.Load(""); cerr == nil {
+			if parsed, perr := hotkey.Parse(cfg.Hotkey); perr == nil {
+				hk = parsed.String()
+			}
+		}
+		bind, auto := platform.FlatpakBindLines(hk, id)
+		if uninstall {
+			fmt.Println("Flatpak install: remove the steno bind and autostart lines from your Hyprland config manually, then flatpak uninstall " + id)
+			return nil
+		}
+		fmt.Println("Flatpak sandbox: add these lines to your Hyprland config on the host:")
+		fmt.Println()
+		fmt.Println(bind)
+		fmt.Println(auto)
+		return nil
+	}
 	if uninstall {
 		if runtime.GOOS != "linux" {
 			return fmt.Errorf("hotkey uninstall is Linux/Hyprland-only right now")
@@ -373,6 +399,52 @@ func runASRCheck(modelPath string) error {
 	fmt.Printf("loaded in %s - engine: %s | threads: %d | language: %s\n",
 		time.Since(start).Round(time.Millisecond), eng.Name(), runtime.NumCPU(), cfg.Language)
 	return nil
+}
+
+// runModel handles `steno model download`: fetch the Parakeet dictation
+// model into the app data dir (the same download the Settings card uses).
+func runModel(args []string) int {
+	if len(args) == 0 || args[0] != "download" {
+		fmt.Fprintln(os.Stderr, "usage: steno model download [-dest path]")
+		return 2
+	}
+	fs := flag.NewFlagSet("model download", flag.ContinueOnError)
+	dest := fs.String("dest", "", "destination path (default: config asr.parakeet_model_path)")
+	if err := fs.Parse(args[1:]); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return 2
+	}
+	target := strings.TrimSpace(*dest)
+	if target == "" {
+		cfg, err := config.Load("")
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "steno:", err)
+			return 1
+		}
+		target = cfg.Asr.ParakeetModelPath
+		if target == "" {
+			target = config.DefaultParakeetModelPath()
+		}
+	}
+	fmt.Fprintf(os.Stderr, "model: downloading %s\n", target)
+	lastPct := -2
+	err := model.Parakeet.Download(context.Background(), target, func(done, total int64) {
+		if total > 0 {
+			pct := int(done * 100 / total)
+			if pct != lastPct {
+				lastPct = pct
+				fmt.Fprintf(os.Stderr, "\rmodel: %d%% (%d/%d MB)", pct, done>>20, total>>20)
+			}
+		}
+	})
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "\nsteno:", err)
+		return 1
+	}
+	fmt.Fprintf(os.Stderr, "\nmodel: ready at %s\n", target)
+	return 0
 }
 
 // runRecordToggle: the hotkey toggles dictation on the resident bar that
