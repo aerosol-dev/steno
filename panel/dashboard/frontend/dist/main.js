@@ -503,6 +503,7 @@ async function loadSettings() {
       audioOpts.push({ value: currentAudio, label: currentAudio + ' (unavailable)' });
     }
     systemAudioSelect.setOptions(audioOpts, currentAudio);
+    $('micMutedByDefault').checked = !!meetings.micMutedByDefault;
     $('systemAudioHint').textContent = meetings.devicesError
       ? 'Could not list output devices (' + meetings.devicesError + '). Default follows the current output monitor.'
       : 'Default follows the current output device monitor. Pick an output device to always capture its system audio as "other".';
@@ -521,6 +522,7 @@ async function loadSettings() {
     // danger
     $('graceMs').value = v.danger.graceMs;
     $('vadSensitivity').value = v.danger.vadSensitivity;
+    $('livePreviewMs').value = v.danger.livePreviewMs;
   } catch (e) {
     setStatus($('cleanupStatus'), 'load failed: ' + e, 'err');
   }
@@ -720,6 +722,7 @@ async function saveMeetings() {
     const err = await window.go.main.App.SaveMeetings({
       microphoneDevice: microphoneSelect.getValue(),
       systemAudioDevice: systemAudioSelect.getValue(),
+      micMutedByDefault: $('micMutedByDefault').checked,
     });
     if (err) {
       setStatus($('meetingsStatus'), err, 'err');
@@ -760,6 +763,7 @@ async function saveDanger() {
     const err = await window.go.main.App.SaveDanger({
       graceMs: parseInt($('graceMs').value, 10) || 0,
       vadSensitivity: parseFloat($('vadSensitivity').value),
+      livePreviewMs: parseInt($('livePreviewMs').value, 10) || 0,
     });
     setStatus($('dangerStatus'), err ? err : 'saved', err ? 'err' : 'ok');
   } catch (e) {
@@ -787,11 +791,15 @@ $('resetGrace').addEventListener('click', () => {
 $('resetVad').addEventListener('click', () => {
   if (view) $('vadSensitivity').value = view.danger.defaultVadSensitivity;
 });
+$('resetLivePreview').addEventListener('click', () => {
+  if (view) $('livePreviewMs').value = view.danger.defaultLivePreviewMs;
+});
 
 // ---------------- meetings ----------------
 let meetingRecording = false;
 let meetingSaving = false;
 let meetingRetrying = false;
+let meetingMicMuted = false;
 let meetingStartedAt = 0;
 let meetingTimer = null;
 let meetingSavedTimer = null;
@@ -902,8 +910,14 @@ function renderMeetingState(st) {
   const rec = !!(st && st.recording);
   meetingRecording = rec;
   if (rec) meetingSaving = false;
+  meetingMicMuted = !!(rec && st && st.micMuted);
   $('meetingStart').classList.toggle('hidden', rec || meetingSaving);
   $('meetingStart').disabled = false;
+  $('meetingMute').classList.toggle('hidden', !rec || meetingSaving);
+  $('meetingMute').classList.toggle('active', meetingMicMuted);
+  $('meetingMute').disabled = false;
+  $('meetingMute').textContent = meetingMicMuted ? 'Unmute mic' : 'Mute mic';
+  $('micMutedBadge').classList.toggle('hidden', !(rec && meetingMicMuted));
   $('meetingStop').classList.toggle('hidden', !rec || meetingSaving);
   $('meetingStop').disabled = false;
   $('meetingTitle').disabled = rec || meetingSaving;
@@ -954,6 +968,23 @@ function renderMeetingState(st) {
   }
 }
 
+async function toggleMeetingMute() {
+  const next = !meetingMicMuted;
+  $('meetingMute').disabled = true;
+  try {
+    const st = await window.go.main.App.SetMeetingMicMuted(next);
+    if (st.error) {
+      setStatus($('meetingStatus'), st.error, 'err');
+      return;
+    }
+    renderMeetingState(st);
+  } catch (e) {
+    setStatus($('meetingStatus'), 'mute failed: ' + e, 'err');
+  } finally {
+    $('meetingMute').disabled = false;
+  }
+}
+
 async function refreshMeetingState() {
   try {
     const st = await window.go.main.App.MeetingPreviewState();
@@ -974,6 +1005,8 @@ async function startMeeting() {
   setStatus($('meetingStatus'), '');
   setMeetingBadge('saving', 'Starting');
   setMeetingProgress(true);
+  $('meetingMute').classList.add('hidden');
+  $('micMutedBadge').classList.add('hidden');
   clearMeetingMeters();
   liveTimelineStick = true;
   renderMeetingTimeline('meetingLiveTimeline', [], 'Listening...', true);
@@ -998,6 +1031,8 @@ async function stopMeeting() {
   meetingRecording = false;
   $('meetingStop').disabled = true;
   $('meetingStop').classList.add('hidden');
+  $('meetingMute').classList.add('hidden');
+  $('micMutedBadge').classList.add('hidden');
   $('meetingTitle').disabled = true;
   if (meetingTimer) {
     clearInterval(meetingTimer);
@@ -1221,6 +1256,7 @@ $('meetingLiveTimeline').addEventListener('scroll', () => {
 });
 
 $('meetingStart').addEventListener('click', startMeeting);
+$('meetingMute').addEventListener('click', toggleMeetingMute);
 $('meetingStop').addEventListener('click', stopMeeting);
 $('meetingsRefresh').addEventListener('click', refreshMeetingsList);
 $('meetingRetry').addEventListener('click', retryMeeting);

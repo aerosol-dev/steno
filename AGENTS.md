@@ -64,11 +64,12 @@ channel transcript written to store; silent null-sink + mic run produced 0
 segments. Dashboard sidebar Meetings page now records and persists local
 meetings: Start meeting creates a `recording` row and streams both WAVs to
 disk via `audio.WAVWriter` while showing per-channel RMS meters
-(`meeting-level`) and an incremental provisional live pass every ~2s
-(`meetings.LiveChannel`); Stop & save finalizes audio, reuses committed
-live chunks and decodes only the remaining tail (`LiveChannel.Finalize`,
-full pass fallback), and shows the saved meeting with transcript timeline,
-retry transcription and delete. Live preview uses the same chronological
+(`meeting-level`) and an incremental provisional live pass at
+`meetings.live_preview_ms` (`meetings.LiveChannel`); Stop & save finalizes
+audio, reuses committed live chunks and decodes only the remaining tail
+(`LiveChannel.Finalize`, full pass fallback), and shows the saved meeting
+with transcript timeline, retry transcription and delete. Mute mic toggle
+only silences steno (zeros keep alignment), optional mute-by-default. Live preview uses the same chronological
 timeline style. Clear state badge/progress bar (`meeting-progress` stages
 stopping, transcribing, cleanup) and sidebar recording dot. Temporary WAVs
 are deleted after final transcription succeeds; failed transcription keeps
@@ -125,7 +126,8 @@ steno.svg is the icon, bar window rule float+pin.
   model path, debug, ASR mode disabled stub "Cloud (coming soon)",
   read-only engine selection), Danger zone ("Changing these can degrade
   performance": delivery grace 0-2000 default 200, VAD sensitivity 1-6
-  default 2.2, reset buttons). Config.json stays canonical, per-card Save
+  default 2.2, live preview interval 500-10000 default 2000 with info
+  tooltip, reset buttons). Config.json stays canonical, per-card Save
   validates via `config.Save`, model/language change restarts the resident.
   When cleanup is enabled the panel runs the final transcript through
   `llm.Clean`; raw text is the fallback. Key resolution: profile `key_env`
@@ -211,7 +213,10 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   soon)"; dictation/meetings both default parakeet, whispercpp valid for
   comparison), `meetings.{microphone_device,system_audio_device}` (both
   empty = system defaults; Settings > Meetings pickers from `pactl -f json
-  list sources` / `list sinks`, host + Flatpak), `delivery.grace_ms`. Removed dead keys: `daemon`,
+  list sources` / `list sinks`, host + Flatpak),
+  `meetings.mic_muted_by_default`, `meetings.live_preview_ms` (default
+  2000, 500-10000, Danger zone setting with info tooltip),
+  `delivery.grace_ms`. Removed dead keys: `daemon`,
   `asr.deliver`, `asr.overlay` (old files load fine, dropped on next
   save). `asr.parakeet_model_path` is the resident bar's dictation model
   path.
@@ -287,12 +292,14 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   `meetings.microphone_device` + `meetings.system_audio_device`),
   `MeetingPreviewState` / `StartMeeting(title)` / `StopMeeting()` (streams
   WAVs to disk, creates recording row, incremental LiveChannel live loop
-  ~2s emitting `meeting-live` + `meeting-progress` stages, Stop reuses
-  live commits and Finalize tail; `meeting-level` events),
-  `ListMeetings(limit)` / `GetMeeting(id)` / `DeleteMeeting(id)` /
-  `RetryMeetingTranscribe(id)`;
+  at `meetings.live_preview_ms` emitting `meeting-live` + `meeting-progress`
+  stages, Stop reuses live commits and Finalize tail; `meeting-level`
+  events), `SetMeetingMicMuted(bool)` (zeros keep timeline alignment and
+  live VAD skips muted mic), `ListMeetings(limit)` / `GetMeeting(id)` /
+  `DeleteMeeting(id)` / `RetryMeetingTranscribe(id)`;
   saved WAVs removed via `meetings.RemoveSessionAudio` after final
-  transcription succeeds;
+  transcription succeeds; Settings > Meetings has Mute microphone by
+  default;
   `SaveAdvanced`, `SaveDanger`, `ApplyHotkey`
   (saves config + runtime bind in Flatpak; on host runs sibling
   `steno hotkey --install`), `DownloadModel`/`DeleteModel`, `FetchModels`

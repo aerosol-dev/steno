@@ -57,7 +57,10 @@ them into mono 16 kHz s16le PCM:
   Dashboard **Settings > Meetings** lists output devices (via
   `pactl -f json list sinks`, default marked) with a "Default system audio"
   choice. The selector shows output device descriptions and stores the
-  monitor source id.
+  monitor source id. Meetings can start mic-muted by default
+  (`meetings.mic_muted_by_default`) and the recording controls have a
+  per-meeting Mute mic toggle that only silences steno's mic channel
+  (zeros keep timeline alignment and VAD skips them).
 - **Tool selection / monitor capture**: microphone capture uses
   `pw-record`. For a `.monitor` target, `commandFor` converts
   `<sink>.monitor` -> sink node `<sink>` and adds
@@ -144,7 +147,10 @@ Sidebar **Meetings** records, saves and lists local meetings:
 - **Live timeline**: the live provisional transcript uses the same
   chronological timeline style as the saved meeting, one row per segment
   with channel badge (`Me`/`Other`), elapsed timestamp and text. The newest
-  uncommitted tail renders subtly provisional.
+  uncommitted tail renders subtly provisional. Update cadence is
+  `meetings.live_preview_ms` (default 2000, 500-10000), editable in
+  Settings > Danger zone with an info tooltip: lower is smoother text and
+  more CPU, higher is less CPU (applies to the next meeting).
 - **Stop & save** finalizes the WAV headers, marks the session completed,
   reuses committed live chunks (`meetings.LiveChannel.Finalize` decodes only
   the still-uncommitted tail per channel), stores the merged segments via
@@ -175,6 +181,31 @@ Sidebar **Meetings** records, saves and lists local meetings:
   retry to completed, delete row + audio dir, and stale recording recovery.
   LiveChannel has unit tests for incremental window offsets, committed
   segments, live timeline merge, Finalize tail reuse and stable-tail commit.
+
+## Compact meeting bar (planned)
+
+Goal: a small always-on-top control bar while a meeting is recording, in
+the same visual language as the dictation overlay.
+
+- **Separate lightweight window**: a small `steno-meetbar` Wails/GTK window
+  (about 360x64) owned by the dashboard lifecycle, shown while a meeting is
+  recording or saving and hidden when idle. It mirrors the dashboard state
+  rather than owning capture.
+- **Contents**: static recording/transcription dot, state label, compact
+  timer, small mic/system meters or mic-muted badge, Mute mic toggle,
+  Stop and save, and an open-dashboard button. Dragging can move it;
+  Hyprland window rule floats/pins it.
+- **IPC**: a small meeting control socket (new package or extension of the
+  existing socket pattern) owned by the dashboard. Commands: status,
+  set-mic-muted, stop, show-dashboard. Events/state updates push elapsed
+  time, state, and meter values; the dashboard remains the single source
+  of truth.
+- **Behavior**: closing/hiding the bar does not stop recording. Stop and
+  save triggers the same backend path and shows Saving/Transcribing/
+  Cleaning up progress. Clicking the title opens the Meetings page.
+- **Fallback**: plain floating window inside Flatpak first (Wails cannot
+  use gtk-layer-shell after realize); standalone GTK layer-shell overlay
+  later.
 
 ## Next in Phase 2
 

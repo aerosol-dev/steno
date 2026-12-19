@@ -235,6 +235,10 @@
           </div>
           <p id="systemAudioHint" class="hint">Default follows the current output device's monitor. Pick an output device to always capture its system audio.</p>
         </div>
+        <label class="field inline-check">
+          <input id="micMutedByDefault" type="checkbox">
+          <span>Mute microphone by default</span>
+        </label>
         <div class="row actions">
           <button id="saveMeetings" class="primary">Save</button>
           <span id="meetingsStatus" class="status"></span>
@@ -293,6 +297,16 @@
             <button id="resetVad" class="ghost" type="button">Reset</button>
           </div>
         </label>
+        <label class="field">
+          <span>
+            Live preview interval (ms) <em>500-10000</em>
+            <button type="button" class="info-tip" aria-label="Live preview interval help" data-tip="Lower means smoother live transcript and more CPU. Higher means less CPU. Applies to the next meeting.">i</button>
+          </span>
+          <div class="row field-row">
+            <input id="livePreviewMs" type="number" min="500" max="10000" step="100">
+            <button id="resetLivePreview" class="ghost" type="button">Reset</button>
+          </div>
+        </label>
         <div class="row actions">
           <button id="saveDanger" class="primary">Save</button>
           <span id="dangerStatus" class="status"></span>
@@ -331,6 +345,7 @@
           </div>
           <div class="row meeting-actions">
             <button id="meetingStart" class="primary" type="button">Start meeting</button>
+            <button id="meetingMute" class="ghost hidden" type="button">Mute mic</button>
             <button id="meetingStop" class="stop-btn hidden" type="button">Stop &amp; save</button>
           </div>
         </div>
@@ -348,6 +363,7 @@
             <div class="row channel-head">
               <strong>Me</strong>
               <span class="hint">microphone</span>
+              <span class="badge none hidden" id="micMutedBadge">muted</span>
               <span class="spacer"></span>
               <span class="badge none" id="meLevelVal">0%</span>
             </div>

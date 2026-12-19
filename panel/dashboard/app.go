@@ -272,6 +272,7 @@ type MeetingsView struct {
 	MicrophoneDevices  []audio.MicrophoneSource `json:"microphoneDevices"`
 	SystemAudioDevice  string                   `json:"systemAudioDevice"`
 	SystemAudioDevices []audio.SystemSource     `json:"systemAudioDevices"`
+	MicMutedByDefault  bool                     `json:"micMutedByDefault"`
 	DevicesError       string                   `json:"devicesError,omitempty"`
 }
 
@@ -289,8 +290,10 @@ type AdvancedView struct {
 type DangerView struct {
 	GraceMS               int     `json:"graceMs"`
 	VadSensitivity        float64 `json:"vadSensitivity"`
+	LivePreviewMS         int     `json:"livePreviewMs"`
 	DefaultGraceMS        int     `json:"defaultGraceMs"`
 	DefaultVadSensitivity float64 `json:"defaultVadSensitivity"`
+	DefaultLivePreviewMS  int     `json:"defaultLivePreviewMs"`
 }
 
 // SettingsView is everything the Settings page renders. It never includes
@@ -374,6 +377,7 @@ func (a *App) LoadSettings() SettingsView {
 	}
 	v.Meetings.MicrophoneDevice = cfg.Meetings.MicrophoneDevice
 	v.Meetings.SystemAudioDevice = cfg.Meetings.SystemAudioDevice
+	v.Meetings.MicMutedByDefault = cfg.Meetings.MicMutedByDefault
 	dctx, dcancel := context.WithTimeout(context.Background(), 1500*time.Millisecond)
 	devices, derr := audio.SystemSources(dctx)
 	mics, merr := audio.MicrophoneSources(dctx)
@@ -404,8 +408,10 @@ func (a *App) LoadSettings() SettingsView {
 	def := config.Defaults()
 	v.Danger.GraceMS = cfg.Delivery.GraceMS
 	v.Danger.VadSensitivity = cfg.Asr.VadSensitivity
+	v.Danger.LivePreviewMS = cfg.Meetings.LivePreviewMS
 	v.Danger.DefaultGraceMS = def.Delivery.GraceMS
 	v.Danger.DefaultVadSensitivity = def.Asr.VadSensitivity
+	v.Danger.DefaultLivePreviewMS = def.Meetings.LivePreviewMS
 	return v
 }
 
@@ -509,6 +515,7 @@ func (a *App) SaveDictation(in DictationInput) string {
 type MeetingsInput struct {
 	MicrophoneDevice  string `json:"microphoneDevice"`
 	SystemAudioDevice string `json:"systemAudioDevice"`
+	MicMutedByDefault bool   `json:"micMutedByDefault"`
 }
 
 // SaveMeetings persists the selected system-audio monitor source ("" =
@@ -520,6 +527,7 @@ func (a *App) SaveMeetings(in MeetingsInput) string {
 	}
 	cfg.Meetings.MicrophoneDevice = strings.TrimSpace(in.MicrophoneDevice)
 	cfg.Meetings.SystemAudioDevice = strings.TrimSpace(in.SystemAudioDevice)
+	cfg.Meetings.MicMutedByDefault = in.MicMutedByDefault
 	if err := config.Save("", cfg); err != nil {
 		return err.Error()
 	}
@@ -552,6 +560,7 @@ func (a *App) SaveAdvanced(in AdvancedInput) string {
 type DangerInput struct {
 	GraceMS        int     `json:"graceMs"`
 	VadSensitivity float64 `json:"vadSensitivity"`
+	LivePreviewMS  int     `json:"livePreviewMs"`
 }
 
 // SaveDanger persists grace and VAD sensitivity. Values are re-read by
@@ -563,6 +572,7 @@ func (a *App) SaveDanger(in DangerInput) string {
 	}
 	cfg.Delivery.GraceMS = in.GraceMS
 	cfg.Asr.VadSensitivity = in.VadSensitivity
+	cfg.Meetings.LivePreviewMS = in.LivePreviewMS
 	if err := config.Save("", cfg); err != nil {
 		return err.Error()
 	}
@@ -748,6 +758,8 @@ type meetingPreview struct {
 	systemDevice string
 	micLabel     string
 	systemLabel  string
+	micMuteMu    sync.Mutex
+	micMuted     bool
 	audio        *meetings.SessionAudio
 
 	audioErrMu sync.Mutex
@@ -803,6 +815,18 @@ func (mp *meetingPreview) audioError() error {
 	return mp.audioErr
 }
 
+func (mp *meetingPreview) isMicMuted() bool {
+	mp.micMuteMu.Lock()
+	defer mp.micMuteMu.Unlock()
+	return mp.micMuted
+}
+
+func (mp *meetingPreview) setMicMuted(muted bool) {
+	mp.micMuteMu.Lock()
+	mp.micMuted = muted
+	mp.micMuteMu.Unlock()
+}
+
 func (mp *meetingPreview) writeAudio(channel string, pcm []byte) error {
 	if mp.audio == nil || len(pcm) == 0 {
 		return nil
@@ -821,6 +845,7 @@ type MeetingPreviewState struct {
 	MicrophoneDevice string                 `json:"microphoneDevice,omitempty"`
 	SystemDevice     string                 `json:"systemDevice,omitempty"`
 	StartedAtMillis  int64                  `json:"startedAtMillis,omitempty"`
+	MicMuted         bool                   `json:"micMuted"`
 	MicText          string                 `json:"micText,omitempty"`
 	SystemText       string                 `json:"systemText,omitempty"`
 	Segments         []meetings.LiveSegment `json:"segments,omitempty"`
@@ -851,6 +876,7 @@ func (a *App) meetingPreviewStateLocked() MeetingPreviewState {
 			MicrophoneDevice: mp.micLabel,
 			SystemDevice:     mp.systemLabel,
 			StartedAtMillis:  mp.start.UnixMilli(),
+			MicMuted:         mp.isMicMuted(),
 			MicText:          mic,
 			SystemText:       sys,
 			Segments:         segs,
@@ -859,6 +885,7 @@ func (a *App) meetingPreviewStateLocked() MeetingPreviewState {
 	st := MeetingPreviewState{}
 	if cfg, err := config.Load(""); err == nil {
 		st.MicrophoneDevice, st.SystemDevice = meetingDeviceLabels(context.Background(), cfg.Meetings.MicrophoneDevice, cfg.Meetings.SystemAudioDevice)
+		st.MicMuted = cfg.Meetings.MicMutedByDefault
 	} else {
 		st.Error = err.Error()
 	}
@@ -963,6 +990,7 @@ func (a *App) StartMeeting(title string) MeetingPreviewState {
 		systemDevice: sysDevice,
 		micLabel:     micLabel,
 		systemLabel:  sysLabel,
+		micMuted:     cfg.Meetings.MicMutedByDefault,
 		audio:        sa,
 		liveStop:     make(chan struct{}),
 		liveDone:     make(chan struct{}),
@@ -980,6 +1008,7 @@ func (a *App) StartMeeting(title string) MeetingPreviewState {
 		MicrophoneDevice: micLabel,
 		SystemDevice:     sysLabel,
 		StartedAtMillis:  start.UnixMilli(),
+		MicMuted:         cfg.Meetings.MicMutedByDefault,
 	}
 }
 
@@ -1026,9 +1055,11 @@ func (a *App) runMeetingLive(mp *meetingPreview, liveCtx context.Context) {
 	mp.tx = tx
 	mp.engMu.Unlock()
 
-	// 2s cadence keeps live preview useful while roughly halving the CPU
-	// load of continuous Parakeet decoding during meetings.
-	ticker := time.NewTicker(2 * time.Second)
+	intervalMS := cfg.Meetings.LivePreviewMS
+	if intervalMS <= 0 {
+		intervalMS = config.DefaultLivePreviewMS
+	}
+	ticker := time.NewTicker(time.Duration(intervalMS) * time.Millisecond)
 	defer ticker.Stop()
 	stx := serialTranscriber{mu: &mp.decodeMu, tx: tx}
 	opts := meetings.TranscribeOptions{
@@ -1128,6 +1159,11 @@ func (a *App) readMeetingStream(mp *meetingPreview, channel string, stream *audi
 		n, err := stream.ReadChunk(chunk)
 		if n > 0 {
 			c := bytes.Clone(chunk[:n])
+			if channel == "me" && mp.isMicMuted() {
+				// Keep draining the mic stream (so it never blocks) while
+				// feeding silence, preserving timeline alignment and VAD.
+				c = make([]byte, n)
+			}
 			if werr := mp.writeAudio(channel, c); werr != nil {
 				mp.recordAudioError(werr)
 			}
@@ -1211,6 +1247,20 @@ func (a *App) stopCapture(mp *meetingPreview) error {
 		errs = append(errs, mp.audio.Close())
 	}
 	return errors.Join(errs...)
+}
+
+// SetMeetingMicMuted mutes or unmutes only steno's mic channel for the
+// active meeting. Silent frames keep timestamps aligned while muted.
+func (a *App) SetMeetingMicMuted(muted bool) MeetingPreviewState {
+	a.meetingMu.Lock()
+	defer a.meetingMu.Unlock()
+	if a.meeting == nil {
+		return MeetingPreviewState{Error: "no meeting is recording"}
+	}
+	a.meeting.setMicMuted(muted)
+	st := a.meetingPreviewStateLocked()
+	st.Error = ""
+	return st
 }
 
 func detailPointer(st *store.Store, ctx context.Context, sessionID string) *store.SessionDetail {

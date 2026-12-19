@@ -134,3 +134,47 @@ func TestMeetingsMicrophoneDeviceRoundtrip(t *testing.T) {
 		t.Fatalf("roundtrip = %q", got.Meetings.MicrophoneDevice)
 	}
 }
+
+func TestMeetingsLivePreviewAndMuteRoundtrip(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, "config.json")
+	cfg := Defaults()
+	if cfg.Meetings.LivePreviewMS != DefaultLivePreviewMS {
+		t.Fatalf("default live preview = %d", cfg.Meetings.LivePreviewMS)
+	}
+	if cfg.Meetings.MicMutedByDefault {
+		t.Fatal("mic muted by default should default false")
+	}
+	cfg.Meetings.MicMutedByDefault = true
+	cfg.Meetings.LivePreviewMS = 3000
+	if err := Save(p, cfg); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Load(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.Meetings.MicMutedByDefault || got.Meetings.LivePreviewMS != 3000 {
+		t.Fatalf("meetings = %+v", got.Meetings)
+	}
+	// Old configs without the field keep the default.
+	old := filepath.Join(dir, "old.json")
+	if err := os.WriteFile(old, []byte(`{"meetings":{"microphone_device":""}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	gotOld, err := Load(old)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gotOld.Meetings.LivePreviewMS != DefaultLivePreviewMS {
+		t.Fatalf("missing live preview = %d, want default", gotOld.Meetings.LivePreviewMS)
+	}
+	cfg.Meetings.LivePreviewMS = 100
+	if err := cfg.Validate(); err == nil {
+		t.Fatal("want error for live preview < 500")
+	}
+	cfg.Meetings.LivePreviewMS = 20000
+	if err := cfg.Validate(); err == nil {
+		t.Fatal("want error for live preview > 10000")
+	}
+}

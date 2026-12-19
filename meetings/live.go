@@ -134,22 +134,7 @@ func (l *LiveChannel) Finalize(ctx context.Context, tx steno.Transcriber, fullPC
 			segs[i].T0Bytes += start
 			segs[i].T1Bytes += start
 		}
-		if len(l.committed) > 0 && len(segs) > 0 {
-			prevEnd := durationForBytes(l.committedEnd, l.rate)
-			if segs[0].T0 < prevEnd {
-				segs[0].T0 = prevEnd
-				segs[0].T0Bytes = l.committedEnd
-			}
-			prev := l.committed[len(l.committed)-1].Text
-			segs[0].Text = strings.TrimSpace(stripOverlapPrefix(segs[0].Text, prev))
-			filtered := segs[:0]
-			for _, s := range segs {
-				if strings.TrimSpace(s.Text) != "" {
-					filtered = append(filtered, s)
-				}
-			}
-			segs = filtered
-		}
+		segs = clampOverlapSegments(segs, l.committed, l.committedEnd, l.rate)
 		for _, s := range segs {
 			l.committed = append(l.committed, s)
 			if s.T1Bytes > l.committedEnd {
@@ -237,27 +222,9 @@ func (l *LiveChannel) Tick(ctx context.Context, tx steno.Transcriber) (string, i
 		segs[i].T0Bytes += start
 		segs[i].T1Bytes += start
 	}
-	// The fresh portion starts at the previous committed boundary, not in
-	// the overlap region.
-	if len(l.committed) > 0 && len(segs) > 0 {
-		prevEnd := durationForBytes(l.committedEnd, l.rate)
-		if segs[0].T0 < prevEnd {
-			segs[0].T0 = prevEnd
-			segs[0].T0Bytes = l.committedEnd
-		}
-	}
-	// Strip the overlap repeated from the last committed segment.
-	if len(l.committed) > 0 && len(segs) > 0 {
-		prev := l.committed[len(l.committed)-1].Text
-		segs[0].Text = strings.TrimSpace(stripOverlapPrefix(segs[0].Text, prev))
-		filtered := segs[:0]
-		for _, s := range segs {
-			if strings.TrimSpace(s.Text) != "" {
-				filtered = append(filtered, s)
-			}
-		}
-		segs = filtered
-	}
+	// Strip repeated overlap text and clamp fresh timestamps to the previous
+	// committed boundary, dropping segments that lie entirely in overlap.
+	segs = clampOverlapSegments(segs, l.committed, l.committedEnd, l.rate)
 	if len(segs) == 0 {
 		l.tail = ""
 		l.tailSeg = nil
@@ -306,6 +273,34 @@ func (l *LiveChannel) Tick(ctx context.Context, tx steno.Transcriber) (string, i
 	l.tail = strings.TrimSpace(tail)
 	l.tailSeg = tailSeg
 	return l.Snapshot(), newCommitted, nil
+}
+
+// clampOverlapSegments strips words repeated from the previous committed
+// segment and keeps only fresh audio after committedEnd. A segment ending
+// at or before committedEnd is entirely inside the overlap and is dropped
+// (otherwise clamping its T0 past its T1 would create invalid times).
+func clampOverlapSegments(segs, committed []TranscribedSegment, committedEnd, rate int) []TranscribedSegment {
+	if len(committed) == 0 || len(segs) == 0 {
+		return segs
+	}
+	prev := committed[len(committed)-1].Text
+	segs[0].Text = strings.TrimSpace(stripOverlapPrefix(segs[0].Text, prev))
+	prevEnd := durationForBytes(committedEnd, rate)
+	filtered := make([]TranscribedSegment, 0, len(segs))
+	for _, s := range segs {
+		if s.T1Bytes <= committedEnd {
+			continue
+		}
+		if s.T0Bytes < committedEnd {
+			s.T0 = prevEnd
+			s.T0Bytes = committedEnd
+		}
+		if strings.TrimSpace(s.Text) == "" {
+			continue
+		}
+		filtered = append(filtered, s)
+	}
+	return filtered
 }
 
 func durationForBytes(n, rate int) time.Duration {

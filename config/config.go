@@ -81,6 +81,9 @@ type Config struct {
 	Delivery DeliveryConfig `json:"delivery"`
 }
 
+// DefaultLivePreviewMS is the default live meeting preview update interval.
+const DefaultLivePreviewMS = 2000
+
 // MeetingsConfig controls meeting capture behavior.
 type MeetingsConfig struct {
 	// MicrophoneDevice is the input source name used for the "me" channel
@@ -90,6 +93,12 @@ type MeetingsConfig struct {
 	// "other" channel (e.g. "alsa_output.usb-...monitor"). Empty follows
 	// the default output sink's monitor (default).
 	SystemAudioDevice string `json:"system_audio_device"`
+	// MicMutedByDefault starts each meeting with the mic channel ignored
+	// (silence written to keep timestamps aligned) until unmuted.
+	MicMutedByDefault bool `json:"mic_muted_by_default"`
+	// LivePreviewMS is how often the live transcript updates during
+	// recording. Lower = smoother text and more CPU, higher = less CPU.
+	LivePreviewMS int `json:"live_preview_ms"`
 }
 
 // CleanupConfig controls the optional LLM cleanup pass over the final
@@ -194,6 +203,7 @@ func Defaults() *Config {
 		Language:   "en",
 		Engine:     EngineConfig{Command: "/mnt/dev/Repos/steno/third_party/whisper.cpp/build/bin/parakeet-cli -m " + DefaultParakeetModelPath() + " {{.file}}"},
 		Asr:        AsrConfig{Mode: "local", Dictation: "parakeet", Meetings: "parakeet", ParakeetModelPath: DefaultParakeetModelPath(), VadSensitivity: 2.2},
+		Meetings:   MeetingsConfig{LivePreviewMS: DefaultLivePreviewMS},
 		Cleanup:    CleanupConfig{Enabled: false, Profile: "cleanup"},
 		Delivery:   DeliveryConfig{GraceMS: 200},
 	}
@@ -282,6 +292,12 @@ func (c *Config) Validate() error {
 	}
 	c.Meetings.MicrophoneDevice = strings.TrimSpace(c.Meetings.MicrophoneDevice)
 	c.Meetings.SystemAudioDevice = strings.TrimSpace(c.Meetings.SystemAudioDevice)
+	if c.Meetings.LivePreviewMS == 0 {
+		c.Meetings.LivePreviewMS = DefaultLivePreviewMS
+	}
+	if c.Meetings.LivePreviewMS < 500 || c.Meetings.LivePreviewMS > 10000 {
+		return fmt.Errorf("meetings.live_preview_ms must be 500-10000, got %d", c.Meetings.LivePreviewMS)
+	}
 	seen := map[string]bool{}
 	for i, p := range c.LLM {
 		if p.Name == "" {

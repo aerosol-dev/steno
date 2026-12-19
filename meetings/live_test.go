@@ -3,6 +3,7 @@ package meetings
 import (
 	"context"
 	"testing"
+	"time"
 )
 
 func TestLiveChannelIncrementalCommit(t *testing.T) {
@@ -118,5 +119,32 @@ func TestLiveChannelFinalizeReusesCommittedChunks(t *testing.T) {
 	}
 	if segs[1].T1Bytes <= segs[0].T1Bytes || segs[1].T0 != segs[0].T1 {
 		t.Fatalf("final timing = %+v", segs)
+	}
+}
+
+func TestClampOverlapDropsSegmentInsideOverlap(t *testing.T) {
+	committed := []TranscribedSegment{{
+		Channel: ChannelOther, T0: 0, T1: 11000 * time.Millisecond,
+		T0Bytes: 0, T1Bytes: 352000, Text: "already done",
+	}}
+	// Segment entirely within the 1s overlap must be dropped, not clamped
+	// to T0 > T1 (the invalid segment times bug).
+	segs := []TranscribedSegment{{
+		Channel: ChannelOther, T0: 10500 * time.Millisecond, T1: 11000 * time.Millisecond,
+		T0Bytes: 336000, T1Bytes: 352000, Text: "already done",
+	}}
+	got := clampOverlapSegments(segs, committed, 352000, 16000)
+	if len(got) != 0 {
+		t.Fatalf("overlap-only segment kept: %+v", got)
+	}
+	// Segment crossing the boundary is clamped to start at committedEnd.
+	segs = []TranscribedSegment{{
+		Channel: ChannelOther, T0: 10800 * time.Millisecond, T1: 12000 * time.Millisecond,
+		T0Bytes: 345600, T1Bytes: 384000, Text: "already done fresh words",
+	}}
+	got = clampOverlapSegments(segs, committed, 352000, 16000)
+	if len(got) != 1 || got[0].T0 != 11*time.Second || got[0].T1 != 12*time.Second ||
+		got[0].T0Bytes != 352000 || got[0].Text != "fresh words" {
+		t.Fatalf("clamped segment = %+v", got)
 	}
 }
