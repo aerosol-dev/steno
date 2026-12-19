@@ -13,6 +13,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
@@ -24,6 +25,7 @@ import (
 	"steno/internal/hotkey"
 	"steno/livecontrol"
 	"steno/llm"
+	"steno/meetbar"
 	"steno/meetings"
 	"steno/model"
 	"steno/platform"
@@ -37,16 +39,24 @@ import (
 // dictation bar's lifecycle: opening the app warms it (hidden), closing
 // the app stops it.
 type App struct {
-	ctx context.Context
+	ctx          context.Context
+	allowExit    atomic.Bool
+	shutdownOnce sync.Once
 
-	meetingMu sync.Mutex
-	meeting   *meetingPreview
+	meetingMu       sync.Mutex
+	meeting         *meetingPreview
+	meetingStopping bool
+
+	barMu      sync.Mutex
+	barTracker *meetbar.Tracker
+	barStop    func()
+	barCmd     *exec.Cmd
 
 	dbMu sync.Mutex
 	db   *store.Store
 }
 
-func NewApp() *App { return &App{} }
+func NewApp() *App { return &App{barTracker: meetbar.NewTracker()} }
 
 // Startup implements wails OnStartup: opening the steno app warms the
 // resident dictation bar (model loaded, hidden, socket up) so the hotkey
@@ -54,6 +64,8 @@ func NewApp() *App { return &App{} }
 // starts.
 func (a *App) Startup(ctx context.Context) {
 	a.ctx = ctx
+	a.watchExitSignals()
+	a.startMeetingBarServer()
 	// Any meeting left in status=recording from a crash cannot still be
 	// capturing; mark it failed so the audio/transcript can be retried.
 	a.recoverInterruptedMeetings()
@@ -106,29 +118,33 @@ func (a *App) bindRuntimeHotkey() error {
 // Shutdown implements wails OnShutdown: closing the steno app stops the
 // resident bar too. The bar never runs standalone.
 func (a *App) Shutdown(ctx context.Context) {
-	// Finalize any in-progress meeting capture so no child recorder
-	// outlives the app. Audio stays on disk and the session is marked
-	// failed so it can be transcribed later from the Meetings page.
-	a.meetingMu.Lock()
-	mp := a.meeting
-	a.meeting = nil
-	a.meetingMu.Unlock()
-	if mp != nil {
-		a.interruptMeeting(mp)
-	}
-	// Remove the session hotkey bind the app added (hyprland IPC only;
-	// missing/closed IPC is ignored).
-	bctx, bcancel := context.WithTimeout(context.Background(), 1500*time.Millisecond)
-	_ = hotkey.ClearRuntimeBind(bctx)
-	bcancel()
-	if residentRunning() {
-		_ = livecontrol.SendQuit()
-		deadline := time.Now().Add(2 * time.Second)
-		for time.Now().Before(deadline) && residentRunning() {
-			time.Sleep(80 * time.Millisecond)
+	a.shutdownOnce.Do(func() {
+		// Finalize any in-progress meeting capture so no child recorder
+		// outlives the app. Audio stays on disk and the session is marked
+		// failed so it can be transcribed later from the Meetings page.
+		a.meetingMu.Lock()
+		mp := a.meeting
+		a.meeting = nil
+		a.meetingMu.Unlock()
+		if mp != nil {
+			a.interruptMeeting(mp)
 		}
-	}
-	a.closeStore()
+		a.stopMeetingBar()
+		a.stopMeetingBarServer()
+		// Remove the session hotkey bind the app added (hyprland IPC only;
+		// missing/closed IPC is ignored).
+		bctx, bcancel := context.WithTimeout(context.Background(), 1500*time.Millisecond)
+		_ = hotkey.ClearRuntimeBind(bctx)
+		bcancel()
+		if residentRunning() {
+			_ = livecontrol.SendQuit()
+			deadline := time.Now().Add(2 * time.Second)
+			for time.Now().Before(deadline) && residentRunning() {
+				time.Sleep(80 * time.Millisecond)
+			}
+		}
+		a.closeStore()
+	})
 }
 
 // ---------- Home module: dictation ----------
@@ -1041,6 +1057,7 @@ func (a *App) StartMeeting(title string) MeetingPreviewState {
 	go a.readMeetingStream(mp, "me", mic, &mp.micMu, &mp.micBuf)
 	go a.readMeetingStream(mp, "other", system, &mp.systemMu, &mp.systemBuf)
 	go a.runMeetingLive(mp, liveCtx)
+	a.startMeetingBar(sess.ID, title, start, cfg.Meetings.MicMutedByDefault)
 	return MeetingPreviewState{
 		Recording:        true,
 		SessionID:        sess.ID,
@@ -1175,6 +1192,7 @@ func (a *App) runMeetingLive(mp *meetingPreview, liveCtx context.Context) {
 }
 
 func (a *App) emitMeetingProgress(stage string) {
+	a.barTracker.Stage(stage)
 	if a.ctx == nil {
 		return
 	}
@@ -1211,12 +1229,16 @@ func (a *App) readMeetingStream(mp *meetingPreview, channel string, stream *audi
 			mu.Lock()
 			buf.Write(c)
 			mu.Unlock()
-			if now := time.Now(); now.Sub(lastEmit) >= 45*time.Millisecond && a.ctx != nil {
+			if now := time.Now(); now.Sub(lastEmit) >= 45*time.Millisecond {
 				lastEmit = now
-				wailsruntime.EventsEmit(a.ctx, "meeting-level", map[string]any{
-					"channel": channel,
-					"level":   meetingLevel(c),
-				})
+				lvl := meetingLevel(c)
+				a.barTracker.SetLevel(channel, lvl)
+				if a.ctx != nil {
+					wailsruntime.EventsEmit(a.ctx, "meeting-level", map[string]any{
+						"channel": channel,
+						"level":   lvl,
+					})
+				}
 			}
 		}
 		if err != nil {
@@ -1299,6 +1321,7 @@ func (a *App) SetMeetingMicMuted(muted bool) MeetingPreviewState {
 		return MeetingPreviewState{Error: "no meeting is recording"}
 	}
 	a.meeting.setMicMuted(muted)
+	a.barTracker.SetMuted(muted)
 	st := a.meetingPreviewStateLocked()
 	st.Error = ""
 	return st
@@ -1312,17 +1335,48 @@ func detailPointer(st *store.Store, ctx context.Context, sessionID string) *stor
 	return &detail
 }
 
+var errMeetingStopping = errors.New("meeting is already stopping")
+
+// claimMeetingStop marks the active meeting as stopping so the dashboard
+// and compact bar cannot start two final passes for one capture.
+func (a *App) claimMeetingStop() (*meetingPreview, error) {
+	a.meetingMu.Lock()
+	defer a.meetingMu.Unlock()
+	if a.meeting == nil {
+		return nil, errString("no meeting is recording")
+	}
+	if a.meetingStopping {
+		return nil, errMeetingStopping
+	}
+	a.meetingStopping = true
+	return a.meeting, nil
+}
+
 // StopMeeting stops capture, finalizes the stored WAVs, marks the session
 // completed, and runs the final-pass chunked ASR over both stored channels.
 // On transcription failure the audio and session row stay saved as failed.
 func (a *App) StopMeeting() MeetingSaveResult {
-	a.meetingMu.Lock()
-	mp := a.meeting
-	a.meetingMu.Unlock()
-	if mp == nil {
-		return MeetingSaveResult{Error: "no meeting is recording"}
+	mp, err := a.claimMeetingStop()
+	if err != nil {
+		return MeetingSaveResult{Error: err.Error()}
 	}
+	return a.stopMeetingCaptured(mp)
+}
+
+func (a *App) stopMeetingCaptured(mp *meetingPreview) MeetingSaveResult {
+	defer func() {
+		a.meetingMu.Lock()
+		if a.meeting == mp {
+			a.meeting = nil
+		}
+		a.meetingStopping = false
+		a.meetingMu.Unlock()
+		a.stopMeetingBar()
+	}()
 	a.emitMeetingProgress("stopping")
+	// Once saving starts the dashboard owns the flow and shows progress.
+	// Close the compact bar immediately instead of showing save state twice.
+	a.stopMeetingBar()
 	captureErr := a.stopCapture(mp)
 	duration := time.Since(mp.start).Milliseconds()
 	if duration < 0 {

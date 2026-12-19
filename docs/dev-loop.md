@@ -16,7 +16,7 @@ execs `bin/steno` fresh on every press, so rebuilds are live immediately.
 | `make build` | `bin/steno` | CLI + hotkey batch dictation child |
 | `make daemon` | `bin/stenod` | resident daemon (gated: config `daemon=true`) |
 | `make panel` | `bin/steno-live` | resident dictation bar (warmed by the app) |
-| `make dashboard` | `bin/steno-dashboard` | the steno app (Home + Settings) |
+| `make dashboard` | `bin/steno-dashboard` + `bin/steno-meetbar` | the steno app and compact meeting bar |
 | `make vet` / `make test` | - | checks; run inside the cgo env |
 | `make dev` | - | watcher: rebuilds build+daemon+panel+dashboard on save |
 | `make lint` | - | golangci-lint on root + panel modules |

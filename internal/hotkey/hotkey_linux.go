@@ -120,6 +120,8 @@ func Install(bindsPath, autostartPath, exe string, p Parsed) (string, error) {
 		// No size rule: Hyprland re-enforces size rules on client resize
 		// requests, which would pin the app and block maximize/fullscreen.
 		"hl.window_rule({ match = { class = \"steno-dashboard\" }, float = true })\n" +
+		"hl.window_rule({ match = { class = \"dev.aerosol.Steno\" }, float = true })\n" +
+		"hl.window_rule({ match = { class = \"steno-meetbar\" }, float = true, pin = true })\n" +
 		endMarker + "\n"
 
 	// Keep the Flatpak as the single app entry: drop any host launcher,

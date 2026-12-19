@@ -139,6 +139,13 @@ steno.svg is the icon, bar window rule float+pin.
   `meetings.LiveChannel` every ~2s), saved meetings list, detail view with
   transcript timeline + retry/delete. Temporary WAVs are removed after
   transcription succeeds; failed transcription keeps them for retry.
+  Closing the dashboard minimizes it to the taskbar. If a meeting is
+  recording, the compact `steno-meetbar` window appears, owned by the
+  dashboard, and closing the bar keeps capture alive. Stop & save from the
+  bar closes it, restores the dashboard, and the dashboard runs save,
+  transcription, cleanup and notes. Bar commands use private
+  `$XDG_RUNTIME_DIR/steno/meetbar.sock`: `status`, `set-mic-muted`, `stop`,
+  `show-dashboard`.
   Home has a Dictation card: resident status pill, on/off toggle for the
   resident bar, hotkey keycaps, "Open dictation bar" button. Settings
   cards: LLM cleanup (toggle, Base URL, model dropdown fetched from
@@ -300,10 +307,18 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   panel and engines.
 - `livecontrol/` - the overlay control socket protocol (public, used by
   both `cmd/steno` and `panel`).
+- `meetbar/` - compact meeting bar socket and state tracker: `State`,
+  `Tracker` (`Start`, `SetMuted`, `SetLevel`, `Stage`, `Complete`),
+  `Listen`/`Call`, commands `status`, `set-mic-muted`, `stop`,
+  `show-dashboard`; pure state/socket tests.
 - `panel/` - Wails (v2, webkit2gtk-4.1 `webkit2_41` tag) overlay app:
   `app.go` state machine + socket command handler, `layershell_linux.go`
   (dormant), `frontend/dist/` (vanilla HTML/CSS/JS: word-by-word reveal,
   scrollable transcript, real RMS waveform via `level` events).
+- `panel/meetbar/` - the `steno-meetbar` Wails window: compact 620x96
+  floating bar, frontend `frontend/dist/` (recording timer, meters, mute,
+  Stop & save, Open dashboard, close), thin Wails methods over
+  `steno/meetbar` socket.
 - `panel/dashboard/` - the **steno desktop app** (`steno-dashboard`,
   window title "steno", floating window rule, no fixed size so maximize/fullscreen works): sidebar
   modules = Home (Dictation: resident toggle, hotkey keycaps, "Open
@@ -332,7 +347,11 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   saved WAVs removed via `meetings.RemoveSessionAudio` after final
   transcription succeeds; Settings > Meetings has Mute microphone by
   default, LLM cleanup and Generate notes toggles;
-  `SaveAdvanced`, `SaveDanger`, `ApplyHotkey`
+  Compact bar integration (`meeting_bar.go`): `BeforeClose` minimizes the
+  dashboard to the taskbar and calls `showMeetingBar` while recording.
+  Stop from the bar focuses the dashboard and hands saving to the
+  dashboard. `meeting-state` and `meeting-saved` keep the dashboard page
+  synced. `SaveAdvanced`, `SaveDanger`, `ApplyHotkey`
   (saves config + runtime bind in Flatpak; on host runs sibling
   `steno hotkey --install`), `DownloadModel`/`DeleteModel`, `FetchModels`
   (llm.ListModels with current form key), `TestCleanup` (current form
@@ -407,7 +426,8 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   (copies old `org.autoschool.Steno` config/data/models, rewrites config
   paths, moves autostart, refuses while old app runs). Builds GNOME 50 runtime,
   Vulkan-enabled whisper/parakeet module (+ spirv-headers module),
-  wl-clipboard module, steno binaries including steno-asr-worker;
+  wl-clipboard module, steno binaries including `steno-meetbar` and
+  `steno-asr-worker`;
   finish-args share network, xdg-run/hypr, xdg-run/pipewire-0, pulseaudio
   socket, org.freedesktop.secrets, device=dri for worker GPU. `WAILS_TAGS`
   includes `nolayershell` so the dormant gtk-layer-shell cgo binding is
@@ -490,7 +510,7 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
 ```
 make build      # bin/steno (CLI)
 make panel      # bin/steno-live (overlay; webkit2_41 tag, cgo flags from Makefile)
-make dashboard  # bin/steno-dashboard (dashboard app; Wails, same tags)
+make dashboard  # bin/steno-dashboard + bin/steno-meetbar (Wails, same tags)
 make test|vet   # all packages
 make dev        # 1s watcher rebuilding all binaries (docs/dev-loop.md)
 ```

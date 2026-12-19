@@ -36,6 +36,7 @@ func main() {
 		Linux:            &linux.Options{ProgramName: "dev.aerosol.Steno"},
 		OnStartup:        app.Startup,
 		OnShutdown:       app.Shutdown,
+		OnBeforeClose:    app.BeforeClose,
 		Bind:             []interface{}{app},
 	})
 	if err != nil {

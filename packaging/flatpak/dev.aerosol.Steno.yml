@@ -84,6 +84,7 @@ modules:
       - install -Dm755 bin/steno /app/bin/steno
       - install -Dm755 bin/steno-live /app/bin/steno-live
       - install -Dm755 bin/steno-dashboard /app/bin/steno-dashboard
+      - install -Dm755 bin/steno-meetbar /app/bin/steno-meetbar
       - install -Dm755 bin/steno-asr-worker /app/bin/steno-asr-worker
       - install -Dm644 packaging/flatpak/dev.aerosol.Steno.desktop /app/share/applications/dev.aerosol.Steno.desktop
       - install -Dm644 packaging/flatpak/dev.aerosol.Steno.metainfo.xml /app/share/metainfo/dev.aerosol.Steno.metainfo.xml

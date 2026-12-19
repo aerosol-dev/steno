@@ -215,30 +215,33 @@ Sidebar **Meetings** records, saves and lists local meetings:
   LiveChannel has unit tests for incremental window offsets, committed
   segments, live timeline merge, Finalize tail reuse and stable-tail commit.
 
-## Compact meeting bar (planned)
+## Compact meeting bar
 
-Goal: a small always-on-top control bar while a meeting is recording, in
-the same visual language as the dictation overlay.
+`steno-meetbar` is a compact 620x96 Wails/GTK bar in the same visual
+language as the dictation overlay. It is owned by the dashboard and has
+no ASR or store logic.
 
-- **Separate lightweight window**: a small `steno-meetbar` Wails/GTK window
-  (about 360x64) owned by the dashboard lifecycle, shown while a meeting is
-  recording or saving and hidden when idle. It mirrors the dashboard state
-  rather than owning capture.
-- **Contents**: static recording/transcription dot, state label, compact
-  timer, small mic/system meters or mic-muted badge, Mute mic toggle,
-  Stop and save, and an open-dashboard button. Dragging can move it;
-  Hyprland window rule floats/pins it.
-- **IPC**: a small meeting control socket (new package or extension of the
-  existing socket pattern) owned by the dashboard. Commands: status,
-  set-mic-muted, stop, show-dashboard. Events/state updates push elapsed
-  time, state, and meter values; the dashboard remains the single source
-  of truth.
-- **Behavior**: closing/hiding the bar does not stop recording. Stop and
-  save triggers the same backend path and shows Saving/Transcribing/
-  Cleaning up progress. Clicking the title opens the Meetings page.
-- **Fallback**: plain floating window inside Flatpak first (Wails cannot
-  use gtk-layer-shell after realize); standalone GTK layer-shell overlay
-  later.
+- **Shown on dashboard close**: starting a meeting keeps the dashboard
+  open and does not spawn the bar. Closing the dashboard while a meeting is
+  recording minimizes the dashboard to the taskbar and opens the compact
+  bar. Closing the dashboard with no active meeting just minimizes it so
+  the resident dictation bar stays warm.
+- **Contents**: static state dot, state label, compact timer, meeting
+  title, Me/Other meters, muted badge, `Mute mic`/`Unmute mic`,
+  `Stop & save`, `Open dashboard` and a close button. Hyprland floats and
+  pins the window.
+- **IPC**: new `steno/meetbar` package owns `$XDG_RUNTIME_DIR/steno/meetbar.sock`
+  (newline JSON). Commands: `status`, `set-mic-muted`, `stop`,
+  `show-dashboard`. The dashboard tracker is the single source of truth for
+  levels, elapsed time, mute and save phases.
+- **Stop flow**: `Stop & save` closes the bar and focuses the dashboard.
+  The dashboard owns the subsequent stop, transcription, cleanup and notes
+  progress so both windows never duplicate save state. `meeting-saved`
+  updates the dashboard page after a bar-triggered stop.
+- **Closing the bar**: exits only the bar process. Recording remains in
+  the dashboard. Reopening the dashboard from the taskbar keeps its state.
+- **Fallback**: plain floating Wails window on Flatpak first. Standalone
+  GTK layer-shell overlay comes later.
 
 ## Meeting notes and optional LLM cleanup
 
@@ -269,8 +272,7 @@ configured in Settings > Cleanup (URL, model, keyring key or `key_env`):
 
 ## Next in Phase 2
 
-1. **Compact meeting bar** (planned above).
-2. **Ingest v2 client** + resumable queue and auto-school auth seam.
+1. **Ingest v2 client** + resumable queue and auto-school auth seam.
 3. **Windows facade later**: WASAPI capture + loopback behind `audio` and
    the `meetings` capture seam.
 4. **Dictation history** later as `kind = dictation` rows in the same store.

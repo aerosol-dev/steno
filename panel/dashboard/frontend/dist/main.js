@@ -1044,9 +1044,11 @@ async function startMeeting() {
   }
 }
 
-async function stopMeeting() {
+function beginMeetingSavingUI() {
+  if (meetingSaving) return;
   meetingSaving = true;
   meetingRecording = false;
+  $('meetingStart').classList.add('hidden');
   $('meetingStop').disabled = true;
   $('meetingStop').classList.add('hidden');
   $('meetingMute').classList.add('hidden');
@@ -1061,29 +1063,39 @@ async function stopMeeting() {
   $('meetingCard').classList.add('saving');
   setMeetingBadge('saving', 'Saving');
   setMeetingProgress(true);
+}
+
+async function applyMeetingStopResult(res) {
+  res = res || {};
+  meetingSaving = false;
+  setMeetingProgress(false);
+  $('meetingCard').classList.remove('saving');
+  await refreshMeetingState();
+  await refreshMeetingsList();
+  if (res.error) {
+    renderMeetingTimeline('meetingLiveTimeline', [], 'See saved meeting below.');
+    setMeetingBadge('failed', 'Failed');
+    setStatus($('meetingStatus'), res.error, 'err');
+    if (res.sessionId) await selectMeeting(res.sessionId, true);
+    return;
+  }
+  renderMeetingTimeline('meetingLiveTimeline', [], 'Saved below.');
+  setMeetingBadge('saved', 'Saved');
+  setStatus($('meetingStatus'), res.segments + ' segments' + (res.notice ? ', ' + res.notice : ''), 'ok');
+  $('meetingTitle').value = '';
+  if (res.sessionId) await selectMeeting(res.sessionId, true);
+  if (meetingSavedTimer) clearTimeout(meetingSavedTimer);
+  meetingSavedTimer = setTimeout(() => {
+    if (!meetingRecording && !meetingSaving) setMeetingBadge('idle', 'Ready');
+  }, 4000);
+}
+
+async function stopMeeting() {
+  if (meetingSaving) return;
+  beginMeetingSavingUI();
   try {
     const res = await window.go.main.App.StopMeeting();
-    meetingSaving = false;
-    setMeetingProgress(false);
-    $('meetingCard').classList.remove('saving');
-    await refreshMeetingState();
-    await refreshMeetingsList();
-    if (res.error) {
-      renderMeetingTimeline('meetingLiveTimeline', [], 'See saved meeting below.');
-      setMeetingBadge('failed', 'Failed');
-      setStatus($('meetingStatus'), res.error, 'err');
-      if (res.sessionId) await selectMeeting(res.sessionId, true);
-      return;
-    }
-    renderMeetingTimeline('meetingLiveTimeline', [], 'Saved below.');
-    setMeetingBadge('saved', 'Saved');
-    setStatus($('meetingStatus'), res.segments + ' segments' + (res.notice ? ', ' + res.notice : ''), 'ok');
-    $('meetingTitle').value = '';
-    if (res.sessionId) await selectMeeting(res.sessionId, true);
-    if (meetingSavedTimer) clearTimeout(meetingSavedTimer);
-    meetingSavedTimer = setTimeout(() => {
-      if (!meetingRecording && !meetingSaving) setMeetingBadge('idle', 'Ready');
-    }, 4000);
+    await applyMeetingStopResult(res);
   } catch (e) {
     meetingSaving = false;
     setMeetingProgress(false);
@@ -1395,6 +1407,9 @@ if (window.runtime && window.runtime.EventsOn) {
   window.runtime.EventsOn('meeting-progress', (p) => {
     if (!p) return;
     const stage = p.stage || '';
+    if (stage === 'stopping' && !meetingRetrying) {
+      beginMeetingSavingUI();
+    }
     if (meetingSaving) {
       setMeetingProgress(true);
       if (stage === 'stopping') setMeetingBadge('saving', 'Saving');
@@ -1410,6 +1425,13 @@ if (window.runtime && window.runtime.EventsOn) {
       else if (stage === 'ai_notes') msg = 'Writing notes...';
       setStatus($('meetingDetailStatus'), msg);
     }
+  });
+  window.runtime.EventsOn('meeting-state', (st) => {
+    if (!st || meetingSaving) return;
+    renderMeetingState(st);
+  });
+  window.runtime.EventsOn('meeting-saved', async (res) => {
+    await applyMeetingStopResult(res || {});
   });
 }
 
