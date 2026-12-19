@@ -1,21 +1,28 @@
 # steno
 
-Local speech-to-text dictation for Linux (Hyprland-first). Go, MIT.
-Created to work in the auto-school ecosystem as **auto-school-recorder v2**
-(meetings + Ingest v2 come in phase 2 - this README covers the phase-1
-dictation flow).
+Local speech-to-text for Linux (Hyprland-first): dictation and meetings.
+Go, MIT. Created to work in the auto-school ecosystem as
+**auto-school-recorder v2** (Ingest v2 comes later).
+
+Daily install is the **Flatpak** (`org.autoschool.Steno`), built locally
+for now. ASR runs in a separate `steno-asr-worker` process with Vulkan GPU
+when available and automatic CPU fallback.
 
 **Design decisions & contracts:** [DESIGN.md](DESIGN.md) ·
 **Agent/session handbook:** [AGENTS.md](AGENTS.md)
 
 ## Quickstart (this machine)
 
+Daily use: build/install the Flatpak (see [Flatpak](#flatpak-beta-hyprland))
+and run `flatpak run org.autoschool.Steno`.
+
+Dev source build:
+
 ```bash
 cd /mnt/dev/Repos/steno
-make build      # bin/steno        (CLI + batch dictation child)
-make daemon     # bin/stenod       (resident daemon - WIP, gated off)
-make panel      # bin/steno-live   (resident dictation bar)
-make dashboard  # bin/steno-dashboard (the steno app: Home + Settings)
+make build      # bin/steno + bin/steno-asr-worker
+make panel      # bin/steno-live (resident dictation bar)
+make dashboard  # bin/steno-dashboard (Home + Meetings + Settings)
 ./bin/steno hotkey --install    # Hyprland window rules only (Flatpak is the app entry)
 ```
 
