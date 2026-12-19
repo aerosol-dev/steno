@@ -156,14 +156,27 @@ Details and the future auto-school ingest/auth seam:
 
 ## Flatpak (beta, Hyprland)
 
-Build and install locally with `org.flatpak.Builder` and `org.gnome.Sdk//50`
-(see [packaging/flatpak/README.md](packaging/flatpak/README.md)):
+Install a prebuilt bundle (runtime `org.gnome.Platform//50` is pulled
+automatically from Flathub):
 
 ```bash
-flatpak run org.flatpak.Builder --force-clean --user --install \
-  --install-deps-from=flathub \
-  build-flatpak packaging/flatpak/org.autoschool.Steno.yml
+./packaging/flatpak/install.sh steno-x86_64.flatpak
 flatpak run org.autoschool.Steno
+```
+
+Or with plain Flatpak:
+
+```bash
+flatpak install --user --bundle steno-x86_64.flatpak
+```
+
+Build the bundle from source (build machine needs `org.flatpak.Builder` and
+`org.gnome.Sdk//50`):
+
+```bash
+make flatpak-deps     # build-time deps only, not needed by end users
+make flatpak-bundle   # writes dist/steno-x86_64.flatpak
+make flatpak-install  # bundle + local install
 ```
 
 The Flatpak bundles the Vulkan-enabled Parakeet/whisper engines (with

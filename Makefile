@@ -23,7 +23,10 @@ export GOFLAGS :=
 export CGO_ENABLED := 1
 export LD_LIBRARY_PATH := $(CGO_LIB)$(if $(LD_LIBRARY_PATH),:$(LD_LIBRARY_PATH))
 
-.PHONY: build daemon panel dashboard test vet lint dev hooks all
+.PHONY: build daemon panel dashboard test vet lint dev hooks all flatpak-deps flatpak-bundle flatpak-install
+
+FLATPAK_REPO := dist/flatpak-repo
+FLATPAK_BUNDLE := dist/steno-x86_64.flatpak
 
 build:
 	go build -ldflags "$(LDFLAGS_VERSION)" -o bin/steno ./cmd/steno
@@ -74,3 +77,28 @@ hooks:
 	-git config --unset-all core.hooksPath
 	prek install
 	@echo "hooks installed via prek (golangci-lint + go test)"
+
+# Flatpak packaging (Linux + Hyprland beta). flatpak-deps installs the
+# build-time tools/runtime SDK; end users only need the prebuilt bundle.
+flatpak-deps:
+	flatpak install -y --user flathub \
+		org.flatpak.Builder \
+		org.gnome.Sdk//50 \
+		org.freedesktop.Sdk.Extension.golang//25.08
+
+flatpak-bundle:
+	mkdir -p dist
+	rm -rf "$(FLATPAK_REPO)"
+	flatpak run org.flatpak.Builder --force-clean --user --install-deps-from=flathub \
+		--repo="$(CURDIR)/$(FLATPAK_REPO)" \
+		build-flatpak packaging/flatpak/org.autoschool.Steno.yml
+	flatpak build-update-repo --title=steno \
+		--comment="Local speech-to-text for Linux" \
+		--homepage=https://github.com/autoschool-aerosol/steno \
+		--default-branch=master "$(FLATPAK_REPO)"
+	flatpak build-bundle --arch=x86_64 \
+		--runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
+		"$(FLATPAK_REPO)" "$(FLATPAK_BUNDLE)" org.autoschool.Steno master
+
+flatpak-install: flatpak-bundle
+	flatpak install --user --bundle --noninteractive --reinstall "$(FLATPAK_BUNDLE)"

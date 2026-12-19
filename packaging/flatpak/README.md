@@ -15,6 +15,22 @@ dependency and Flatpak installs it automatically alongside the app. The
 GNOME SDK is build-time only and is not required to run steno. The
 Parakeet model is downloaded in Settings > Dictation on first use.
 
+```bash
+./packaging/flatpak/install.sh steno-x86_64.flatpak
+# or
+flatpak install --user --bundle steno-x86_64.flatpak
+```
+
+## Build a single-file bundle
+
+From the repo root on a build machine:
+
+```bash
+make flatpak-deps
+make flatpak-bundle     # -> dist/steno-x86_64.flatpak
+make flatpak-install    # rebuild and install locally
+```
+
 ## Build and install locally
 
 Building from source requires `org.flatpak.Builder` plus
