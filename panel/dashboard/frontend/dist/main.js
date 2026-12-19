@@ -843,13 +843,19 @@ function clearMeetingMeters() {
   setMeter('other', 0);
 }
 
-function renderMeetingTimeline(containerID, segments, emptyText) {
+let liveTimelineStick = true;
+
+function renderMeetingTimeline(containerID, segments, emptyText, followBottom) {
   const box = $(containerID);
   if (!box) return;
+  const prevScroll = box.scrollTop;
   box.innerHTML = '';
   const list = segments || [];
   if (!list.length) {
     box.append(el('p', 'hint', emptyText || 'No transcript yet'));
+    if (followBottom) {
+      box.scrollTop = box.scrollHeight;
+    }
     return;
   }
   list.forEach((seg) => {
@@ -861,6 +867,13 @@ function renderMeetingTimeline(containerID, segments, emptyText) {
     row.append(badge, time, text);
     box.append(row);
   });
+  if (followBottom) {
+    if (liveTimelineStick) {
+      box.scrollTop = box.scrollHeight;
+    } else {
+      box.scrollTop = prevScroll;
+    }
+  }
 }
 
 function renderMeetingState(st) {
@@ -903,7 +916,7 @@ function renderMeetingState(st) {
     setStatus($('meetingStatus'), st.error, 'err');
   }
   if (rec) {
-    renderMeetingTimeline('meetingLiveTimeline', (st && st.segments) || [], 'Listening... transcript appears as you speak.');
+    renderMeetingTimeline('meetingLiveTimeline', (st && st.segments) || [], 'Listening... transcript appears as you speak.', true);
   } else {
     renderMeetingTimeline('meetingLiveTimeline', [], 'Transcript appears here while recording.');
   }
@@ -922,7 +935,8 @@ async function startMeeting() {
   $('meetingStart').disabled = true;
   setStatus($('meetingStatus'), 'starting capture...');
   clearMeetingMeters();
-  renderMeetingTimeline('meetingLiveTimeline', [], 'Listening... transcript appears as you speak.');
+  liveTimelineStick = true;
+  renderMeetingTimeline('meetingLiveTimeline', [], 'Listening... transcript appears as you speak.', true);
   $('meetingElapsed').textContent = '00:00';
   try {
     const st = await window.go.main.App.StartMeeting($('meetingTitle').value || '');
@@ -1116,9 +1130,14 @@ if (window.runtime && window.runtime.EventsOn) {
       setStatus($('meetingStatus'), 'live preview: ' + p.error, 'err');
       return;
     }
-    renderMeetingTimeline('meetingLiveTimeline', p.segments || [], 'Listening...');
+    renderMeetingTimeline('meetingLiveTimeline', p.segments || [], 'Listening...', true);
   });
 }
+
+$('meetingLiveTimeline').addEventListener('scroll', () => {
+  const box = $('meetingLiveTimeline');
+  liveTimelineStick = box.scrollHeight - box.scrollTop - box.clientHeight < 28;
+});
 
 $('meetingStart').addEventListener('click', startMeeting);
 $('meetingStop').addEventListener('click', stopMeeting);
