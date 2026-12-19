@@ -54,7 +54,7 @@ Work tracking rules:
 | [docs/research/cf-ai-gateway-notes.md](docs/research/cf-ai-gateway-notes.md) | Cloudflare AI Gateway endpoints/auth/caching. When it wins (managed flow) vs direct provider (latency-sensitive dictation). Read before touching AI routing. |
 | [docs/research/go-speech-standards-cheatsheet.md](docs/research/go-speech-standards-cheatsheet.md) | Layout/config/logging/cgo/testing conventions from peer Go speech projects. |
 | [docs/plan-hyprland-ipc.md](docs/plan-hyprland-ipc.md) | Ordered plan and status: Hyprland IPC client design (verified 0.57.2 socket protocol, package API, dialect handling, migration map), Phase 1 packaging prep and Flatpak implementation notes, Windows phases. |
-| [packaging/flatpak/README.md](packaging/flatpak/README.md) | Flatpak build, run and Hyprland setup steps for `org.autoschool.Steno`. |
+| [packaging/flatpak/README.md](packaging/flatpak/README.md) | Flatpak build, run and Hyprland setup steps for `dev.aerosol.Steno`. |
 | [docs/meetings.md](docs/meetings.md) | Phase 2 meetings: local-first SQLite store schema, dual capture + system audio selection, final-pass chunked Parakeet ASR, auto-school auth/Ingest v2 seam (later), next steps. |
 | [docs/research/flatpak-packaging.md](docs/research/flatpak-packaging.md) | Flatpak packaging research: what to bundle (engines, wl-clipboard, libsecret, model), sandbox facts (`/dev/uinput`, `xdg-run/hypr`, network, autostart), proposed manifest/finish-args, three integration decisions. |
 | [docs/research/windows-port.md](docs/research/windows-port.md) | Windows port research: current stub audit, Win32 facades (WASAPI, RegisterHotKey, clipboard/SendInput, Credential Manager, Run key, named pipe), engine DLL builds, Wails packaging and phasing. |
@@ -100,13 +100,16 @@ network or login; auto-school auth/ingest is an optional outbound seam later
 [docs/meetings.md](docs/meetings.md).
 
 **Phase 1 (dictation) WORKING - the steno app owns the resident bar.**
-Daily install is **Flatpak only** (`org.autoschool.Steno`, the only
+Daily install is **Flatpak only** (`dev.aerosol.Steno`, the only
 launcher entry). Host `steno-dashboard` binaries are dev-only now; host
 `steno hotkey --install` writes only the Hyprland window-rule block and
 removes legacy host launcher/icon/autostart files. Login autostart is the
-Flatpak: `~/.config/autostart/org.autoschool.Steno.desktop` runs
-`flatpak run org.autoschool.Steno` (or the optional Hyprland autostart
-line copied from Settings). Opening the app warms the resident bar
+Flatpak: `~/.config/autostart/dev.aerosol.Steno.desktop` runs
+`flatpak run dev.aerosol.Steno` (or the optional Hyprland autostart
+line copied from Settings). The Flatpak id migrated from
+`org.autoschool.Steno` to `dev.aerosol.Steno`; `packaging/flatpak/migrate-app-id.sh`
+copies old config, SQLite meetings and models, rewrites config paths and moves
+the autostart entry before first launch. Opening the app warms the resident bar
 (`steno-live`) hidden (model loaded, socket up). Closing the app stops the
 bar. The bar never runs standalone, and bar ✕ stops only the bar (Home
 stays open, toggle off). Hotkey SUPER+SHIFT+D opens dictation while the
@@ -399,8 +402,10 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   sink node + `pw-record --properties stream.capture.sink=true` (continuous
   silence keeps timestamps aligned; `parec` fallback only without
   pw-record).
-- `packaging/flatpak/` - Flatpak manifest (`org.autoschool.Steno.yml`),
-  desktop entry, metainfo, icon, build/run README. Builds GNOME 50 runtime,
+- `packaging/flatpak/` - Flatpak manifest (`dev.aerosol.Steno.yml`),
+  desktop entry, metainfo, icon, build/run README and `migrate-app-id.sh`
+  (copies old `org.autoschool.Steno` config/data/models, rewrites config
+  paths, moves autostart, refuses while old app runs). Builds GNOME 50 runtime,
   Vulkan-enabled whisper/parakeet module (+ spirv-headers module),
   wl-clipboard module, steno binaries including steno-asr-worker;
   finish-args share network, xdg-run/hypr, xdg-run/pipewire-0, pulseaudio
@@ -490,7 +495,7 @@ make test|vet   # all packages
 make dev        # 1s watcher rebuilding all binaries (docs/dev-loop.md)
 ```
 
-Run (daily): `flatpak run org.autoschool.Steno` or the single "steno"
+Run (daily): `flatpak run dev.aerosol.Steno` or the single "steno"
 launcher entry (host dev binary: `setsid bin/steno-dashboard &`); hotkey
 SUPER+SHIFT+D toggles
 dictation (bind → `steno record`). Socket:

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <component type="desktop-application">
-  <id>org.autoschool.Steno</id>
+  <id>dev.aerosol.Steno</id>
   <name>steno</name>
   <summary>Local speech-to-text dictation and meetings</summary>
   <metadata_license>MIT</metadata_license>
@@ -10,7 +10,7 @@
     <p>Local meetings capture microphone and system audio, show a live transcript timeline, save transcripts in SQLite, and delete temporary WAVs after transcription.</p>
     <p>ASR runs in a separate worker process with Vulkan GPU when available and automatic CPU fallback. Optional dictation LLM cleanup uses an OpenAI-compatible endpoint and a key you provide.</p>
   </description>
-  <launchable type="desktop-id">org.autoschool.Steno.desktop</launchable>
+  <launchable type="desktop-id">dev.aerosol.Steno.desktop</launchable>
   <url type="homepage">https://github.com/aerosol-dev/steno</url>
   <content_rating type="oars-1.1"/>
   <releases>

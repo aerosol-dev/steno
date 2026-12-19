@@ -1,7 +1,7 @@
 # Flatpak packaging research
 
 Status: implemented (2026-12-18). Manifest lives at
-`packaging/flatpak/org.autoschool.Steno.yml`, build/run steps at
+`packaging/flatpak/dev.aerosol.Steno.yml`, build/run steps at
 `packaging/flatpak/README.md`. Verified with org.flatpak.Builder:
 CPU engines + wl-clipboard bundled, GNOME 50 runtime supplies GTK/WebKit,
 secret-tool, pw-record/parec and notify-send, model downloads inside the
@@ -74,7 +74,7 @@ ICD matching, which is simpler and matches what is tested today.
 
 ## Proposed Flatpak shape
 
-App ID suggestion: `org.autoschool.Steno` (reverse-DNS under the GitHub org).
+App ID suggestion: `dev.aerosol.Steno` (reverse-DNS under the GitHub org).
 
 Runtime suggestion: `org.gnome.Platform//48` + `org.gnome.Sdk//48` (GTK3 and
 Wails fit the GNOME runtime). Verify whether the runtime exposes

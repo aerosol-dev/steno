@@ -33,7 +33,7 @@ func main() {
 		MinHeight:        520,
 		AssetServer:      &assetserver.Options{Assets: assets},
 		BackgroundColour: &options.RGBA{R: 13, G: 15, B: 19, A: 255},
-		Linux:            &linux.Options{ProgramName: "org.autoschool.Steno"},
+		Linux:            &linux.Options{ProgramName: "dev.aerosol.Steno"},
 		OnStartup:        app.Startup,
 		OnShutdown:       app.Shutdown,
 		Bind:             []interface{}{app},

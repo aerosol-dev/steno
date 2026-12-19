@@ -4,7 +4,7 @@ Local speech-to-text for Linux (Hyprland-first): dictation and meetings.
 Go, MIT. Created to work in the auto-school ecosystem as
 **auto-school-recorder v2** (Ingest v2 comes later).
 
-Daily install is the **Flatpak** (`org.autoschool.Steno`), built locally
+Daily install is the **Flatpak** (`dev.aerosol.Steno`), built locally
 for now. ASR runs in a separate `steno-asr-worker` process with Vulkan GPU
 when available and automatic CPU fallback.
 
@@ -14,7 +14,7 @@ when available and automatic CPU fallback.
 ## Quickstart (this machine)
 
 Daily use: build/install the Flatpak (see [Flatpak](#flatpak-beta-hyprland))
-and run `flatpak run org.autoschool.Steno`.
+and run `flatpak run dev.aerosol.Steno`.
 
 Dev source build:
 
@@ -152,7 +152,7 @@ microphone and system audio output are selectable in Settings > Meetings.
 Optional AI cleanup and notes toggles reuse the Settings > Cleanup AI
 profile; notes render as styled Markdown and can be edited or regenerated.
 Re-run saved ASR with
-`flatpak run --command=steno org.autoschool.Steno meet transcribe -session <id>`.
+`flatpak run --command=steno dev.aerosol.Steno meet transcribe -session <id>`.
 Details and the future auto-school ingest/auth seam:
 [docs/meetings.md](docs/meetings.md).
 
@@ -163,7 +163,7 @@ automatically from Flathub):
 
 ```bash
 ./packaging/flatpak/install.sh steno-x86_64.flatpak
-flatpak run org.autoschool.Steno
+flatpak run dev.aerosol.Steno
 ```
 
 Or with plain Flatpak:
@@ -171,6 +171,13 @@ Or with plain Flatpak:
 ```bash
 flatpak install --user --bundle steno-x86_64.flatpak
 ```
+
+Upgrading from `org.autoschool.Steno` (beta bundles before the app id swap):
+close the old app and run `./packaging/flatpak/migrate-app-id.sh` before the
+first launch of `dev.aerosol.Steno`. It copies config, SQLite meeting data
+and models, rewrites config paths and moves the autostart entry.
+`install.sh` runs it automatically. After verifying the new app, remove the
+old one with `flatpak uninstall --user --delete-data org.autoschool.Steno`.
 
 Build the bundle from source (build machine needs `org.flatpak.Builder` and
 `org.gnome.Sdk//50`):
@@ -186,12 +193,12 @@ automatic CPU fallback), the ASR worker, wl-clipboard and the model
 downloader, uses the Hyprland IPC chord (no `/dev/uinput` access needed),
 and binds the hotkey automatically over Hyprland IPC while the app is open
 (no host config edit needed; Settings > Dictation shows an optional copy
-line or autostart file `~/.config/autostart/org.autoschool.Steno.desktop`
-running `flatpak run org.autoschool.Steno`). The Flatpak is the only
+line or autostart file `~/.config/autostart/dev.aerosol.Steno.desktop`
+running `flatpak run dev.aerosol.Steno`). The Flatpak is the only
 installed app entry: host `steno hotkey --install` writes only Hyprland
 window rules and removes legacy host launcher/autostart files. Model
 download from the CLI:
-`flatpak run --command=steno org.autoschool.Steno model download`.
+`flatpak run --command=steno dev.aerosol.Steno model download`.
 
 `org.gnome.Platform//50` is the runtime dependency and Flatpak installs it
 automatically when the app is installed from a prebuilt repo/bundle.

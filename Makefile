@@ -91,14 +91,14 @@ flatpak-bundle:
 	rm -rf "$(FLATPAK_REPO)"
 	flatpak run org.flatpak.Builder --force-clean --user --install-deps-from=flathub \
 		--repo="$(CURDIR)/$(FLATPAK_REPO)" \
-		build-flatpak packaging/flatpak/org.autoschool.Steno.yml
+		build-flatpak packaging/flatpak/dev.aerosol.Steno.yml
 	flatpak build-update-repo --title=steno \
 		--comment="Local speech-to-text for Linux" \
 		--homepage=https://github.com/aerosol-dev/steno \
 		--default-branch=master "$(FLATPAK_REPO)"
 	flatpak build-bundle --arch=x86_64 \
 		--runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
-		"$(FLATPAK_REPO)" "$(FLATPAK_BUNDLE)" org.autoschool.Steno master
+		"$(FLATPAK_REPO)" "$(FLATPAK_BUNDLE)" dev.aerosol.Steno master
 
 flatpak-install: flatpak-bundle
-	flatpak install --user --bundle --noninteractive --reinstall "$(FLATPAK_BUNDLE)"
+	./packaging/flatpak/install.sh "$(FLATPAK_BUNDLE)"

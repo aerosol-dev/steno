@@ -2,9 +2,9 @@
 # Build + install locally (from the repo root):
 #   flatpak run --command=flatpak-builder org.flatpak.Builder \
 #     --force-clean --user --install --install-deps-from=flathub \
-#     build-flatpak packaging/flatpak/org.autoschool.Steno.yml
+#     build-flatpak packaging/flatpak/dev.aerosol.Steno.yml
 # See packaging/flatpak/README.md and docs/plan-hyprland-ipc.md.
-app-id: org.autoschool.Steno
+app-id: dev.aerosol.Steno
 runtime: org.gnome.Platform
 runtime-version: "50"
 sdk: org.gnome.Sdk
@@ -85,9 +85,9 @@ modules:
       - install -Dm755 bin/steno-live /app/bin/steno-live
       - install -Dm755 bin/steno-dashboard /app/bin/steno-dashboard
       - install -Dm755 bin/steno-asr-worker /app/bin/steno-asr-worker
-      - install -Dm644 packaging/flatpak/org.autoschool.Steno.desktop /app/share/applications/org.autoschool.Steno.desktop
-      - install -Dm644 packaging/flatpak/org.autoschool.Steno.metainfo.xml /app/share/metainfo/org.autoschool.Steno.metainfo.xml
-      - install -Dm644 packaging/flatpak/org.autoschool.Steno.svg /app/share/icons/hicolor/scalable/apps/org.autoschool.Steno.svg
+      - install -Dm644 packaging/flatpak/dev.aerosol.Steno.desktop /app/share/applications/dev.aerosol.Steno.desktop
+      - install -Dm644 packaging/flatpak/dev.aerosol.Steno.metainfo.xml /app/share/metainfo/dev.aerosol.Steno.metainfo.xml
+      - install -Dm644 packaging/flatpak/dev.aerosol.Steno.svg /app/share/icons/hicolor/scalable/apps/dev.aerosol.Steno.svg
     sources:
       - type: dir
         path: ../..

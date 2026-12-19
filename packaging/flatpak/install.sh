@@ -14,5 +14,9 @@ fi
 if ! flatpak remotes --columns=name | grep -qw flathub; then
   flatpak remote-add --if-not-exists --user flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 fi
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [ -x "$script_dir/migrate-app-id.sh" ]; then
+  "$script_dir/migrate-app-id.sh"
+fi
 flatpak install --user --bundle --noninteractive --reinstall "$bundle"
-echo "installed. run: flatpak run org.autoschool.Steno"
+echo "installed. run: flatpak run dev.aerosol.Steno"

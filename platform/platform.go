@@ -24,7 +24,7 @@ type Info struct {
 
 // DefaultFlatpakAppID is the app id used in copy-paste instructions when
 // FLATPAK_ID is not set.
-const DefaultFlatpakAppID = "org.autoschool.Steno"
+const DefaultFlatpakAppID = "dev.aerosol.Steno"
 
 // FlatpakBindLines returns the Hyprland bind and autostart lines for a
 // Flatpak install. The app binds the hotkey at runtime over Hyprland IPC,

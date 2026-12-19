@@ -24,7 +24,7 @@ func TestChordTransport(t *testing.T) {
 }
 
 func TestChordTransportFlatpakDefault(t *testing.T) {
-	t.Setenv("FLATPAK_ID", "org.autoschool.Steno")
+	t.Setenv("FLATPAK_ID", "dev.aerosol.Steno")
 	t.Setenv("STENO_CHORD", "")
 	if got := chordTransport(); got != "compositor" {
 		t.Fatalf("flatpak default transport = %q, want compositor", got)

@@ -81,9 +81,9 @@ native backend will use RegisterHotKey plus SendInput delivery.
 ## Login autostart
 
 On Linux the daily install is Flatpak only, so the single app entry is
-`org.autoschool.Steno.desktop`. Login autostart is the Flatpak: either
-create `~/.config/autostart/org.autoschool.Steno.desktop` with
-`Exec=flatpak run org.autoschool.Steno` or copy the optional Hyprland
+`dev.aerosol.Steno.desktop`. Login autostart is the Flatpak: either
+create `~/.config/autostart/dev.aerosol.Steno.desktop` with
+`Exec=flatpak run dev.aerosol.Steno` or copy the optional Hyprland
 autostart line from Settings > Dictation. Opening the app warms the
 resident dictation bar (hidden, model loaded). The bar is never
 autostarted standalone. Host dev `steno hotkey --install` no longer writes
@@ -129,7 +129,7 @@ ported:
   desktop lets users define custom commands (no grab code needed). A
   portal-based or XGrabKey path can follow later.
 - Packaging: Flatpak manifest is built and verified at
-  `packaging/flatpak/org.autoschool.Steno.yml` (GNOME 50 runtime, CPU
+  `packaging/flatpak/dev.aerosol.Steno.yml` (GNOME 50 runtime, CPU
   engines, wl-clipboard, model download in the sandbox, Hyprland IPC chord
   with no uinput). Build and run steps:
   [../packaging/flatpak/README.md](../packaging/flatpak/README.md). Inside

@@ -21,6 +21,31 @@ Parakeet model is downloaded in Settings > Dictation on first use.
 flatpak install --user --bundle steno-x86_64.flatpak
 ```
 
+## Migrate from org.autoschool.Steno
+
+Early beta bundles used app id `org.autoschool.Steno`. The current app id is
+`dev.aerosol.Steno`. Close the old app, then run:
+
+```bash
+./packaging/flatpak/migrate-app-id.sh
+```
+
+The script copies `~/.var/app/org.autoschool.Steno/config` and `data` into
+`~/.var/app/dev.aerosol.Steno`, rewrites model and engine paths in
+`config.json`, moves `~/.config/autostart/org.autoschool.Steno.desktop` to
+`dev.aerosol.Steno.desktop`, and refuses to run while the old app is open.
+`install.sh` runs it automatically before installing the new bundle.
+Update any manual Hyprland autostart line copied from Settings to
+`flatpak run dev.aerosol.Steno`. Runtime hotkey binds are session-scoped and
+clear when the old app closes.
+
+After verifying the new app has config, models, meetings and notes, remove
+the old app and its leftover data:
+
+```bash
+flatpak uninstall --user --delete-data org.autoschool.Steno
+```
+
 ## Build a single-file bundle
 
 From the repo root on a build machine:
@@ -40,13 +65,13 @@ runtime requirements). From the repo root:
 ```bash
 flatpak run org.flatpak.Builder \
   --force-clean --user --install --install-deps-from=flathub \
-  build-flatpak packaging/flatpak/org.autoschool.Steno.yml
+  build-flatpak packaging/flatpak/dev.aerosol.Steno.yml
 ```
 
 Run it:
 
 ```bash
-flatpak run org.autoschool.Steno
+flatpak run dev.aerosol.Steno
 ```
 
 ## Hyprland setup
@@ -58,12 +83,12 @@ the hotkey in Settings > Dictation and click Apply.
 
 To start the app at login, add the autostart line shown in Settings >
 Dictation to your Hyprland config, create
-`~/.config/autostart/org.autoschool.Steno.desktop` with
-`Exec=flatpak run org.autoschool.Steno` (the sandbox cannot write host
+`~/.config/autostart/dev.aerosol.Steno.desktop` with
+`Exec=flatpak run dev.aerosol.Steno` (the sandbox cannot write host
 config), or run:
 
 ```bash
-flatpak run --command=steno org.autoschool.Steno hotkey --install
+flatpak run --command=steno dev.aerosol.Steno hotkey --install
 ```
 
 which binds the hotkey for the current session and prints the optional
@@ -71,8 +96,8 @@ autostart line.
 
 ## What is where
 
-- Config: `~/.var/app/org.autoschool.Steno/config/steno/config.json`
-- Models: `~/.var/app/org.autoschool.Steno/data/steno/models/`
+- Config: `~/.var/app/dev.aerosol.Steno/config/steno/config.json`
+- Models: `~/.var/app/dev.aerosol.Steno/data/steno/models/`
 - Runtime socket/log: sandbox `$XDG_RUNTIME_DIR/steno/`
 
 The paste chord uses Hyprland IPC (`STENO_CHORD=compositor` by default in
