@@ -346,6 +346,11 @@ button.ghost:hover { color: var(--text); border-color: rgba(255, 255, 255, 0.2);
   top: calc(100% + 8px);
   bottom: auto;
 }
+.info-tip.lines::after {
+  white-space: pre-line;
+  line-height: 1.55;
+  padding: 10px 12px;
+}
 button.ghost.active {
   color: var(--accent);
   border-color: var(--accent-dim);
