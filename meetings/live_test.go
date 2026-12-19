@@ -67,3 +67,27 @@ func TestLiveChannelStableTailCommits(t *testing.T) {
 		t.Fatalf("committed times = %+v", live.Committed()[0])
 	}
 }
+
+func TestLiveChannelSegmentsAndMerge(t *testing.T) {
+	tx := &seqTx{texts: []string{"first long chunk", "second tail"}}
+	live := NewLiveChannel(ChannelOther, 16000, TranscribeOptions{Model: "parakeet"})
+	live.Feed(tonePCM(14))
+	if _, _, err := live.Tick(context.Background(), tx); err != nil {
+		t.Fatal(err)
+	}
+	segs := live.Segments()
+	if len(segs) != 2 || segs[0].Text != "first long chunk" || segs[0].Provisional ||
+		segs[1].Text != "second tail" || !segs[1].Provisional {
+		t.Fatalf("segments = %+v", segs)
+	}
+	if segs[0].Channel != ChannelOther || segs[1].T0Ms <= 0 {
+		t.Fatalf("segment metadata = %+v", segs)
+	}
+	merged := MergeLiveSegments(
+		[]LiveSegment{{Channel: ChannelOther, T0Ms: 5000, Text: "other later"}},
+		[]LiveSegment{{Channel: ChannelMe, T0Ms: 1000, Text: "me first"}, {Channel: ChannelOther, T0Ms: 3000, Text: "other next"}},
+	)
+	if len(merged) != 3 || merged[0].Text != "me first" || merged[1].Text != "other next" || merged[2].Text != "other later" {
+		t.Fatalf("merged = %+v", merged)
+	}
+}

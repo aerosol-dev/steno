@@ -1,14 +1,17 @@
 package meetings
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"steno/audio"
+	"steno/store"
 )
 
 // SessionDir is where a meeting's audio files live under the per-OS data
@@ -158,4 +161,34 @@ func (a *SessionAudio) Discard() error {
 	cerr := a.Close()
 	rerr := os.RemoveAll(a.Dir)
 	return errors.Join(cerr, rerr)
+}
+
+// RemoveSessionAudio deletes a session's saved WAV files after final
+// transcription succeeds and clears the audio paths on the session row.
+// Device names stay recorded for metadata. Missing files are ignored.
+func RemoveSessionAudio(ctx context.Context, st *store.Store, sessionID string) error {
+	if st == nil {
+		return errors.New("meetings: nil store")
+	}
+	detail, err := st.GetSession(ctx, sessionID)
+	if err != nil {
+		return err
+	}
+	var errs []error
+	for _, p := range []string{detail.AudioMic, detail.AudioSystem} {
+		if strings.TrimSpace(p) == "" {
+			continue
+		}
+		if err := os.Remove(p); err != nil && !os.IsNotExist(err) {
+			errs = append(errs, err)
+			continue
+		}
+		// Remove the per-session directory if it is now empty; ignore
+		// failures for custom out-dirs that contain other files.
+		_ = os.Remove(filepath.Dir(p))
+	}
+	if err := st.SetSessionAudio(ctx, sessionID, detail.MicDevice, detail.SystemDevice, "", ""); err != nil {
+		errs = append(errs, err)
+	}
+	return errors.Join(errs...)
 }

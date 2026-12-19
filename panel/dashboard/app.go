@@ -755,17 +755,18 @@ type meetingPreview struct {
 	micBuf, systemBuf bytes.Buffer
 	wg                sync.WaitGroup
 
-	liveStop   chan struct{}
-	liveDone   chan struct{}
-	liveCancel context.CancelFunc
-	liveOnce   sync.Once
-	engMu      sync.Mutex
-	eng        steno.Engine
-	tx         steno.Transcriber
-	decodeMu   sync.Mutex
-	liveTextMu sync.Mutex
-	liveMic    string
-	liveSystem string
+	liveStop     chan struct{}
+	liveDone     chan struct{}
+	liveCancel   context.CancelFunc
+	liveOnce     sync.Once
+	engMu        sync.Mutex
+	eng          steno.Engine
+	tx           steno.Transcriber
+	decodeMu     sync.Mutex
+	liveTextMu   sync.Mutex
+	liveMic      string
+	liveSystem   string
+	liveSegments []meetings.LiveSegment
 }
 
 func (mp *meetingPreview) stopLive() {
@@ -808,15 +809,16 @@ func (mp *meetingPreview) writeAudio(channel string, pcm []byte) error {
 
 // MeetingPreviewState is what the Meetings page renders while idle/recording.
 type MeetingPreviewState struct {
-	Recording        bool   `json:"recording"`
-	SessionID        string `json:"sessionId,omitempty"`
-	Title            string `json:"title,omitempty"`
-	MicrophoneDevice string `json:"microphoneDevice,omitempty"`
-	SystemDevice     string `json:"systemDevice,omitempty"`
-	StartedAtMillis  int64  `json:"startedAtMillis,omitempty"`
-	MicText          string `json:"micText,omitempty"`
-	SystemText       string `json:"systemText,omitempty"`
-	Error            string `json:"error,omitempty"`
+	Recording        bool                   `json:"recording"`
+	SessionID        string                 `json:"sessionId,omitempty"`
+	Title            string                 `json:"title,omitempty"`
+	MicrophoneDevice string                 `json:"microphoneDevice,omitempty"`
+	SystemDevice     string                 `json:"systemDevice,omitempty"`
+	StartedAtMillis  int64                  `json:"startedAtMillis,omitempty"`
+	MicText          string                 `json:"micText,omitempty"`
+	SystemText       string                 `json:"systemText,omitempty"`
+	Segments         []meetings.LiveSegment `json:"segments,omitempty"`
+	Error            string                 `json:"error,omitempty"`
 }
 
 // MeetingSaveResult is returned by StopMeeting and RetryMeetingTranscribe.
@@ -834,6 +836,7 @@ func (a *App) meetingPreviewStateLocked() MeetingPreviewState {
 		mp := a.meeting
 		mp.liveTextMu.Lock()
 		mic, sys := mp.liveMic, mp.liveSystem
+		segs := append([]meetings.LiveSegment(nil), mp.liveSegments...)
 		mp.liveTextMu.Unlock()
 		return MeetingPreviewState{
 			Recording:        true,
@@ -844,6 +847,7 @@ func (a *App) meetingPreviewStateLocked() MeetingPreviewState {
 			StartedAtMillis:  mp.start.UnixMilli(),
 			MicText:          mic,
 			SystemText:       sys,
+			Segments:         segs,
 		}
 	}
 	st := MeetingPreviewState{}
@@ -992,12 +996,12 @@ func (a *App) runMeetingLive(mp *meetingPreview, liveCtx context.Context) {
 	defer close(mp.liveDone)
 	cfg, err := config.Load("")
 	if err != nil {
-		a.emitMeetingLive("", "", err.Error())
+		a.emitMeetingLive("", "", nil, err.Error())
 		return
 	}
 	eng, err := engines.BuildMeetings(cfg)
 	if err != nil {
-		a.emitMeetingLive("", "", err.Error())
+		a.emitMeetingLive("", "", nil, err.Error())
 		return
 	}
 	loadCtx, loadCancel := context.WithTimeout(liveCtx, 120*time.Second)
@@ -1005,7 +1009,7 @@ func (a *App) runMeetingLive(mp *meetingPreview, liveCtx context.Context) {
 	loadCancel()
 	if err != nil {
 		if liveCtx.Err() == nil {
-			a.emitMeetingLive("", "", "engine load: "+err.Error())
+			a.emitMeetingLive("", "", nil, "engine load: "+err.Error())
 		}
 		return
 	}
@@ -1075,19 +1079,21 @@ func (a *App) runMeetingLive(mp *meetingPreview, liveCtx context.Context) {
 				}
 				sysText = sysLive.Snapshot()
 			}
+			merged := meetings.MergeLiveSegments(micLive.Segments(), sysLive.Segments())
 			mp.liveTextMu.Lock()
 			mp.liveMic, mp.liveSystem = micText, sysText
+			mp.liveSegments = merged
 			mp.liveTextMu.Unlock()
-			a.emitMeetingLive(micText, sysText, "")
+			a.emitMeetingLive(micText, sysText, merged, "")
 		}
 	}
 }
 
-func (a *App) emitMeetingLive(mic, system, errMsg string) {
+func (a *App) emitMeetingLive(mic, system string, segments []meetings.LiveSegment, errMsg string) {
 	if a.ctx == nil {
 		return
 	}
-	payload := map[string]any{"micText": mic, "systemText": system}
+	payload := map[string]any{"micText": mic, "systemText": system, "segments": segments}
 	if errMsg != "" {
 		payload["error"] = errMsg
 	}
@@ -1275,8 +1281,12 @@ func (a *App) StopMeeting() MeetingSaveResult {
 	if err != nil {
 		return a.failTranscription(st, ctx, mp, segs, err)
 	}
+	cleanupErr := meetings.RemoveSessionAudio(ctx, st, mp.sessionID)
 	detail := detailPointer(st, ctx, mp.sessionID)
 	res := MeetingSaveResult{SessionID: mp.sessionID, Segments: len(segs)}
+	if cleanupErr != nil {
+		res.Error = "transcript saved, audio cleanup failed: " + cleanupErr.Error()
+	}
 	if detail != nil {
 		res.MicText = sessionChannelText(*detail, store.ChannelMe)
 		res.SystemText = sessionChannelText(*detail, store.ChannelOther)

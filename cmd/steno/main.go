@@ -977,6 +977,9 @@ func transcribeSessionFromStore(ctx context.Context, st *store.Store, sessionID 
 		}
 		fmt.Printf("[%s] %s\n", label, strings.Join(parts, " "))
 	}
+	if err := meetings.RemoveSessionAudio(ctx, st, sessionID); err != nil {
+		return fmt.Errorf("transcript saved, audio cleanup failed: %w", err)
+	}
 	return nil
 }
 

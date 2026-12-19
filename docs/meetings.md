@@ -1,3 +1,126 @@
+# Meetings (Phase 2) - local-first capture + auto-school later
+
+Meetings are the core of the **auto-school-recorder v2** role: capture a
+lecture or meeting locally, transcribe it with channel-based speaker labels
+(`me` = microphone, `other` = system loopback), keep everything on disk,
+and submit derived transcript/notes to auto-school when the user configures
+an ingest connection.
+
+## Local-first, auto-school later
+
+- **Source of truth is local.** The SQLite session store
+  (`<data dir>/steno.db`, per OS) and temporary audio files
+  (`<data dir>/meetings/<session-id>/{mic,system}.wav`) are written
+  without any network or login. Capture and local ASR must work offline.
+- **Auto-school auth is a later seam, not a dependency of capture.** The
+  Ingest v2 client will be an optional outbound layer: per-user ingest token
+  resolved at call time from `key_env`/OS keyring (same pattern as LLM
+  cleanup keys), idempotent requests, resumable `pending-uploads.jsonl`
+  queue. Managed auth/provisioning can plug into that seam later without
+  changing local storage.
+- **Derived-first**: `POST /api/ingest/session` ships transcript, notes and
+  timeline; media shipping is optional per session. Failures queue locally
+  and replay; all server ops are idempotent upserts.
+
+## Local data model (v1 schema)
+
+`store/` package (pure-Go `modernc.org/sqlite`):
+
+- `sessions`: `id`, `kind` (`meeting` or `dictation`), `title`,
+  `started_at`/`ended_at` (Unix ms), `duration_ms`, `status`
+  (`recording`/`completed`/`failed`), `mic_device`, `system_device`,
+  `audio_mic`, `audio_system`, `notes`.
+- `segments`: `id`, `session_id` (FK cascade), `channel` (`me`/`other`),
+  `t0_ms`, `t1_ms`, `text`, `raw_text`, `model`, `created_at`.
+- Indexes on `(session_id, t0_ms, id)` and `started_at DESC`.
+
+Dictation history stays deferred; later dictations can be inserted as
+`kind = 'dictation'` sessions using the same channel/segment tables.
+
+## Capture
+
+`meetings/` starts both channels with the shared `audio` facade and stops
+them into mono 16 kHz s16le PCM:
+
+- **Mic (`me`)**: default source, or configured `meetings.microphone_device`.
+  Settings > Meetings lists input sources via `pactl -f json list sources`
+  (monitor sources filtered out, default marked) with "Default microphone"
+  first. The Meetings dashboard page and CLI `meet capture` use it.
+- **System loopback (`other`)**: Pulse/PipeWire monitor source. Default is
+  the current output sink's `.monitor`, resolved with `pactl get-default-sink`.
+  Config can pin a specific monitor source:
+
+  ```json
+  "meetings": { "system_audio_device": "alsa_output.usb-...monitor" }
+  ```
+
+  Dashboard **Settings > Meetings** lists output devices (via
+  `pactl -f json list sinks`, default marked) with a "Default output"
+  choice. The selector shows output device descriptions and stores the
+  monitor source id.
+- **Tool selection / monitor capture**: microphone capture uses
+  `pw-record`. For a `.monitor` target, `commandFor` converts
+  `<sink>.monitor` -> sink node `<sink>` and adds
+  `--properties stream.capture.sink=true` to `pw-record` (PipeWire's native
+  sink capture). This streams continuously, silence included, so timestamps
+  stay aligned; passing `.monitor` directly to `pw-record --target` falls
+  back to the default source, and `parec` on a suspended monitor drops
+  silent frames. `parec` remains the fallback only when `pw-record` is
+  absent.
+- **Streaming to disk (dashboard)**: `meetings.OpenSessionAudio` opens
+  `mic.wav` and `system.wav`, and `audio.WAVWriter` appends PCM chunks,
+  patching the RIFF/data size fields after every chunk so a crash still
+  leaves valid partial WAVs. The session row is created at Start with
+  `status = recording` and audio paths, then finalized on Stop. Saved WAVs
+  are temporary: after final transcription succeeds (dashboard or CLI),
+  `meetings.RemoveSessionAudio` deletes both WAV files and clears the audio
+  paths on the session row. Failed transcription keeps the WAVs so Retry
+  transcription can decode them.
+
+CLI:
+
+```bash
+./bin/steno meet capture -duration 5s -title "Test lecture"
+```
+
+Writes both WAVs under `<data dir>/meetings/<session-id>/`, a completed
+session row, then runs final-pass ASR unless `-transcribe=false`.
+
+## Final-pass chunked ASR
+
+One engine for everything: **Parakeet** (`asr.dictation` and `asr.meetings`
+default `parakeet`). Whisper support stays available in code/config for
+later comparison, not the default.
+
+Per channel, `meetings.TranscribeChannel`:
+
+1. Shared `vad/` package (also used by `live/`): 20ms frame RMS, adaptive
+   threshold `max(0.006, p10(10s) × vad_sensitivity)`, voiced runs padded
+   160ms and merged under 500ms gaps, minimum 8 voiced frames, spans
+   returned as byte ranges.
+2. Low-energy guard: skip a window unless `vad.HasSpeechEnergy` finds at
+   least `MinVoicedFrames` (8 x 20ms = 160ms) frames above
+   `vad.MinSpeechPeak` (0.020). Ambient noise bursts pass the 0.006 adaptive
+   floor and Parakeet decodes them as "Yeah."/"Thank you."; real speech
+   peaks measured 0.05-0.27. This dropped a false `[me] Yeah.` on a silent
+   mic during testing and a silent null-sink run produced 0 segments.
+3. Split each speech span into overlapping windows: max 10s, 1s overlap.
+   Decode with Parakeet; strip normalized opening words that repeat the
+   previous window's tail (up to 12 words); assign contiguous timestamps
+   covering fresh audio only.
+4. Store segments transactionally with `store.ReplaceSegments` (final pass
+   replaces any provisional live segments later). Channel label is the
+   capture channel; no diarization model.
+
+`meetings.TranscribeSession` reads the saved WAVs, runs the final pass over
+both channels and stores the segments. CLI re-run on a saved session:
+
+```bash
+./bin/steno meet transcribe -session <id> [-db path]
+```
+
+Output prints `[me] ...` and `[other] ...` joined transcript lines.
+
 ## Dashboard Meetings page (saved sessions)
 
 Sidebar **Meetings** records, saves and lists local meetings:
@@ -14,31 +137,36 @@ Sidebar **Meetings** records, saves and lists local meetings:
   commits finished chunks (all but the newest chunk), holds the newest as a
   provisional tail, and commits a single-segment tail once it is identical
   across ticks or followed by ~0.8s silence. It emits `meeting-live` text
-  updates (committed + tail), serialized by a transcriber mutex. Live
-  preview text never goes into SQLite.
+  and `segments` updates (channel, t0/t1 ms, text, provisional flag)
+  serialized by a transcriber mutex. Live preview text never goes into
+  SQLite. `meetings.MergeLiveSegments` merges both channels in elapsed-time
+  order.
+- **Live timeline**: the live provisional transcript uses the same
+  chronological timeline style as the saved meeting, one row per segment
+  with channel badge (`Me`/`Other`), elapsed timestamp and text. The newest
+  uncommitted tail renders subtly provisional.
 - **Stop & save** finalizes the WAV headers, marks the session completed,
   runs the final-pass ASR over the stored WAVs (`meetings.TranscribeSession`
-  + `store.ReplaceSegments`) and returns the stored segments. On ASR failure
-  the audio and row stay saved with `status = failed`, and the page offers
+  + `store.ReplaceSegments`), deletes the temporary WAVs via
+  `RemoveSessionAudio`, and returns the stored segments. On ASR failure the
+  audio and row stay saved with `status = failed`, and the page offers
   **Retry transcription**.
 - **Saved meetings** lists meetings newest first. Selecting one opens the
-  detail card: metadata, mic/system audio players, chronological transcript
-  timeline with channel badges/timestamps, retry when failed, and delete
-  (removes the row, cascaded segments, and audio directory).
-- **Audio playback** is served by the dashboard's Wails AssetServer
-  middleware at `/meeting-audio/<session-id>/{mic,system}.wav`; it only
-  resolves files recorded on a known meeting row and supports HTTP range
-  requests for seeking.
+  detail card: metadata, chronological transcript timeline with channel
+  badges/timestamps, retry when failed, and delete (removes the row and
+  cascaded segments). Audio players are intentionally absent since WAVs
+  are removed after transcription.
 - **Crash/shutdown recovery**: closing the app while recording finalizes
   the WAVs and marks the session failed so it can be retried. On startup,
   leftover `recording` meeting rows are marked failed with duration derived
   from the WAV data size. Per-chunk header patching keeps partial audio
   readable.
 - Manual backend test verified: recording row + growing WAVs while live,
-  final transcript segments in SQLite, WAV round-trip, audio middleware,
-  list/get, failed retry to completed, delete row + audio dir, and stale
-  recording recovery. LiveChannel has unit tests for incremental window
-  offsets, committed segments and stable-tail commit.
+  live timeline segments from `MeetingPreviewState`, final transcript
+  segments in SQLite, WAV cleanup after transcription, list/get, failed
+  retry to completed, delete row + audio dir, and stale recording recovery.
+  LiveChannel has unit tests for incremental window offsets, committed
+  segments, live timeline merge and stable-tail commit.
 
 ## Next in Phase 2
 

@@ -2,8 +2,6 @@ package main
 
 import (
 	"context"
-	"errors"
-	"net/http"
 	"os"
 	"strings"
 	"time"
@@ -227,8 +225,12 @@ func (a *App) RetryMeetingTranscribe(id string) MeetingSaveResult {
 		res.Detail = detailPointer(st, ctx, id)
 		return res
 	}
+	cleanupErr := meetings.RemoveSessionAudio(ctx, st, id)
 	detailPtr := detailPointer(st, ctx, id)
 	res := MeetingSaveResult{SessionID: id, Segments: len(segs), Detail: detailPtr}
+	if cleanupErr != nil {
+		res.Error = "transcript saved, audio cleanup failed: " + cleanupErr.Error()
+	}
 	if detailPtr != nil {
 		res.MicText = sessionChannelText(*detailPtr, store.ChannelMe)
 		res.SystemText = sessionChannelText(*detailPtr, store.ChannelOther)
@@ -247,59 +249,4 @@ func sessionChannelText(detail store.SessionDetail, ch store.Channel) string {
 		}
 	}
 	return strings.Join(parts, " ")
-}
-
-// audioMiddleware serves saved meeting WAVs to the webview for HTML audio
-// playback. Only known meeting sessions and the mic/system files stored
-// on their row are reachable.
-func (a *App) audioMiddleware(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !strings.HasPrefix(r.URL.Path, "/meeting-audio/") {
-			next.ServeHTTP(w, r)
-			return
-		}
-		if r.Method != http.MethodGet && r.Method != http.MethodHead {
-			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-			return
-		}
-		rest := strings.TrimPrefix(r.URL.Path, "/meeting-audio/")
-		parts := strings.Split(rest, "/")
-		if len(parts) != 2 || parts[0] == "" || (parts[1] != "mic.wav" && parts[1] != "system.wav") {
-			http.NotFound(w, r)
-			return
-		}
-		path, err := a.meetingAudioPath(r.Context(), parts[0], parts[1])
-		if err != nil {
-			http.NotFound(w, r)
-			return
-		}
-		w.Header().Set("Cache-Control", "no-store")
-		http.ServeFile(w, r, path)
-	})
-}
-
-func (a *App) meetingAudioPath(ctx context.Context, id, file string) (string, error) {
-	st, err := a.openStore()
-	if err != nil {
-		return "", err
-	}
-	detail, err := st.GetSession(ctx, id)
-	if err != nil {
-		return "", err
-	}
-	if detail.Kind != store.KindMeeting {
-		return "", errors.New("not a meeting")
-	}
-	path := detail.AudioMic
-	if file == "system.wav" {
-		path = detail.AudioSystem
-	}
-	if strings.TrimSpace(path) == "" {
-		return "", errors.New("no audio file")
-	}
-	info, err := os.Stat(path)
-	if err != nil || info.IsDir() || info.Size() <= 44 {
-		return "", errors.New("audio file unavailable")
-	}
-	return path, nil
 }

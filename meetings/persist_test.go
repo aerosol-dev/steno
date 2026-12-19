@@ -143,3 +143,60 @@ func TestStreamingCaptureToTranscribedSession(t *testing.T) {
 		t.Fatalf("detail = %+v", detail)
 	}
 }
+
+func TestRemoveSessionAudioDeletesFilesAndClearsPaths(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = st.Close() }()
+	sess, err := st.CreateSession(ctx, store.Session{
+		Title:        "cleanup",
+		Kind:         store.KindMeeting,
+		MicDevice:    "mic-1",
+		SystemDevice: "sink.monitor",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dataDir := t.TempDir()
+	sa, err := OpenSessionAudio(dataDir, sess.ID, 16000, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := sa.WriteMic(tonePCM(0.1)); err != nil {
+		t.Fatal(err)
+	}
+	if err := sa.WriteSystem(tonePCM(0.1)); err != nil {
+		t.Fatal(err)
+	}
+	if err := sa.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SetSessionAudio(ctx, sess.ID, "mic-1", "sink.monitor", sa.MicPath, sa.SystemPath); err != nil {
+		t.Fatal(err)
+	}
+	if err := RemoveSessionAudio(ctx, st, sess.ID); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{sa.MicPath, sa.SystemPath} {
+		if _, err := os.Stat(p); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("%s still exists: %v", p, err)
+		}
+	}
+	if _, err := os.Stat(sa.Dir); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("session dir still exists: %v", err)
+	}
+	got, err := st.GetSession(ctx, sess.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.AudioMic != "" || got.AudioSystem != "" || got.MicDevice != "mic-1" || got.SystemDevice != "sink.monitor" {
+		t.Fatalf("session after cleanup = %+v", got)
+	}
+	// Idempotent: no files/paths left.
+	if err := RemoveSessionAudio(ctx, st, sess.ID); err != nil {
+		t.Fatal(err)
+	}
+}

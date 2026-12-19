@@ -64,9 +64,11 @@ disk via `audio.WAVWriter` while showing per-channel RMS meters
 (`meeting-level`) and an incremental provisional live pass every ~1s
 (`meetings.LiveChannel`); Stop & save finalizes audio, runs the final
 Parakeet pass over the stored WAVs into segments, and shows the saved
-meeting with audio playback, transcript timeline, retry transcription and
-delete. Microphone and system audio are both selectable in Settings >
-Meetings. Next: live cleanup, notes, Ingest v2 client/queue. Local-first is the rule: capture/transcription never require
+meeting with transcript timeline, retry transcription and delete. Live
+preview uses the same chronological timeline style. Temporary WAVs are
+deleted after final transcription succeeds; failed transcription keeps
+them for retry. Microphone and system audio are both selectable in
+Settings > Meetings. Next: live cleanup, notes, Ingest v2 client/queue. Local-first is the rule: capture/transcription never require
 network or login; auto-school auth/ingest is an optional outbound seam later
 (per-user token from env/keyring, idempotent queue). See
 [docs/meetings.md](docs/meetings.md).
@@ -104,9 +106,10 @@ steno.svg is the icon, bar window rule float+pin.
   Meetings, Advanced, Danger zone), and Soon placeholders (History,
   Agents). Active Meetings page records + saves sessions: title, Start
   meeting / Stop & save, per-channel activity meters (`meeting-level`),
-  live provisional transcript text (`meeting-live`, incremental
+  live chronological timeline (`meeting-live`, incremental
   `meetings.LiveChannel` every ~1s), saved meetings list, detail view with
-  mic/system audio players + transcript timeline + retry/delete.
+  transcript timeline + retry/delete. Temporary WAVs are removed after
+  transcription succeeds; failed transcription keeps them for retry.
   Home has a Dictation card: resident status pill, on/off toggle for the
   resident bar, hotkey keycaps, "Open dictation bar" button. Settings
   cards: LLM cleanup (toggle, Base URL, model dropdown fetched from
@@ -170,9 +173,10 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   Parakeet ASR into channel-labelled segments working (`store/`, `vad/`,
   `meetings/`, `steno meet capture` / `meet transcribe`), Settings >
   Meetings mic/system device pickers, and the Meetings dashboard page with
-  streaming-to-disk capture, saved list/detail, audio playback, retry and
-  delete (see [docs/meetings.md](docs/meetings.md)); next live cleanup,
-  notes, then optional outbound Ingest v2 (`POST /api/ingest/session`) +
+  streaming-to-disk capture, live timeline preview, saved list/detail,
+  retry and delete; WAVs are deleted after transcription succeeds (see
+  [docs/meetings.md](docs/meetings.md)); next live cleanup, notes, then
+  optional outbound Ingest v2 (`POST /api/ingest/session`) +
   resumable `pending-uploads.jsonl` queue and auto-school auth seam (token
   from env/keyring; local-first, capture/ASR never require login/network);
   recorder v1 untouched until this passes.
@@ -266,11 +270,11 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   window title "steno", floating window rule, no fixed size so maximize/fullscreen works): sidebar
   modules = Home (Dictation: resident toggle, hotkey keycaps, "Open
   dictation bar") / Meetings (saved local meetings: streaming start/stop,
-  live meters + transcript, saved list/detail, audio playback, retry,
-  delete) / Settings
+  live meters + timeline transcript, saved list/detail, retry, delete;
+  temp WAVs removed after transcription) / Settings
   (anchor sub-nav + Cleanup, Dictation, Meetings, Advanced, Danger zone
   cards) / Soon placeholders (History, Agents). Startup warms the resident
-  bar hidden and Shutdown stops it (and cancels active meeting preview);
+  bar hidden and Shutdown stops it (and finalizes active meeting capture);
   `State()` / `SetDictation(on)` / `OpenDictationBar()` manage the bar.
   Settings bindings: `LoadSettings()` (never returns secrets, only
   `keyStored` + env), `SaveCleanup`, `SaveDictation` (restarts bar on
@@ -280,8 +284,9 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   WAVs to disk, creates recording row, incremental LiveChannel live loop
   ~1s emitting `meeting-live`, final pass stores segments; `meeting-level`
   events), `ListMeetings(limit)` / `GetMeeting(id)` / `DeleteMeeting(id)` /
-  `RetryMeetingTranscribe(id)`; Wails AssetServer middleware serves
-  `/meeting-audio/<id>/{mic,system}.wav` for `<audio>` playback;
+  `RetryMeetingTranscribe(id)`;
+  saved WAVs removed via `meetings.RemoveSessionAudio` after final
+  transcription succeeds;
   `SaveAdvanced`, `SaveDanger`, `ApplyHotkey`
   (saves config + runtime bind in Flatpak; on host runs sibling
   `steno hotkey --install`), `DownloadModel`/`DeleteModel`, `FetchModels`
@@ -324,7 +329,8 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   segments, stable-tail commit, byte offsets; `TranscribeSession` reads
   WAVs via `audio.ReadWAVFile` and stores segments transactionally;
   `persist.go`: `SessionDir`, `DefaultTitle`, `OpenSessionAudio`
-  streaming WAV writers with `WriteMic`/`WriteSystem`/`Close`/`Discard`). CLI
+  streaming WAV writers with `WriteMic`/`WriteSystem`/`Close`/`Discard`,
+  `RemoveSessionAudio` cleanup after final transcription). CLI
   `steno meet capture` writes both WAVs, session row, then ASR; `meet
   transcribe -session <id>` re-runs it.
 - `audio/sources*` - `DefaultSystemSource` (default sink `.monitor` via
@@ -473,9 +479,10 @@ and [docs/research/overlay-dictation-architecture.md](docs/research/overlay-dict
   (`steno meet capture`, see [docs/meetings.md](docs/meetings.md)) with
   final-pass chunked Parakeet ASR, Settings > Meetings microphone +
   system-audio pickers, and the Meetings page with streaming-to-disk
-  capture, saved sessions list/detail, audio playback, retry and delete
-  (see [docs/meetings.md](docs/meetings.md)); next live cleanup, notes,
-  Ingest v2 seam, then Agents.
+  capture, live timeline preview, saved sessions list/detail, retry and
+  delete; WAVs are removed after transcription succeeds (see
+  [docs/meetings.md](docs/meetings.md)); next live cleanup, notes, Ingest
+  v2 seam, then Agents.
 - **Cleanup follow-ups**: prompt tuning after real use, a filler-only
   toggle separate from LLM cleanup if still wanted, full multi-profile UI
   when a second feature (meeting notes) needs its own profile. Base

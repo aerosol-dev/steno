@@ -843,12 +843,24 @@ function clearMeetingMeters() {
   setMeter('other', 0);
 }
 
-function setMeetingText(channel, text, emptyFallback) {
-  const el = channel === 'me' ? $('meText') : $('otherText');
-  if (!el) return;
-  const value = (text || '').trim();
-  el.textContent = value || emptyFallback || 'No transcript yet';
-  el.classList.toggle('empty', !value);
+function renderMeetingTimeline(containerID, segments, emptyText) {
+  const box = $(containerID);
+  if (!box) return;
+  box.innerHTML = '';
+  const list = segments || [];
+  if (!list.length) {
+    box.append(el('p', 'hint', emptyText || 'No transcript yet'));
+    return;
+  }
+  list.forEach((seg) => {
+    const row = el('div', 'meeting-seg' + (seg.provisional ? ' provisional' : ''));
+    const channel = seg.channel === 'me' ? 'me' : 'other';
+    const badge = el('span', 'seg-channel' + (channel === 'other' ? ' other' : ''), channel === 'me' ? 'Me' : 'Other');
+    const time = el('span', 'seg-time', fmtMeetingTime(seg.t0Ms || 0));
+    const text = el('span', 'seg-text', seg.text || '');
+    row.append(badge, time, text);
+    box.append(row);
+  });
 }
 
 function renderMeetingState(st) {
@@ -891,8 +903,9 @@ function renderMeetingState(st) {
     setStatus($('meetingStatus'), st.error, 'err');
   }
   if (rec) {
-    setMeetingText('me', (st && st.micText) || '', 'listening...');
-    setMeetingText('other', (st && st.systemText) || '', 'listening...');
+    renderMeetingTimeline('meetingLiveTimeline', (st && st.segments) || [], 'Listening... transcript appears as you speak.');
+  } else {
+    renderMeetingTimeline('meetingLiveTimeline', [], 'Transcript appears here while recording.');
   }
 }
 
@@ -909,8 +922,7 @@ async function startMeeting() {
   $('meetingStart').disabled = true;
   setStatus($('meetingStatus'), 'starting capture...');
   clearMeetingMeters();
-  setMeetingText('me', '', 'listening...');
-  setMeetingText('other', '', 'listening...');
+  renderMeetingTimeline('meetingLiveTimeline', [], 'Listening... transcript appears as you speak.');
   $('meetingElapsed').textContent = '00:00';
   try {
     const st = await window.go.main.App.StartMeeting($('meetingTitle').value || '');
@@ -938,13 +950,12 @@ async function stopMeeting() {
     const res = await window.go.main.App.StopMeeting();
     await refreshMeetingState();
     await refreshMeetingsList();
+    renderMeetingTimeline('meetingLiveTimeline', [], res.error ? 'Stopped - see saved meeting below.' : 'Meeting saved - transcript below.');
     if (res.error) {
       setStatus($('meetingStatus'), res.error, 'err');
       if (res.sessionId) await selectMeeting(res.sessionId);
       return;
     }
-    setMeetingText('me', res.micText, '(no speech)');
-    setMeetingText('other', res.systemText, '(no speech)');
     setStatus($('meetingStatus'), 'saved - ' + res.segments + ' segment(s)', 'ok');
     $('meetingTitle').value = '';
     if (res.sessionId) await selectMeeting(res.sessionId);
@@ -1012,27 +1023,6 @@ async function selectMeeting(id) {
   }
 }
 
-function setMeetingAudio(audioID, wrapID, detail, channel) {
-  const audio = $(audioID);
-  const wrap = $(wrapID);
-  const path = channel === 'mic' ? detail.audioMic : detail.audioSystem;
-  if (!path) {
-    wrap.classList.add('hidden');
-    audio.pause();
-    audio.removeAttribute('src');
-    audio.dataset.url = '';
-    audio.load();
-    return;
-  }
-  wrap.classList.remove('hidden');
-  const url = '/meeting-audio/' + encodeURIComponent(detail.id) + '/' + channel + '.wav';
-  if (audio.dataset.url !== url) {
-    audio.dataset.url = url;
-    audio.src = url;
-    audio.load();
-  }
-}
-
 function renderMeetingDetail(detail) {
   if (!detail) return;
   selectedMeetingID = detail.id;
@@ -1049,27 +1039,11 @@ function renderMeetingDetail(detail) {
   $('meetingRetry').classList.toggle('hidden', detail.status !== 'failed');
   $('meetingRetry').disabled = false;
   resetDeleteArm();
-  setMeetingAudio('meetingMicAudio', 'meetingMicAudioWrap', detail, 'mic');
-  setMeetingAudio('meetingSystemAudio', 'meetingSystemAudioWrap', detail, 'system');
-
-  const box = $('meetingDetailTranscript');
-  box.innerHTML = '';
   const segs = detail.segments || [];
-  if (!segs.length) {
-    const msg = detail.status === 'failed'
-      ? 'No transcript yet - retry transcription after checking the audio.'
-      : 'No speech detected in this meeting.';
-    box.append(el('p', 'hint', msg));
-  } else {
-    segs.forEach((seg) => {
-      const row = el('div', 'meeting-seg');
-      const badge = el('span', 'seg-channel' + (seg.channel === 'other' ? ' other' : ''), seg.channel === 'me' ? 'Me' : 'Other');
-      const time = el('span', 'seg-time', fmtMeetingTime(seg.t0Ms || 0));
-      const text = el('span', 'seg-text', seg.text || '');
-      row.append(badge, time, text);
-      box.append(row);
-    });
-  }
+  const msg = detail.status === 'failed'
+    ? 'No transcript yet - retry transcription.'
+    : 'No speech detected in this meeting.';
+  renderMeetingTimeline('meetingDetailTranscript', segs, msg);
   setStatus($('meetingDetailStatus'), '');
   highlightMeetingItem();
 }
@@ -1142,8 +1116,7 @@ if (window.runtime && window.runtime.EventsOn) {
       setStatus($('meetingStatus'), 'live preview: ' + p.error, 'err');
       return;
     }
-    setMeetingText('me', p.micText || '', 'listening...');
-    setMeetingText('other', p.systemText || '', 'listening...');
+    renderMeetingTimeline('meetingLiveTimeline', p.segments || [], 'Listening...');
   });
 }
 

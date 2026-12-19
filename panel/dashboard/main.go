@@ -25,15 +25,12 @@ var assets embed.FS
 func main() {
 	app := NewApp()
 	err := wails.Run(&options.App{
-		Title:     "steno",
-		Width:     960,
-		Height:    660,
-		MinWidth:  760,
-		MinHeight: 520,
-		AssetServer: &assetserver.Options{
-			Assets:     assets,
-			Middleware: app.audioMiddleware,
-		},
+		Title:            "steno",
+		Width:            960,
+		Height:           660,
+		MinWidth:         760,
+		MinHeight:        520,
+		AssetServer:      &assetserver.Options{Assets: assets},
 		BackgroundColour: &options.RGBA{R: 13, G: 15, B: 19, A: 255},
 		OnStartup:        app.Startup,
 		OnShutdown:       app.Shutdown,

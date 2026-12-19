@@ -3,6 +3,7 @@ package meetings
 import (
 	"context"
 	"errors"
+	"sort"
 	"strings"
 	"time"
 
@@ -28,7 +29,19 @@ type LiveChannel struct {
 	committedEnd int
 	lastScanned  int
 	tail         string
+	tailSeg      *TranscribedSegment
 	tailStable   int
+}
+
+// LiveSegment is one dashboard timeline row during live preview: channel
+// label, elapsed time in ms and text. Provisional is true for the newest
+// uncommitted tail chunk.
+type LiveSegment struct {
+	Channel     Channel `json:"channel"`
+	T0Ms        int64   `json:"t0Ms"`
+	T1Ms        int64   `json:"t1Ms"`
+	Text        string  `json:"text"`
+	Provisional bool    `json:"provisional,omitempty"`
 }
 
 // NewLiveChannel creates incremental live state for one channel.
@@ -46,6 +59,56 @@ func (l *LiveChannel) Feed(pcm []byte) {
 		return
 	}
 	l.pcm = append(l.pcm, pcm...)
+}
+
+// Segments returns the live timeline for this channel: committed segments
+// followed by the provisional tail (if any).
+func (l *LiveChannel) Segments() []LiveSegment {
+	out := make([]LiveSegment, 0, len(l.committed)+1)
+	for _, s := range l.committed {
+		if strings.TrimSpace(s.Text) == "" {
+			continue
+		}
+		out = append(out, LiveSegment{
+			Channel: l.channel,
+			T0Ms:    max(0, s.T0.Milliseconds()),
+			T1Ms:    max(0, s.T1.Milliseconds()),
+			Text:    strings.TrimSpace(s.Text),
+		})
+	}
+	if l.tailSeg != nil && strings.TrimSpace(l.tail) != "" {
+		out = append(out, LiveSegment{
+			Channel:     l.channel,
+			T0Ms:        max(0, l.tailSeg.T0.Milliseconds()),
+			T1Ms:        max(0, l.tailSeg.T1.Milliseconds()),
+			Text:        strings.TrimSpace(l.tail),
+			Provisional: true,
+		})
+	}
+	return out
+}
+
+// MergeLiveSegments merges channel timelines in elapsed-time order so the
+// live preview looks like the saved transcript timeline.
+func MergeLiveSegments(lists ...[]LiveSegment) []LiveSegment {
+	total := 0
+	for _, list := range lists {
+		total += len(list)
+	}
+	out := make([]LiveSegment, 0, total)
+	for _, list := range lists {
+		out = append(out, list...)
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].T0Ms != out[j].T0Ms {
+			return out[i].T0Ms < out[j].T0Ms
+		}
+		if out[i].Channel != out[j].Channel {
+			return out[i].Channel < out[j].Channel
+		}
+		return false
+	})
+	return out
 }
 
 // Snapshot is the current full preview text (committed + provisional tail).
@@ -112,15 +175,19 @@ func (l *LiveChannel) Tick(ctx context.Context, tx steno.Transcriber) (string, i
 	}
 	if len(segs) == 0 {
 		l.tail = ""
+		l.tailSeg = nil
 		l.tailStable = 0
 		return l.Snapshot(), 0, nil
 	}
 	commitN := 0
 	var tail string
+	var tailSeg *TranscribedSegment
 	if len(segs) >= 2 {
 		// Everything but the newest chunk is stable enough to commit.
 		commitN = len(segs) - 1
 		tail = segs[len(segs)-1].Text
+		segCopy := segs[len(segs)-1]
+		tailSeg = &segCopy
 		l.tailStable = 0
 	} else {
 		// One speech chunk: hold it as a tail until identical across two
@@ -131,10 +198,13 @@ func (l *LiveChannel) Tick(ctx context.Context, tx steno.Transcriber) (string, i
 		} else {
 			l.tailStable = 0
 		}
+		segCopy := segs[0]
+		tailSeg = &segCopy
 		silenceBytes := len(l.pcm) - segs[0].T1Bytes
 		if l.tailStable >= 1 || silenceBytes >= byteRate*8/10 {
 			commitN = 1
 			tail = ""
+			tailSeg = nil
 			l.tailStable = 0
 		}
 	}
@@ -149,6 +219,7 @@ func (l *LiveChannel) Tick(ctx context.Context, tx steno.Transcriber) (string, i
 		}
 	}
 	l.tail = strings.TrimSpace(tail)
+	l.tailSeg = tailSeg
 	return l.Snapshot(), newCommitted, nil
 }
 
