@@ -53,10 +53,15 @@ func (a *App) recoverInterruptedMeetings() {
 		return
 	}
 	for _, sess := range sessions {
-		if sess.Status != store.StatusRecording {
+		if sess.Status == store.StatusRecording {
+			_ = st.EndSession(ctx, sess.ID, wavDurationMS(sess.AudioMic, sess.AudioSystem), store.StatusFailed)
 			continue
 		}
-		_ = st.EndSession(ctx, sess.ID, wavDurationMS(sess.AudioMic, sess.AudioSystem), store.StatusFailed)
+		// Completed meetings from older builds may still have WAVs on disk;
+		// retryable failed sessions keep theirs until transcription succeeds.
+		if sess.Status == store.StatusCompleted && (sess.AudioMic != "" || sess.AudioSystem != "") {
+			_ = meetings.RemoveSessionAudio(ctx, st, sess.ID)
+		}
 	}
 }
 
