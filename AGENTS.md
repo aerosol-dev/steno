@@ -12,6 +12,21 @@ https://github.com/orgs/autoschool-aerosol/projects/2 (Board + Table views,
 Status + Priority). Keep this file as architecture and current-state handoff,
 not task status.
 
+Work tracking rules:
+- Every active issue has exactly one `kind:*` label (`kind:task` or
+  `kind:enhancement`) and at least one `os:*` label (`os:linux`,
+  `os:windows`, `os:macos`).
+- `Priority` is impact based: P0 critical break, data loss or core flow
+  blocked, P1 major daily impact or release blocker, P2 meaningful friction
+  or committed feature, P3 polish, convenience or unscoped.
+- Status values: Backlog, Next, In Progress, Review, Done, Parked.
+- Parked issues keep `kind:*`, get no `os:*` label and no priority until
+  scoped.
+- Epics are allowed in Backlog and Next. Before work moves to In Progress,
+  split the epic into concrete linked sub-issues.
+- Agents must stop and flag the issue when `kind:*`, `os:*`, priority, or
+  the epic split is missing.
+
 ## House style (binding)
 
 - **No em dashes.** Never use the em dash character (U+2014) in comments,
