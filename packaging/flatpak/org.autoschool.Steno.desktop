@@ -9,3 +9,4 @@ Terminal=false
 Categories=AudioVideo;Audio;Utility;
 Keywords=speech;voice;transcribe;microphone;steno;dictation;
 StartupNotify=false
+StartupWMClass=org.autoschool.Steno
