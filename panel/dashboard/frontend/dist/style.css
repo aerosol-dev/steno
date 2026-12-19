@@ -320,9 +320,8 @@ button.ghost:hover { color: var(--text); border-color: rgba(255, 255, 255, 0.2);
 .info-tip::after {
   content: attr(data-tip);
   position: absolute;
-  left: 50%;
+  left: -8px;
   bottom: calc(100% + 8px);
-  transform: translateX(-50%);
   width: 230px;
   padding: 8px 10px;
   border-radius: 8px;
