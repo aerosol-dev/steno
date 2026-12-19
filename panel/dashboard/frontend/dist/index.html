@@ -312,24 +312,29 @@
     <section class="page" id="page-meetings">
       <header class="page-head">
         <h1>Meetings</h1>
-        <p>Preview dual-channel capture: mic as <code>me</code>, system audio as <code>other</code>. Nothing is saved yet.</p>
+        <p>Record and transcribe meetings locally: mic as <code>me</code>, system audio as <code>other</code>. Audio and transcripts stay on this device.</p>
       </header>
 
       <div class="card meeting-card">
         <div class="row head">
           <div>
-            <h2>Capture preview <span id="meetingPill" class="pill off"><span id="meetingState">idle</span></span></h2>
+            <h2>New meeting <span id="meetingPill" class="pill off"><span id="meetingState">idle</span></span></h2>
             <p class="hint">Mic: <code id="meetingMicDevice">Default microphone</code> · System: <code id="meetingSystemDevice">Default output (follow system)</code> · change in Settings &gt; Meetings</p>
           </div>
           <div class="row meeting-actions">
-            <button id="meetingStart" class="primary" type="button">Start preview</button>
-            <button id="meetingStop" class="ghost hidden" type="button">Stop &amp; transcribe</button>
+            <button id="meetingStart" class="primary" type="button">Start meeting</button>
+            <button id="meetingStop" class="ghost hidden" type="button">Stop &amp; save</button>
           </div>
         </div>
 
+        <label class="field meeting-title-field">
+          <span>Title <em>optional, auto-named if blank</em></span>
+          <input id="meetingTitle" type="text" maxlength="200" placeholder="Meeting YYYY-MM-DD HH:MM">
+        </label>
+
         <div class="row meeting-timer-row">
           <span id="meetingElapsed" class="meeting-timer">00:00</span>
-          <span class="hint">preview only - not written to history</span>
+          <span class="hint" id="meetingCaptureHint">Start records mic and system audio to local WAV files, then transcribes on stop.</span>
         </div>
 
         <div class="channels">
@@ -341,7 +346,7 @@
               <span class="badge none" id="meLevelVal">0%</span>
             </div>
             <div class="meter"><div class="meter-fill" id="meMeter"></div></div>
-            <div class="channel-text" id="meText">No transcript yet</div>
+            <div class="channel-text empty" id="meText">No transcript yet</div>
           </div>
           <div class="channel-card">
             <div class="row channel-head">
@@ -351,11 +356,50 @@
               <span class="badge none" id="otherLevelVal">0%</span>
             </div>
             <div class="meter"><div class="meter-fill other" id="otherMeter"></div></div>
-            <div class="channel-text" id="otherText">No transcript yet</div>
+            <div class="channel-text empty" id="otherText">No transcript yet</div>
           </div>
         </div>
 
         <div id="meetingStatus" class="status" style="margin-top:12px"></div>
+      </div>
+
+      <div class="card">
+        <div class="row head">
+          <div>
+            <h2>Saved meetings</h2>
+            <p class="hint">Local sessions with WAV audio and final transcript.</p>
+          </div>
+          <div class="row meeting-actions">
+            <button id="meetingsRefresh" class="ghost" type="button">Refresh</button>
+          </div>
+        </div>
+        <div id="meetingList" class="meeting-list"></div>
+        <p id="meetingListEmpty" class="hint meeting-empty">No saved meetings yet.</p>
+      </div>
+
+      <div class="card hidden" id="meetingDetailCard">
+        <div class="row head">
+          <div>
+            <h2 id="meetingDetailTitle">Meeting</h2>
+            <p class="hint" id="meetingDetailMeta"></p>
+          </div>
+          <div class="row meeting-actions">
+            <button id="meetingRetry" class="ghost hidden" type="button">Retry transcription</button>
+            <button id="meetingDelete" class="ghost danger-btn" type="button">Delete meeting</button>
+          </div>
+        </div>
+        <div class="meeting-audio-row">
+          <div class="meeting-audio" id="meetingMicAudioWrap">
+            <span class="hint">Mic audio</span>
+            <audio id="meetingMicAudio" controls preload="metadata"></audio>
+          </div>
+          <div class="meeting-audio" id="meetingSystemAudioWrap">
+            <span class="hint">System audio</span>
+            <audio id="meetingSystemAudio" controls preload="metadata"></audio>
+          </div>
+        </div>
+        <div class="meeting-timeline" id="meetingDetailTranscript"></div>
+        <div id="meetingDetailStatus" class="status" style="margin-top:10px"></div>
       </div>
     </section>
     <section class="page" id="page-agents">

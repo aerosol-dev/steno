@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"math"
 	"net"
 	"os"
@@ -26,6 +27,7 @@ import (
 	"steno/model"
 	"steno/platform"
 	"steno/secrets"
+	"steno/store"
 )
 
 // App is the Wails-bound controller for steno (the Home / dashboard app).
@@ -38,6 +40,9 @@ type App struct {
 
 	meetingMu sync.Mutex
 	meeting   *meetingPreview
+
+	dbMu sync.Mutex
+	db   *store.Store
 }
 
 func NewApp() *App { return &App{} }
@@ -48,6 +53,9 @@ func NewApp() *App { return &App{} }
 // starts.
 func (a *App) Startup(ctx context.Context) {
 	a.ctx = ctx
+	// Any meeting left in status=recording from a crash cannot still be
+	// capturing; mark it failed so the audio/transcript can be retried.
+	a.recoverInterruptedMeetings()
 	// Bind the hotkey at runtime over Hyprland IPC while the app is open.
 	// No host config edit is needed, which also makes it work in Flatpak.
 	go func() { _ = a.bindRuntimeHotkey() }()
@@ -97,16 +105,15 @@ func (a *App) bindRuntimeHotkey() error {
 // Shutdown implements wails OnShutdown: closing the steno app stops the
 // resident bar too. The bar never runs standalone.
 func (a *App) Shutdown(ctx context.Context) {
-	// Discard any in-progress meeting preview capture so no child
-	// recorder outlives the app.
+	// Finalize any in-progress meeting capture so no child recorder
+	// outlives the app. Audio stays on disk and the session is marked
+	// failed so it can be transcribed later from the Meetings page.
 	a.meetingMu.Lock()
 	mp := a.meeting
 	a.meeting = nil
 	a.meetingMu.Unlock()
 	if mp != nil {
-		mp.stopLive()
-		mp.mic.Cancel()
-		mp.system.Cancel()
+		a.interruptMeeting(mp)
 	}
 	// Remove the session hotkey bind the app added (hyprland IPC only;
 	// missing/closed IPC is ignored).
@@ -120,6 +127,7 @@ func (a *App) Shutdown(ctx context.Context) {
 			time.Sleep(80 * time.Millisecond)
 		}
 	}
+	a.closeStore()
 }
 
 // ---------- Home module: dictation ----------
@@ -725,17 +733,23 @@ func (a *App) TestCleanup(sample, url, model, apiKey string) string {
 	return out
 }
 
-// ---------- Meetings module: live capture preview (not saved yet) ----------
+// ---------- Meetings module ----------
 
-// meetingPreview is one in-progress dashboard preview capture. PCM is
-// streamed into buffers while read loops emit RMS level events; Stop
-// transcodes both channels with the configured meetings engine and returns
-// preview text without touching the SQLite store.
+// meetingPreview is one in-progress meeting capture. PCM is streamed both
+// to disk (SessionAudio WAV writers) and to the live preview buffers while
+// read loops emit RMS level events. Stop finalizes the WAVs, marks the
+// session, and runs the final-pass ASR over the stored files.
 type meetingPreview struct {
 	mic, system  *audio.Stream
 	start        time.Time
+	sessionID    string
+	title        string
 	micDevice    string
 	systemDevice string
+	audio        *meetings.SessionAudio
+
+	audioErrMu sync.Mutex
+	audioErr   error
 
 	micMu, systemMu   sync.Mutex
 	micBuf, systemBuf bytes.Buffer
@@ -765,9 +779,38 @@ func (mp *meetingPreview) stopLive() {
 	})
 }
 
+func (mp *meetingPreview) recordAudioError(err error) {
+	if err == nil {
+		return
+	}
+	mp.audioErrMu.Lock()
+	if mp.audioErr == nil {
+		mp.audioErr = err
+	}
+	mp.audioErrMu.Unlock()
+}
+
+func (mp *meetingPreview) audioError() error {
+	mp.audioErrMu.Lock()
+	defer mp.audioErrMu.Unlock()
+	return mp.audioErr
+}
+
+func (mp *meetingPreview) writeAudio(channel string, pcm []byte) error {
+	if mp.audio == nil || len(pcm) == 0 {
+		return nil
+	}
+	if channel == "me" {
+		return mp.audio.WriteMic(pcm)
+	}
+	return mp.audio.WriteSystem(pcm)
+}
+
 // MeetingPreviewState is what the Meetings page renders while idle/recording.
 type MeetingPreviewState struct {
 	Recording        bool   `json:"recording"`
+	SessionID        string `json:"sessionId,omitempty"`
+	Title            string `json:"title,omitempty"`
 	MicrophoneDevice string `json:"microphoneDevice,omitempty"`
 	SystemDevice     string `json:"systemDevice,omitempty"`
 	StartedAtMillis  int64  `json:"startedAtMillis,omitempty"`
@@ -776,12 +819,14 @@ type MeetingPreviewState struct {
 	Error            string `json:"error,omitempty"`
 }
 
-// MeetingPreviewResult is the final transcript preview (not persisted).
-type MeetingPreviewResult struct {
-	Error      string `json:"error,omitempty"`
-	Segments   int    `json:"segments"`
-	MicText    string `json:"micText"`
-	SystemText string `json:"systemText"`
+// MeetingSaveResult is returned by StopMeeting and RetryMeetingTranscribe.
+type MeetingSaveResult struct {
+	SessionID  string               `json:"sessionId,omitempty"`
+	Error      string               `json:"error,omitempty"`
+	Segments   int                  `json:"segments"`
+	MicText    string               `json:"micText"`
+	SystemText string               `json:"systemText"`
+	Detail     *store.SessionDetail `json:"detail,omitempty"`
 }
 
 func (a *App) meetingPreviewStateLocked() MeetingPreviewState {
@@ -792,6 +837,8 @@ func (a *App) meetingPreviewStateLocked() MeetingPreviewState {
 		mp.liveTextMu.Unlock()
 		return MeetingPreviewState{
 			Recording:        true,
+			SessionID:        mp.sessionID,
+			Title:            mp.title,
 			MicrophoneDevice: mp.micDevice,
 			SystemDevice:     mp.systemDevice,
 			StartedAtMillis:  mp.start.UnixMilli(),
@@ -809,23 +856,22 @@ func (a *App) meetingPreviewStateLocked() MeetingPreviewState {
 	return st
 }
 
-// MeetingPreviewState reports current preview capture status and the
-// configured/resolved system audio device.
+// MeetingPreviewState reports current capture status and configured devices.
 func (a *App) MeetingPreviewState() MeetingPreviewState {
 	a.meetingMu.Lock()
 	defer a.meetingMu.Unlock()
 	return a.meetingPreviewStateLocked()
 }
 
-// StartMeetingPreview begins dual-channel capture without saving: mic as
-// channel "me", configured system monitor as "other" (default output
-// monitor when unset). Levels stream through "meeting-level" Wails events.
-func (a *App) StartMeetingPreview() MeetingPreviewState {
+// StartMeeting begins dual-channel capture and streams it to disk:
+// mic as channel "me", configured system monitor as "other" (default output
+// monitor when unset). A session row starts in status=recording.
+func (a *App) StartMeeting(title string) MeetingPreviewState {
 	a.meetingMu.Lock()
 	defer a.meetingMu.Unlock()
 	if a.meeting != nil {
 		st := a.meetingPreviewStateLocked()
-		st.Error = "a meeting preview is already recording"
+		st.Error = "a meeting is already recording"
 		return st
 	}
 	cfg, err := config.Load("")
@@ -843,6 +889,11 @@ func (a *App) StartMeetingPreview() MeetingPreviewState {
 		}
 		sysDevice = dev
 	}
+	start := time.Now()
+	title = strings.TrimSpace(title)
+	if title == "" {
+		title = meetings.DefaultTitle(start)
+	}
 	mic, err := audio.StartStream(context.Background(), audio.Options{Device: micDevice})
 	if err != nil {
 		return MeetingPreviewState{Error: "mic capture: " + err.Error()}
@@ -852,13 +903,55 @@ func (a *App) StartMeetingPreview() MeetingPreviewState {
 		mic.Cancel()
 		return MeetingPreviewState{Error: "system capture: " + err.Error()}
 	}
+	dataDir, err := config.DefaultDataDir()
+	if err != nil {
+		mic.Cancel()
+		system.Cancel()
+		return MeetingPreviewState{Error: err.Error()}
+	}
+	st, err := a.openStore()
+	if err != nil {
+		mic.Cancel()
+		system.Cancel()
+		return MeetingPreviewState{Error: err.Error()}
+	}
+	sess, err := st.CreateSession(context.Background(), store.Session{
+		Title:        title,
+		Kind:         store.KindMeeting,
+		Status:       store.StatusRecording,
+		StartedAt:    start,
+		MicDevice:    micDevice,
+		SystemDevice: sysDevice,
+	})
+	if err != nil {
+		mic.Cancel()
+		system.Cancel()
+		return MeetingPreviewState{Error: err.Error()}
+	}
+	sa, err := meetings.OpenSessionAudio(dataDir, sess.ID, 16000, 1)
+	if err != nil {
+		_ = st.DeleteSession(context.Background(), sess.ID)
+		mic.Cancel()
+		system.Cancel()
+		return MeetingPreviewState{Error: err.Error()}
+	}
+	if err := st.SetSessionAudio(context.Background(), sess.ID, micDevice, sysDevice, sa.MicPath, sa.SystemPath); err != nil {
+		_ = sa.Discard()
+		_ = st.DeleteSession(context.Background(), sess.ID)
+		mic.Cancel()
+		system.Cancel()
+		return MeetingPreviewState{Error: err.Error()}
+	}
 	liveCtx, liveCancel := context.WithCancel(context.Background())
 	mp := &meetingPreview{
 		mic:          mic,
 		system:       system,
-		start:        time.Now(),
+		start:        start,
+		sessionID:    sess.ID,
+		title:        title,
 		micDevice:    micDevice,
 		systemDevice: sysDevice,
+		audio:        sa,
 		liveStop:     make(chan struct{}),
 		liveDone:     make(chan struct{}),
 		liveCancel:   liveCancel,
@@ -870,9 +963,11 @@ func (a *App) StartMeetingPreview() MeetingPreviewState {
 	go a.runMeetingLive(mp, liveCtx)
 	return MeetingPreviewState{
 		Recording:        true,
+		SessionID:        sess.ID,
+		Title:            title,
 		MicrophoneDevice: micDevice,
 		SystemDevice:     sysDevice,
-		StartedAtMillis:  mp.start.UnixMilli(),
+		StartedAtMillis:  start.UnixMilli(),
 	}
 }
 
@@ -891,10 +986,8 @@ func (s serialTranscriber) Transcribe(ctx context.Context, pcm []byte, format st
 
 // runMeetingLive is the incremental provisional live pass: every ~1s it
 // feeds only newly captured PCM into per-channel meetings.LiveChannel
-// state (which decodes just the small uncommitted window with overlap,
-// commits finished chunks, and keeps a provisional tail), then emits
-// "meeting-live" text updates. Stop cancels it and the final pass replaces
-// these provisional previews.
+// state and emits "meeting-live" text updates. Stop cancels it and the
+// final pass replaces these provisional previews.
 func (a *App) runMeetingLive(mp *meetingPreview, liveCtx context.Context) {
 	defer close(mp.liveDone)
 	cfg, err := config.Load("")
@@ -1009,6 +1102,9 @@ func (a *App) readMeetingStream(mp *meetingPreview, channel string, stream *audi
 		n, err := stream.ReadChunk(chunk)
 		if n > 0 {
 			c := bytes.Clone(chunk[:n])
+			if werr := mp.writeAudio(channel, c); werr != nil {
+				mp.recordAudioError(werr)
+			}
 			mu.Lock()
 			buf.Write(c)
 			mu.Unlock()
@@ -1044,20 +1140,13 @@ func meetingLevel(pcm []byte) float64 {
 	return math.Min(1, lvl)
 }
 
-// StopMeetingPreview stops capture, runs final-pass chunked ASR over both
-// channels in memory, and returns the preview transcript. Nothing is
-// written to the session store yet.
-func (a *App) StopMeetingPreview() MeetingPreviewResult {
-	a.meetingMu.Lock()
-	mp := a.meeting
-	a.meetingMu.Unlock()
-	if mp == nil {
-		return MeetingPreviewResult{Error: "no meeting preview is recording"}
-	}
-	// Stop provisional live decoding first so it cannot contend with the
-	// final pass or keep running after Stop returns.
+// stopCapture stops the live loop and both capture streams, flushes tails
+// into buffers and WAV writers, and closes the WAV files.
+func (a *App) stopCapture(mp *meetingPreview) error {
 	mp.stopLive()
-	<-mp.liveDone
+	if mp.liveDone != nil {
+		<-mp.liveDone
+	}
 	type stopRes struct {
 		tail []byte
 		err  error
@@ -1070,46 +1159,100 @@ func (a *App) StopMeetingPreview() MeetingPreviewResult {
 	sysRes := <-sysCh
 	mp.wg.Wait()
 
+	var errs []error
 	mp.micMu.Lock()
 	if len(micRes.tail) > 0 {
 		mp.micBuf.Write(micRes.tail)
 	}
-	micPCM := bytes.Clone(mp.micBuf.Bytes())
 	mp.micMu.Unlock()
 	mp.systemMu.Lock()
 	if len(sysRes.tail) > 0 {
 		mp.systemBuf.Write(sysRes.tail)
 	}
-	sysPCM := bytes.Clone(mp.systemBuf.Bytes())
 	mp.systemMu.Unlock()
+	if len(micRes.tail) > 0 {
+		if err := mp.writeAudio("me", micRes.tail); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	if len(sysRes.tail) > 0 {
+		if err := mp.writeAudio("other", sysRes.tail); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	errs = append(errs, micRes.err, sysRes.err, mp.audioError())
+	if mp.audio != nil {
+		errs = append(errs, mp.audio.Close())
+	}
+	return errors.Join(errs...)
+}
 
+func detailPointer(st *store.Store, ctx context.Context, sessionID string) *store.SessionDetail {
+	detail, err := st.GetSession(ctx, sessionID)
+	if err != nil {
+		return nil
+	}
+	return &detail
+}
+
+// StopMeeting stops capture, finalizes the stored WAVs, marks the session
+// completed, and runs the final-pass chunked ASR over both stored channels.
+// On transcription failure the audio and session row stay saved as failed.
+func (a *App) StopMeeting() MeetingSaveResult {
+	a.meetingMu.Lock()
+	mp := a.meeting
+	a.meetingMu.Unlock()
+	if mp == nil {
+		return MeetingSaveResult{Error: "no meeting is recording"}
+	}
+	captureErr := a.stopCapture(mp)
+	duration := time.Since(mp.start).Milliseconds()
+	if duration < 0 {
+		duration = 0
+	}
 	a.meetingMu.Lock()
 	if a.meeting == mp {
 		a.meeting = nil
 	}
 	a.meetingMu.Unlock()
 
-	if micRes.err != nil && sysRes.err != nil {
-		return MeetingPreviewResult{Error: "capture stop: " + micRes.err.Error() + " / " + sysRes.err.Error()}
-	}
-	cfg, err := config.Load("")
+	ctx := context.Background()
+	st, err := a.openStore()
 	if err != nil {
-		return MeetingPreviewResult{Error: err.Error()}
+		return MeetingSaveResult{SessionID: mp.sessionID, Error: err.Error()}
 	}
+	if captureErr != nil {
+		_ = st.EndSession(ctx, mp.sessionID, duration, store.StatusFailed)
+		res := MeetingSaveResult{SessionID: mp.sessionID, Error: "capture failed: " + captureErr.Error()}
+		res.Detail = detailPointer(st, ctx, mp.sessionID)
+		return res
+	}
+	if err := st.EndSession(ctx, mp.sessionID, duration, store.StatusCompleted); err != nil {
+		res := MeetingSaveResult{SessionID: mp.sessionID, Error: err.Error()}
+		res.Detail = detailPointer(st, ctx, mp.sessionID)
+		return res
+	}
+
+	var eng steno.Engine
 	mp.engMu.Lock()
-	eng := mp.eng
+	eng = mp.eng
 	tx := mp.tx
 	mp.engMu.Unlock()
+	cfg, err := config.Load("")
+	if err != nil {
+		return a.failTranscription(st, ctx, mp, nil, err)
+	}
 	if eng == nil || tx == nil {
 		eng, err = engines.BuildMeetings(cfg)
 		if err != nil {
-			return MeetingPreviewResult{Error: err.Error()}
+			return a.failTranscription(st, ctx, mp, nil, err)
 		}
 		loadCtx, loadCancel := context.WithTimeout(context.Background(), 120*time.Second)
 		tx, err = eng.Load(loadCtx)
 		loadCancel()
 		if err != nil {
-			return MeetingPreviewResult{Error: "engine load: " + err.Error()}
+			_ = eng.Unload()
+			return a.failTranscription(st, ctx, mp, nil, err)
 		}
 	}
 	defer func() {
@@ -1119,7 +1262,7 @@ func (a *App) StopMeetingPreview() MeetingPreviewResult {
 		_ = eng.Unload()
 	}()
 
-	txCtx, txCancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	txCtx, txCancel := context.WithTimeout(context.Background(), 30*time.Minute)
 	defer txCancel()
 	opts := meetings.TranscribeOptions{
 		MaxChunk:       10 * time.Second,
@@ -1128,26 +1271,38 @@ func (a *App) StopMeetingPreview() MeetingPreviewResult {
 		Model:          eng.Name(),
 	}
 	stx := serialTranscriber{mu: &mp.decodeMu, tx: tx}
-	micSegs, err := meetings.TranscribeChannel(txCtx, stx, meetings.ChannelMe, micPCM, 16000, opts)
+	segs, err := meetings.TranscribeSession(txCtx, st, stx, mp.sessionID, opts)
 	if err != nil {
-		return MeetingPreviewResult{Error: "mic ASR: " + err.Error()}
+		return a.failTranscription(st, ctx, mp, segs, err)
 	}
-	sysSegs, err := meetings.TranscribeChannel(txCtx, stx, meetings.ChannelOther, sysPCM, 16000, opts)
-	if err != nil {
-		return MeetingPreviewResult{Error: "system ASR: " + err.Error()}
+	detail := detailPointer(st, ctx, mp.sessionID)
+	res := MeetingSaveResult{SessionID: mp.sessionID, Segments: len(segs)}
+	if detail != nil {
+		res.MicText = sessionChannelText(*detail, store.ChannelMe)
+		res.SystemText = sessionChannelText(*detail, store.ChannelOther)
+		res.Detail = detail
 	}
-	out := MeetingPreviewResult{Segments: len(micSegs) + len(sysSegs)}
-	out.MicText = joinTranscribed(micSegs)
-	out.SystemText = joinTranscribed(sysSegs)
-	return out
+	return res
 }
 
-func joinTranscribed(segs []meetings.TranscribedSegment) string {
-	parts := make([]string, 0, len(segs))
-	for _, s := range segs {
-		if t := strings.TrimSpace(s.Text); t != "" {
-			parts = append(parts, t)
-		}
+func (a *App) failTranscription(st *store.Store, ctx context.Context, mp *meetingPreview, _ []store.Segment, err error) MeetingSaveResult {
+	_ = st.SetSessionStatus(ctx, mp.sessionID, store.StatusFailed)
+	res := MeetingSaveResult{SessionID: mp.sessionID, Error: "transcription failed (audio saved): " + err.Error()}
+	res.Detail = detailPointer(st, ctx, mp.sessionID)
+	return res
+}
+
+// interruptMeeting finalizes an in-progress capture on shutdown without
+// running ASR; the session is marked failed so it can be retried later.
+func (a *App) interruptMeeting(mp *meetingPreview) {
+	_ = a.stopCapture(mp)
+	st, err := a.openStore()
+	if err != nil {
+		return
 	}
-	return strings.Join(parts, " ")
+	duration := time.Since(mp.start).Milliseconds()
+	if duration < 0 {
+		duration = 0
+	}
+	_ = st.EndSession(context.Background(), mp.sessionID, duration, store.StatusFailed)
 }

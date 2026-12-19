@@ -244,6 +244,19 @@ UPDATE sessions SET ended_at = ?, duration_ms = ?, status = ? WHERE id = ?`,
 	return requireAffected(res)
 }
 
+// SetSessionStatus changes a session's status without touching ended_at or
+// duration (used when retrying final transcription).
+func (s *Store) SetSessionStatus(ctx context.Context, id string, status Status) error {
+	if status != StatusCompleted && status != StatusFailed {
+		return fmt.Errorf("store: invalid status %q", status)
+	}
+	res, err := s.db.ExecContext(ctx, `UPDATE sessions SET status = ? WHERE id = ?`, string(status), id)
+	if err != nil {
+		return fmt.Errorf("store: set status: %w", err)
+	}
+	return requireAffected(res)
+}
+
 // SetSessionAudio records the saved mic/system WAV paths and devices.
 func (s *Store) SetSessionAudio(ctx context.Context, id, micDevice, systemDevice, micPath, systemPath string) error {
 	res, err := s.db.ExecContext(ctx, `
@@ -325,13 +338,34 @@ FROM segments WHERE session_id = ? ORDER BY t0_ms, id`, id)
 
 // ListSessions returns recent sessions (newest first) without segments.
 func (s *Store) ListSessions(ctx context.Context, limit int) ([]Session, error) {
+	return s.listSessions(ctx, "", limit)
+}
+
+// ListSessionsByKind returns recent sessions of one kind (for example
+// KindMeeting for the Meetings module).
+func (s *Store) ListSessionsByKind(ctx context.Context, kind Kind, limit int) ([]Session, error) {
+	if kind != KindMeeting && kind != KindDictation {
+		return nil, fmt.Errorf("store: invalid session kind %q", kind)
+	}
+	return s.listSessions(ctx, string(kind), limit)
+}
+
+func (s *Store) listSessions(ctx context.Context, kind string, limit int) ([]Session, error) {
 	if limit <= 0 || limit > 500 {
 		limit = 50
 	}
-	rows, err := s.db.QueryContext(ctx, `
+	query := `
 SELECT id, kind, title, started_at, ended_at, duration_ms, status,
 	mic_device, system_device, audio_mic, audio_system, notes
-FROM sessions ORDER BY started_at DESC LIMIT ?`, limit)
+FROM sessions`
+	args := []any{}
+	if kind != "" {
+		query += ` WHERE kind = ?`
+		args = append(args, kind)
+	}
+	query += ` ORDER BY started_at DESC LIMIT ?`
+	args = append(args, limit)
+	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("store: list sessions: %w", err)
 	}

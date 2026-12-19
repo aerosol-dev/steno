@@ -72,6 +72,48 @@ func TestSessionLifecycle(t *testing.T) {
 	}
 }
 
+func TestListByKindAndSetStatus(t *testing.T) {
+	ctx := context.Background()
+	st, err := Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = st.Close() }()
+	meeting, err := st.CreateSession(ctx, Session{Title: "meeting", Kind: KindMeeting})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.CreateSession(ctx, Session{Title: "dictation", Kind: KindDictation}); err != nil {
+		t.Fatal(err)
+	}
+	meetings, err := st.ListSessionsByKind(ctx, KindMeeting, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(meetings) != 1 || meetings[0].ID != meeting.ID {
+		t.Fatalf("meetings = %+v", meetings)
+	}
+	if _, err := st.ListSessionsByKind(ctx, "bad", 10); err == nil {
+		t.Fatal("want invalid kind error")
+	}
+	if err := st.SetSessionStatus(ctx, meeting.ID, StatusFailed); err != nil {
+		t.Fatal(err)
+	}
+	got, err := st.GetSession(ctx, meeting.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Status != StatusFailed {
+		t.Fatalf("status = %s, want failed", got.Status)
+	}
+	if err := st.SetSessionStatus(ctx, meeting.ID, StatusRecording); err == nil {
+		t.Fatal("set status should reject recording")
+	}
+	if err := st.SetSessionStatus(ctx, "missing", StatusCompleted); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("missing = %v, want ErrNotFound", err)
+	}
+}
+
 func TestDeleteCascadesSegments(t *testing.T) {
 	ctx := context.Background()
 	st, err := Open(filepath.Join(t.TempDir(), "steno.db"))
