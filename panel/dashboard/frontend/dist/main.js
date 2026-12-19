@@ -478,7 +478,7 @@ async function loadSettings() {
     // meetings: microphone input + system audio output monitor
     const meetings = v.meetings || {};
     const micDevices = meetings.microphoneDevices || [];
-    const micOpts = [{ value: '', label: 'Default microphone (follow system)' }];
+    const micOpts = [{ value: '', label: 'Default microphone' }];
     micDevices.forEach((d) => {
       micOpts.push({
         value: d.id,
@@ -491,7 +491,7 @@ async function loadSettings() {
     }
     microphoneSelect.setOptions(micOpts, currentMic);
     const audioDevices = meetings.systemAudioDevices || [];
-    const audioOpts = [{ value: '', label: 'Default output (follow system)' }];
+    const audioOpts = [{ value: '', label: 'Default output' }];
     audioDevices.forEach((d) => {
       audioOpts.push({
         value: d.id,
@@ -864,12 +864,12 @@ function renderMeetingState(st) {
   if (st && st.microphoneDevice) {
     $('meetingMicDevice').textContent = st.microphoneDevice;
   } else {
-    $('meetingMicDevice').textContent = 'Default microphone (follow system)';
+    $('meetingMicDevice').textContent = 'Default microphone';
   }
   if (st && st.systemDevice) {
     $('meetingSystemDevice').textContent = st.systemDevice;
   } else {
-    $('meetingSystemDevice').textContent = 'Default output (follow system)';
+    $('meetingSystemDevice').textContent = 'Default output';
   }
   $('meetingCaptureHint').textContent = rec
     ? 'Recording locally - audio is written to WAV files as it arrives.'
