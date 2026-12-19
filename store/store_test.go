@@ -211,6 +211,63 @@ func TestReplaceSegmentsAtomic(t *testing.T) {
 	}
 }
 
+func TestSummariesPersistAndCascade(t *testing.T) {
+	ctx := context.Background()
+	st, err := Open(filepath.Join(t.TempDir(), "steno.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = st.Close() }()
+	sess, err := st.CreateSession(ctx, Session{Title: "summary test", Kind: KindMeeting})
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, err := st.AppendSummary(ctx, Summary{
+		SessionID: sess.ID, RangeStartMS: 0, RangeEndMS: 120000, Text: " First summary ",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.ID == 0 || first.CreatedAt.IsZero() || first.Text != "First summary" {
+		t.Fatalf("first summary = %+v", first)
+	}
+	second, err := st.AppendSummary(ctx, Summary{
+		SessionID: sess.ID, RangeStartMS: 120000, RangeEndMS: 240000, Text: "Second summary",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if second.ID <= first.ID {
+		t.Fatalf("ids not increasing: %d %d", first.ID, second.ID)
+	}
+	got, err := st.GetSession(ctx, sess.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Summaries) != 2 || got.Summaries[0].Text != "First summary" || got.Summaries[1].RangeStartMS != 120000 {
+		t.Fatalf("summaries = %+v", got.Summaries)
+	}
+	if _, err := st.AppendSummary(ctx, Summary{SessionID: sess.ID}); err == nil {
+		t.Fatal("want empty summary error")
+	}
+	if _, err := st.AppendSummary(ctx, Summary{SessionID: sess.ID, RangeStartMS: 10, RangeEndMS: 5, Text: "x"}); err == nil {
+		t.Fatal("want invalid range error")
+	}
+	if _, err := st.AppendSummary(ctx, Summary{SessionID: "missing", Text: "x"}); err == nil {
+		t.Fatal("want FK error for missing session")
+	}
+	if err := st.DeleteSession(ctx, sess.ID); err != nil {
+		t.Fatal(err)
+	}
+	list, err := st.ListSummaries(ctx, sess.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 0 {
+		t.Fatalf("summaries after delete = %+v", list)
+	}
+}
+
 func TestSetSessionNotes(t *testing.T) {
 	ctx := context.Background()
 	st, err := Open(":memory:")

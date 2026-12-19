@@ -874,6 +874,10 @@ type meetingPreview struct {
 	liveStateMu sync.Mutex
 	micLive     *meetings.LiveChannel
 	sysLive     *meetings.LiveChannel
+
+	summaryMu      sync.Mutex
+	summaryRunning bool
+	summaryCancel  context.CancelFunc
 }
 
 func (mp *meetingPreview) stopLive() {
@@ -938,6 +942,7 @@ type MeetingPreviewState struct {
 	MicText          string                 `json:"micText,omitempty"`
 	SystemText       string                 `json:"systemText,omitempty"`
 	Segments         []meetings.LiveSegment `json:"segments,omitempty"`
+	Summaries        []store.Summary        `json:"summaries,omitempty"`
 	Error            string                 `json:"error,omitempty"`
 }
 
@@ -970,6 +975,7 @@ func (a *App) meetingPreviewStateLocked() MeetingPreviewState {
 			MicText:          mic,
 			SystemText:       sys,
 			Segments:         segs,
+			Summaries:        a.listMeetingSummaries(mp.sessionID),
 		}
 	}
 	st := MeetingPreviewState{}
@@ -1225,6 +1231,34 @@ func (a *App) runMeetingLive(mp *meetingPreview, liveCtx context.Context) {
 	}
 }
 
+func (mp *meetingPreview) beginSummary() (context.Context, func(), error) {
+	mp.summaryMu.Lock()
+	defer mp.summaryMu.Unlock()
+	if mp.summaryRunning {
+		return nil, nil, errors.New("summary already in progress")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	mp.summaryRunning = true
+	mp.summaryCancel = cancel
+	cleanup := func() {
+		cancel()
+		mp.summaryMu.Lock()
+		mp.summaryRunning = false
+		mp.summaryCancel = nil
+		mp.summaryMu.Unlock()
+	}
+	return ctx, cleanup, nil
+}
+
+func (mp *meetingPreview) cancelSummary() {
+	mp.summaryMu.Lock()
+	cancel := mp.summaryCancel
+	mp.summaryMu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+}
+
 func (a *App) emitMeetingProgress(stage string) {
 	a.barTracker.Stage(stage)
 	if a.ctx == nil {
@@ -1383,6 +1417,7 @@ func (a *App) claimMeetingStop() (*meetingPreview, error) {
 		return nil, errMeetingStopping
 	}
 	a.meetingStopping = true
+	a.meeting.cancelSummary()
 	return a.meeting, nil
 }
 
@@ -1541,6 +1576,7 @@ func (a *App) failTranscription(st *store.Store, ctx context.Context, mp *meetin
 // interruptMeeting finalizes an in-progress capture on shutdown without
 // running ASR; the session is marked failed so it can be retried later.
 func (a *App) interruptMeeting(mp *meetingPreview) {
+	mp.cancelSummary()
 	_ = a.stopCapture(mp)
 	st, err := a.openStore()
 	if err != nil {

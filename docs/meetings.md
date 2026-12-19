@@ -32,7 +32,11 @@ an ingest connection.
   `audio_mic`, `audio_system`, `notes`.
 - `segments`: `id`, `session_id` (FK cascade), `channel` (`me`/`other`),
   `t0_ms`, `t1_ms`, `text`, `raw_text`, `model`, `created_at`.
-- Indexes on `(session_id, t0_ms, id)` and `started_at DESC`.
+- `summaries`: `id`, `session_id` (FK cascade), `created_at`,
+  `range_start_ms`, `range_end_ms`, `text`. On-demand live summaries for
+  a meeting, chronological, deleted with the session.
+- Indexes on `(session_id, t0_ms, id)`, `(session_id, created_at, id)` and
+  `started_at DESC`.
 
 Dictation history stays deferred; later dictations can be inserted as
 `kind = 'dictation'` sessions using the same channel/segment tables.
@@ -198,6 +202,20 @@ Sidebar **Meetings** records, saves and lists local meetings:
   badges/timestamps, retry when failed, and delete (removes the row and
   cascaded segments). Audio players are intentionally absent since WAVs
   are removed after transcription.
+- **On-demand summaries** while recording: `Since last` summarizes live
+  transcript segments after the coverage end of the latest saved summary
+  (the first `Since last` behaves like `From start`); `From start`
+  summarizes every live segment from elapsed `00:00`. Each successful
+  request stores a `summaries` row with its elapsed range and Markdown
+  text, returned with the full chronological list. Errors, cancellation,
+  missing LLM setup or Stop while in flight never save a partial summary
+  or advance the checkpoint. Summaries run off the capture path, use the
+  shared Cleanup LLM profile, and do not modify the transcript. Stop still
+  cancels an in-flight summary and runs the normal final cleanup and full
+  notes over the final transcript. The recording card shows saved
+  summaries as they are created. Completed detail lists saved summaries;
+  final notes are highlighted as `Final`, or the last saved summary is
+  highlighted when final notes are absent.
 - **Clear recording states**: the capture card shows a prominent state
   badge (`Ready`, `Recording` with pulsing dot and timer, `Saving`,
   `Transcribing`, `Cleaning up`, `Saved`, `Failed`), an indeterminate

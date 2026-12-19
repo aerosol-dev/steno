@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	_ "modernc.org/sqlite"
@@ -85,10 +86,22 @@ type Segment struct {
 	CreatedAt time.Time `json:"createdAt"`
 }
 
-// SessionDetail is a session with its ordered segments.
+// Summary is one saved on-demand meeting summary. RangeStartMS and
+// RangeEndMS are elapsed meeting milliseconds included in the snapshot.
+type Summary struct {
+	ID           int64     `json:"id"`
+	SessionID    string    `json:"sessionId"`
+	CreatedAt    time.Time `json:"createdAt"`
+	RangeStartMS int64     `json:"rangeStartMs"`
+	RangeEndMS   int64     `json:"rangeEndMs"`
+	Text         string    `json:"text"`
+}
+
+// SessionDetail is a session with its ordered segments and saved summaries.
 type SessionDetail struct {
 	Session
-	Segments []Segment `json:"segments"`
+	Segments  []Segment `json:"segments"`
+	Summaries []Summary `json:"summaries,omitempty"`
 }
 
 // Store owns a SQLite database handle.
@@ -177,6 +190,15 @@ CREATE TABLE IF NOT EXISTS segments (
 	created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_segments_session ON segments(session_id, t0_ms, id);
+CREATE TABLE IF NOT EXISTS summaries (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+	created_at INTEGER NOT NULL,
+	range_start_ms INTEGER NOT NULL DEFAULT 0,
+	range_end_ms INTEGER NOT NULL DEFAULT 0,
+	text TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_summaries_session ON summaries(session_id, created_at, id);
 CREATE INDEX IF NOT EXISTS idx_sessions_started ON sessions(started_at DESC);
 `
 	if _, err := s.db.Exec(schema); err != nil {
@@ -333,6 +355,11 @@ FROM segments WHERE session_id = ? ORDER BY t0_ms, id`, id)
 	if err := rows.Err(); err != nil {
 		return SessionDetail{}, fmt.Errorf("store: segments: %w", err)
 	}
+	summaries, err := s.ListSummaries(ctx, id)
+	if err != nil {
+		return SessionDetail{}, err
+	}
+	detail.Summaries = summaries
 	return detail, nil
 }
 
@@ -434,6 +461,62 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
 		return fmt.Errorf("store: replace segments: commit: %w", err)
 	}
 	return nil
+}
+
+// AppendSummary saves one on-demand summary snapshot for a session and
+// fills ID/CreatedAt.
+func (s *Store) AppendSummary(ctx context.Context, sum Summary) (Summary, error) {
+	if sum.SessionID == "" {
+		return Summary{}, errors.New("store: summary needs session id")
+	}
+	if sum.RangeStartMS < 0 || sum.RangeEndMS < sum.RangeStartMS {
+		return Summary{}, fmt.Errorf("store: invalid summary range %d..%d", sum.RangeStartMS, sum.RangeEndMS)
+	}
+	sum.Text = strings.TrimSpace(sum.Text)
+	if sum.Text == "" {
+		return Summary{}, errors.New("store: empty summary")
+	}
+	if sum.CreatedAt.IsZero() {
+		sum.CreatedAt = time.Now()
+	}
+	res, err := s.db.ExecContext(ctx, `
+INSERT INTO summaries (session_id, created_at, range_start_ms, range_end_ms, text)
+VALUES (?, ?, ?, ?, ?)`,
+		sum.SessionID, sum.CreatedAt.UnixMilli(), sum.RangeStartMS, sum.RangeEndMS, sum.Text)
+	if err != nil {
+		return Summary{}, fmt.Errorf("store: append summary: %w", err)
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return Summary{}, fmt.Errorf("store: summary id: %w", err)
+	}
+	sum.ID = id
+	return sum, nil
+}
+
+// ListSummaries returns a session's summaries in chronological order.
+func (s *Store) ListSummaries(ctx context.Context, sessionID string) ([]Summary, error) {
+	rows, err := s.db.QueryContext(ctx, `
+SELECT id, session_id, created_at, range_start_ms, range_end_ms, text
+FROM summaries WHERE session_id = ? ORDER BY created_at, id`, sessionID)
+	if err != nil {
+		return nil, fmt.Errorf("store: list summaries: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []Summary
+	for rows.Next() {
+		var sum Summary
+		var createdMS int64
+		if err := rows.Scan(&sum.ID, &sum.SessionID, &createdMS, &sum.RangeStartMS, &sum.RangeEndMS, &sum.Text); err != nil {
+			return nil, fmt.Errorf("store: scan summary: %w", err)
+		}
+		sum.CreatedAt = time.UnixMilli(createdMS)
+		out = append(out, sum)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("store: summaries: %w", err)
+	}
+	return out, nil
 }
 
 // SetSessionNotes updates a session's notes text without touching other

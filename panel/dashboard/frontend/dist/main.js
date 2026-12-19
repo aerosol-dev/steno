@@ -4,7 +4,7 @@
 //   LoadSettings()
 //   SaveCleanup(input) / SaveDictation(input) / SaveMeetings(input) / SaveAdvanced(input) / SaveDanger(input)
 //   ApplyHotkey(hotkey) / FetchModels(url, apiKey) / TestCleanup(sample, url, model, apiKey)
-//   StartMeeting(title) / StopMeeting() / MeetingPreviewState()
+//   StartMeeting(title) / StopMeeting() / MeetingPreviewState() / SummarizeMeeting(fromStart)
 //   ListMeetings(limit) / GetMeeting(id) / DeleteMeeting(id) / RetryMeetingTranscribe(id)
 
 const $ = (id) => document.getElementById(id);
@@ -826,6 +826,10 @@ let meetingSavedTimer = null;
 let selectedMeetingID = '';
 let deleteArmed = false;
 let deleteTimer = null;
+let meetingSummaries = [];
+let meetingSummaryBusy = false;
+let selectedMeetingStatus = '';
+let selectedMeetingSummaries = [];
 
 function fmtMeetingTime(ms) {
   const total = Math.max(0, Math.floor(ms / 1000));
@@ -893,6 +897,66 @@ function setMeetingsNavRecording(on) {
   $('meetingsNavDot').classList.toggle('hidden', !on);
 }
 
+function renderMeetingSummaryList(containerID, summaries, highlightLastFinal) {
+  const box = $(containerID);
+  if (!box) return;
+  box.innerHTML = '';
+  const list = summaries || [];
+  list.forEach((sum, idx) => {
+    const isFinal = !!highlightLastFinal && idx === list.length - 1;
+    const item = el('div', 'meeting-summary-item' + (isFinal ? ' final' : ''));
+    const head = el('div', 'row');
+    const start = fmtMeetingTime(sum.rangeStartMs || 0);
+    const end = fmtMeetingTime(sum.rangeEndMs || 0);
+    head.append(el('span', 'meeting-summary-range', start + ' - ' + end));
+    if (isFinal) {
+      head.append(el('span', 'badge final-badge', 'Final'));
+    }
+    const text = el('div', 'meeting-summary-text');
+    text.innerHTML = notesMarkdownHTML(sum.text || '');
+    item.append(head, text);
+    box.append(item);
+  });
+}
+
+function renderLiveSummaries() {
+  const box = $('meetingSummaryList');
+  if (!box) return;
+  const has = meetingSummaries.length > 0;
+  box.classList.toggle('hidden', !has);
+  if (has) {
+    renderMeetingSummaryList('meetingSummaryList', meetingSummaries, false);
+  }
+}
+
+function syncMeetingSummaryButtons() {
+  const disabled = meetingSummaryBusy || !meetingRecording || meetingSaving;
+  if ($('meetingSummaryNew')) $('meetingSummaryNew').disabled = disabled;
+  if ($('meetingSummaryAll')) $('meetingSummaryAll').disabled = disabled;
+}
+
+async function summarizeMeeting(fromStart) {
+  if (meetingSummaryBusy) return;
+  meetingSummaryBusy = true;
+  syncMeetingSummaryButtons();
+  setStatus($('meetingSummaryStatus'), 'summarizing...');
+  try {
+    const res = await window.go.main.App.SummarizeMeeting(!!fromStart);
+    if (res && Array.isArray(res.summaries)) meetingSummaries = res.summaries;
+    if (res && res.error) {
+      setStatus($('meetingSummaryStatus'), res.error, 'err');
+    } else {
+      renderLiveSummaries();
+      setStatus($('meetingSummaryStatus'), 'saved', 'ok');
+    }
+  } catch (e) {
+    setStatus($('meetingSummaryStatus'), 'summary failed: ' + e, 'err');
+  } finally {
+    meetingSummaryBusy = false;
+    syncMeetingSummaryButtons();
+  }
+}
+
 let liveTimelineStick = true;
 
 function renderMeetingTimeline(containerID, segments, emptyText, followBottom) {
@@ -944,6 +1008,12 @@ function renderMeetingState(st) {
   $('meetingCard').classList.toggle('recording', rec);
   $('meetingCard').classList.toggle('saving', meetingSaving);
   setMeetingsNavRecording(rec);
+  $('meetingSummarySection').classList.toggle('hidden', !rec || meetingSaving);
+  if (rec) {
+    meetingSummaries = (st && Array.isArray(st.summaries)) ? st.summaries.slice() : [];
+    renderLiveSummaries();
+  }
+  syncMeetingSummaryButtons();
   $('meetingHeading').textContent = rec && st && st.title ? st.title : 'New meeting';
   if (rec) {
     setMeetingBadge('recording', 'Recording');
@@ -1106,6 +1176,8 @@ function beginMeetingSavingUI() {
   clearMeetingMeters();
   $('meetingCard').classList.remove('recording');
   $('meetingCard').classList.add('saving');
+  $('meetingSummarySection').classList.add('hidden');
+  syncMeetingSummaryButtons();
   setMeetingBadge('saving', 'Saving');
   setMeetingProgress(true);
 }
@@ -1286,10 +1358,35 @@ function notesMarkdownHTML(md) {
   return html || '<p class="hint">No notes yet</p>';
 }
 
+function updateFinalNotesHighlight() {
+  const on = selectedMeetingStatus === 'completed' && selectedMeetingNotes.trim() !== '';
+  $('meetingNotesBlock').classList.toggle('final', on);
+  $('meetingNotesFinalBadge').classList.toggle('hidden', !on);
+  return on;
+}
+
 function renderMeetingNotes(notes) {
   selectedMeetingNotes = notes || '';
   $('meetingNotes').value = selectedMeetingNotes;
   $('meetingNotesRendered').innerHTML = notesMarkdownHTML(selectedMeetingNotes);
+  updateFinalNotesHighlight();
+}
+
+function renderDetailSummaries() {
+  const section = $('meetingDetailSummariesSection');
+  const has = selectedMeetingSummaries.length > 0;
+  section.classList.toggle('hidden', !has);
+  if (!has) {
+    $('meetingDetailSummaries').innerHTML = '';
+    updateFinalNotesHighlight();
+    return;
+  }
+  const finalNotesOn = updateFinalNotesHighlight();
+  renderMeetingSummaryList(
+    'meetingDetailSummaries',
+    selectedMeetingSummaries,
+    selectedMeetingStatus === 'completed' && !finalNotesOn
+  );
 }
 
 function setMeetingNotesEditing(on) {
@@ -1324,7 +1421,10 @@ function renderMeetingDetail(detail) {
     ? 'No transcript yet - retry transcription.'
     : 'No speech detected in this meeting.';
   renderMeetingTimeline('meetingDetailTranscript', segs, msg);
+  selectedMeetingStatus = detail.status || '';
+  selectedMeetingSummaries = Array.isArray(detail.summaries) ? detail.summaries.slice() : [];
   renderMeetingNotes(detail.notes || '');
+  renderDetailSummaries();
   setMeetingNotesEditing(false);
   $('meetingNotesRegenerate').disabled = !segs.length;
   setStatus($('meetingNotesStatus'), '');
@@ -1344,6 +1444,7 @@ async function saveMeetingNotes() {
       setStatus($('meetingNotesStatus'), err, 'err');
     } else {
       renderMeetingNotes(value);
+      renderDetailSummaries();
       setMeetingNotesEditing(false);
       setStatus($('meetingNotesStatus'), 'saved', 'ok');
     }
@@ -1365,6 +1466,7 @@ async function regenerateMeetingNotes() {
       setStatus($('meetingNotesStatus'), res.error, 'err');
     } else {
       renderMeetingNotes(res.notes || '');
+      renderDetailSummaries();
       setMeetingNotesEditing(false);
       setStatus($('meetingNotesStatus'), 'saved', 'ok');
     }
@@ -1489,6 +1591,8 @@ $('meetingLiveTimeline').addEventListener('scroll', () => {
 });
 
 $('meetingStart').addEventListener('click', startMeeting);
+$('meetingSummaryNew').addEventListener('click', () => summarizeMeeting(false));
+$('meetingSummaryAll').addEventListener('click', () => summarizeMeeting(true));
 $('meetingPromptStart').addEventListener('click', acceptMeetingPrompt);
 $('meetingPromptDismiss').addEventListener('click', dismissMeetingPrompt);
 $('meetingMute').addEventListener('click', toggleMeetingMute);

@@ -391,7 +391,9 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   `SaveMeetingNotes(id, notes)` / `GenerateMeetingNotes(id)` (shared
   Cleanup LLM profile; opt-in `meetings.cleanup_enabled` +
   `meetings.notes_enabled` auto runs in finish save with raw fallback and
-  short notice);
+  short notice), `SummarizeMeeting(fromStart)` (on-demand live summary
+  from live segments saved as `summaries` row; in-flight summary cancelled
+  by Stop; final cleanup/notes unchanged);
   saved WAVs removed via `meetings.RemoveSessionAudio` after final
   transcription succeeds; Settings > Meetings has Mute microphone by
   default, LLM cleanup and Generate notes toggles;
@@ -443,8 +445,10 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   `Open` (creates parent dirs + schema), `CreateSession`,
   `EndSession`, `SetSessionStatus`, `SetSessionAudio`, `AppendSegment`,
   `ReplaceSegments` (transactional final-pass replacement), `SetSessionNotes`,
-  `GetSession`, `ListSessions`, `ListSessionsByKind`, `DeleteSession`; tables `sessions` +
-  `segments` (channel `me`/`other`); `DefaultPath()` is
+  `AppendSummary`, `ListSummaries`, `GetSession` (includes `Summaries`),
+  `ListSessions`, `ListSessionsByKind`, `DeleteSession`; tables `sessions`,
+  `segments` (channel `me`/`other`) and `summaries` (session FK cascade,
+  created_at, range_start_ms, range_end_ms, text); `DefaultPath()` is
   `<per-OS data dir>/steno.db`. `kind` allows later dictation rows;
   local-first source of truth.
 - `meetings/` - Phase 2 pipeline: capture (`Start`/`Stop`, mic `me` via
@@ -462,7 +466,9 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   `LiveChannel.Finalize` decodes only the uncommitted tail over fullPCM;
   `ReplaceTranscribedSegments`; `notes.go` = optional transcript cleanup
   prompt/line parser + notes prompt with `CompleteFunc`, raw fallback on
-  error, tests). CLI
+  error; `summaries.go` = `SelectSummaryWindow` (from start vs after last
+  saved coverage) + `LiveSummary` interim prompt/segment labels, tests).
+  CLI
   `steno meet capture` writes both WAVs, session row, then ASR; `meet
   transcribe -session <id>` re-runs it.
 - `asrworker/` + `cmd/steno-asr-worker` - persistent Parakeet worker

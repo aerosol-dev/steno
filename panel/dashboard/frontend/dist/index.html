@@ -428,6 +428,17 @@
           </div>
         </div>
 
+        <div class="meeting-summary-section hidden" id="meetingSummarySection">
+          <div class="row meeting-summary-head">
+            <span class="hint">Live summary</span>
+            <span class="spacer"></span>
+            <button id="meetingSummaryNew" class="ghost" type="button" title="Summarize since the last summary">Since last</button>
+            <button id="meetingSummaryAll" class="ghost" type="button" title="Summarize from the start of the meeting">From start</button>
+          </div>
+          <span id="meetingSummaryStatus" class="status"></span>
+          <div id="meetingSummaryList" class="meeting-summary-list hidden"></div>
+        </div>
+
         <div class="meeting-live-section">
           <p class="hint">Live transcript</p>
           <div class="meeting-timeline" id="meetingLiveTimeline">
@@ -461,9 +472,10 @@
             <button id="meetingDelete" class="ghost danger-btn" type="button">Delete meeting</button>
           </div>
         </div>
-        <div class="meeting-notes">
+        <div class="meeting-notes" id="meetingNotesBlock">
           <div class="row">
             <span class="hint">Notes</span>
+            <span id="meetingNotesFinalBadge" class="badge final-badge hidden">Final</span>
             <span id="meetingNotesStatus" class="status"></span>
             <span class="spacer"></span>
             <button id="meetingNotesEdit" class="ghost" type="button">Edit</button>
@@ -477,6 +489,10 @@
               <button id="meetingNotesCancel" class="ghost" type="button">Cancel</button>
             </div>
           </div>
+        </div>
+        <div class="meeting-summary-section hidden" id="meetingDetailSummariesSection">
+          <p class="hint">Saved summaries</p>
+          <div id="meetingDetailSummaries" class="meeting-summary-list"></div>
         </div>
         <div class="meeting-timeline" id="meetingDetailTranscript"></div>
         <div id="meetingDetailProgress" class="meeting-progress hidden"><div class="meeting-progress-bar"></div></div>
