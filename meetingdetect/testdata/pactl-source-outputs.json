@@ -1,0 +1,8 @@
+[
+  {"index":1,"state":"RUNNING","corked":false,"properties":{"application.name":"Google Chrome","application.process.binary":"chrome","application.process.id":"2002"}},
+  {"index":2,"state":"CORKED","corked":true,"properties":{"application.name":"Discord","application.process.binary":"discord-phoenix","application.process.id":"2001"}},
+  {"index":3,"state":"RUNNING","corked":false,"properties":{"application.name":"pw-record","application.process.binary":"pw-record","application.process.id":"2004"}},
+  {"index":4,"state":"RUNNING","corked":false,"properties":{"application.name":"Zoom","application.process.binary":"zoom","application.process.id":2005}},
+  {"index":5,"state":"RUNNING","corked":false,"properties":{"application.name":"steno-live","application.process.binary":"steno-live","application.process.id":9998}},
+  {"index":6,"state":"RUNNING","corked":false,"properties":{"application.name":"Monitor capture","application.process.binary":"custom-capture","application.process.id":3001,"stream.capture.sink":true}}
+]

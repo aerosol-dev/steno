@@ -312,6 +312,15 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
 - `tray/` - StatusNotifierItem + DBusMenu system tray item (`Start`,
   `Options`, icon pixmap): left-click Activate restores dashboard, context
   menu Open steno/Quit steno. Flatpak needs `--talk-name=org.kde.StatusNotifierWatcher`.
+- `meetingdetect/` - read-only call detection package (`Result`,
+  `Snapshot`, `WindowSignal`, `AudioSignal`, `Detect(ctx)`, `Classify`).
+  Linux probe (`probe_linux.go`) reads Hyprland clients over IPC and
+  `pw-dump` active `Stream/Input/Audio` nodes, falling back to
+  `pactl -f json list source-outputs`. Excludes steno processes,
+  `pw-record`/`parec` and `stream.capture.sink` monitor nodes. Classifier
+  is microphone-ownership driven like OpenWhisper: native Zoom, Teams,
+  Discord, Slack plus browser Google Meet, Teams Web, Zoom Web. No active
+  microphone means no detection. Fixtures in `meetingdetect/testdata/`.
 - `meetbar/` - compact meeting bar socket and state tracker: `State`,
   `Tracker` (`Start`, `SetMuted`, `SetLevel`, `Stage`, `Complete`),
   `Listen`/`Call`, commands `status`, `set-mic-muted`, `stop`,
@@ -367,7 +376,8 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
 - `hyprland/` - Hyprland IPC client over `.socket.sock` (no hyprctl
   spawning): `ActiveWindow`, `Monitors`, `Clients`, `Version`,
   `FocusWindow`, `SendShortcut`, `Reload`, `Binds`, `Eval`, `Bind`,
-  `Unbind`. Lua/classic dispatch dialect cached; `Eval`/`Bind`/`Unbind`
+  `Unbind`. `ClientWindow` includes pid, hidden and visible for detection.
+  Lua/classic dispatch dialect cached; `Eval`/`Bind`/`Unbind`
   use Lua `hl.bind`/`hl.unbind` long-bracket strings and only exact `ok`
   succeeds. Runtime binds are session-scoped (a config reload clears
   them). `client_linux.go` + `client_other.go` stub + fake-socket tests.

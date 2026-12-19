@@ -1,0 +1,12 @@
+[
+  {"address":"0x100","class":"google-chrome","title":"Meet - Design sync - Google Chrome","pid":2002,"hidden":false,"visible":true,"at":[0,0],"size":[1600,900]},
+  {"address":"0x101","class":"microsoft-edge","title":"Meeting | Microsoft Teams - Microsoft Edge","pid":2006,"hidden":false,"visible":true,"at":[0,0],"size":[1600,900]},
+  {"address":"0x102","class":"firefox","title":"Zoom Meeting - Mozilla Firefox","pid":2007,"hidden":false,"visible":true,"at":[0,0],"size":[1600,900]},
+  {"address":"0x103","class":"Discord","title":"Discord","pid":2001,"hidden":false,"visible":true,"at":[0,0],"size":[1200,800]},
+  {"address":"0x104","class":"Slack","title":"Huddle | Acme - Slack","pid":2008,"hidden":false,"visible":true,"at":[0,0],"size":[1200,800]},
+  {"address":"0x105","class":"zoom","title":"Zoom Meeting","pid":2005,"hidden":false,"visible":true,"at":[0,0],"size":[1200,800]},
+  {"address":"0x106","class":"teams-for-linux","title":"Microsoft Teams Meeting","pid":2009,"hidden":false,"visible":true,"at":[0,0],"size":[1200,800]},
+  {"address":"0x107","class":"steno-meetbar","title":"steno meeting","pid":9999,"hidden":false,"visible":true,"at":[0,0],"size":[620,96]},
+  {"address":"0x108","class":"dev.aerosol.Steno","title":"steno","pid":9999,"hidden":false,"visible":true,"at":[0,0],"size":[960,660]},
+  {"address":"0x109","class":"firefox","title":"Hidden Meet - nope - Firefox","pid":2010,"hidden":true,"visible":false,"at":[0,0],"size":[1600,900]}
+]

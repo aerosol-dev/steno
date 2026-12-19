@@ -1,0 +1,16 @@
+[
+  {"id":1,"type":"PipeWire:Interface:Client","info":{"props":{"application.name":"discord-phoenix","application.process.binary":"discord-phoenix","application.process.id":2001}}},
+  {"id":2,"type":"PipeWire:Interface:Client","info":{"props":{"application.name":"Google Chrome","application.process.binary":"google-chrome","application.process.id":"2002"}}},
+  {"id":3,"type":"PipeWire:Interface:Client","info":{"props":{"application.name":"steno-dashboard","application.process.binary":"steno-dashboard","application.process.id":9999}}},
+  {"id":4,"type":"PipeWire:Interface:Client","info":{"props":{"application.name":"pw-record","application.process.binary":"pw-record","application.process.id":2004}}},
+  {"id":5,"type":"PipeWire:Interface:Client","info":{"props":{"application.name":"Zoom","application.process.binary":"zoom","application.process.id":2005}}},
+  {"id":10,"type":"PipeWire:Interface:Node","info":{"state":"running","props":{"media.class":"Stream/Input/Audio","client.id":1}}},
+  {"id":11,"type":"PipeWire:Interface:Node","info":{"state":"running","props":{"media.class":"Stream/Input/Audio","client.id":2}}},
+  {"id":12,"type":"PipeWire:Interface:Node","info":{"state":"running","props":{"media.class":"Stream/Input/Audio","client.id":4,"stream.capture.sink":true}}},
+  {"id":13,"type":"PipeWire:Interface:Node","info":{"state":"running","props":{"media.class":"Stream/Input/Audio","client.id":3}}},
+  {"id":14,"type":"PipeWire:Interface:Node","info":{"state":"suspended","props":{"media.class":"Stream/Input/Audio","client.id":5}}},
+  {"id":15,"type":"PipeWire:Interface:Node","info":{"state":"running","props":{"media.class":"Stream/Input/Audio","client.id":4}}},
+  {"id":16,"type":"PipeWire:Interface:Node","info":{"state":"running","props":{"media.class":"Stream/Output/Audio","client.id":2}}},
+  {"id":17,"type":"PipeWire:Interface:Node","info":{"state":"running","props":{"media.class":"Stream/Input/Audio","client.id":5}}},
+  {"id":18,"type":"PipeWire:Interface:Node","info":{"state":"running","props":{"media.class":"Stream/Input/Audio","application.name":"Slack","application.process.binary":"slack","application.process.id":2008,"client.id":999}}}
+]

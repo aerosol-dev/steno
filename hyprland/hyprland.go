@@ -45,6 +45,9 @@ type ClientWindow struct {
 	Address string `json:"address"`
 	Class   string `json:"class"`
 	Title   string `json:"title"`
+	PID     int    `json:"pid"`
+	Hidden  bool   `json:"hidden"`
+	Visible bool   `json:"visible"`
 	At      [2]int `json:"at"`
 	Size    [2]int `json:"size"`
 }

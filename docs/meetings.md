@@ -245,6 +245,53 @@ no ASR or store logic.
 - **Fallback**: plain floating Wails window on Flatpak first. Standalone
   GTK layer-shell overlay comes later.
 
+## Meeting activity detection
+
+`meetingdetect` is a read-only detector modeled on OpenWhisper's microphone
+ownership approach. It never captures audio, writes config, or touches the
+network.
+
+Detection starts from an active microphone capture stream. An app that is
+merely open does not count:
+
+- **Linux probe**: reads Hyprland clients over IPC for window titles and
+  classes, and reads PipeWire state from `pw-dump`. Only running
+  `Stream/Input/Audio` nodes count. Nodes with `stream.capture.sink` are
+  excluded so system-monitor capture is not mistaken for a mic, and steno's
+  own processes plus `pw-record` and `parec` helpers are ignored. If `pw-dump`
+  is unavailable, the probe falls back to `pactl -f json list source-outputs`
+  and skips corked streams.
+- **Native apps** require an active microphone stream from a recognized
+  call process:
+  - Zoom
+  - Microsoft Teams (`teams`, `teams-for-linux`, and related aliases)
+  - Discord
+  - Slack
+  - Matching window titles such as `Zoom Meeting`, `Microsoft Teams Meeting`
+    or `Huddle | ... - Slack` raise confidence from 0.90 to 0.95.
+- **Browser pages** require a recognized browser process holding the mic plus
+  a matching window title:
+  - Google Meet (`Meet - ...`, Meet room code patterns, or `Google Meet`)
+  - Teams Web (Teams title plus meeting or call wording)
+  - Zoom Web (`Zoom Meeting` or `Zoom Webinar`)
+  - Browser suffixes such as ` - Google Chrome` are stripped before matching.
+  - Browser mic use without a recognized meeting title returns a low
+    confidence 0.45 `browser-call` result, below the 0.60 detection threshold.
+- `Result` includes app key, human label, title, confidence and plain-language
+  evidence reason.
+
+Platform limits:
+
+- Linux with Hyprland and PipeWire or Pulse state is the only implemented
+  probe. Other OS facades return an empty snapshot until ported.
+- Browser detection reads the current window or tab title only. It does not
+  inspect URLs, DOM state, background tabs or hidden windows.
+- Meetings whose tab title does not mention the platform are treated as
+  generic browser calls and are not offered.
+- `pw-dump` is read per detection pass rather than as a persistent monitor.
+- Window-title-only evidence never triggers detection. The microphone signal
+  must be present first.
+
 ## Meeting notes and optional LLM cleanup
 
 Settings > Meetings has two opt-in toggles that reuse the LLM profile

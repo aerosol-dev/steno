@@ -1,0 +1,162 @@
+package meetingdetect
+
+import (
+	"math"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func fixtureAudioByBinary(t *testing.T, binary string) []AudioSignal {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join("testdata", "pw-dump.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	signals, err := parsePwDump(data, 9999)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []AudioSignal
+	for _, sig := range signals {
+		if sig.Binary == binary {
+			out = append(out, sig)
+		}
+	}
+	return out
+}
+
+func fixtureWindows(t *testing.T) []WindowSignal {
+	t.Helper()
+	s := fixtureSnapshot(t)
+	return s.Windows
+}
+
+func TestClassifyFixtures(t *testing.T) {
+	allWindows := fixtureWindows(t)
+	cases := []struct {
+		name       string
+		windows    []WindowSignal
+		audio      []AudioSignal
+		detected   bool
+		app        string
+		label      string
+		title      string
+		confidence float64
+	}{
+		{
+			name: "discord mic", windows: allWindows, audio: fixtureAudioByBinary(t, "discord-phoenix"),
+			detected: true, app: "discord", label: "Discord", title: "Discord", confidence: 0.90,
+		},
+		{
+			name: "google meet web", windows: allWindows, audio: fixtureAudioByBinary(t, "google-chrome"),
+			detected: true, app: "google-meet", label: "Google Meet", title: "Meet - Design sync", confidence: 0.86,
+		},
+		{
+			name: "teams web", windows: allWindows,
+			audio:    []AudioSignal{{PID: 2006, Binary: "microsoft-edge", Name: "Microsoft Edge"}},
+			detected: true, app: "teams-web", label: "Teams Web", title: "Meeting | Microsoft Teams", confidence: 0.86,
+		},
+		{
+			name: "zoom web", windows: allWindows,
+			audio:    []AudioSignal{{PID: 2007, Binary: "firefox", Name: "Firefox"}},
+			detected: true, app: "zoom-web", label: "Zoom Web", title: "Zoom Meeting", confidence: 0.86,
+		},
+		{
+			name: "zoom native", windows: allWindows, audio: fixtureAudioByBinary(t, "zoom"),
+			detected: true, app: "zoom", label: "Zoom", title: "Zoom Meeting", confidence: 0.95,
+		},
+		{
+			name: "slack huddle", windows: allWindows, audio: fixtureAudioByBinary(t, "slack"),
+			detected: true, app: "slack", label: "Slack", title: "Huddle | Acme - Slack", confidence: 0.95,
+		},
+		{
+			name: "teams native", windows: allWindows,
+			audio:    []AudioSignal{{PID: 2009, Binary: "teams-for-linux", Name: "teams-for-linux"}},
+			detected: true, app: "teams", label: "Microsoft Teams", title: "Microsoft Teams Meeting", confidence: 0.95,
+		},
+		{
+			name: "open windows without mic", windows: allWindows,
+			detected: false,
+		},
+		{
+			name: "browser mic without meeting title", windows: nil,
+			audio:    []AudioSignal{{PID: 2002, Binary: "google-chrome", Name: "Google Chrome"}},
+			detected: false, app: "browser-call", label: "Browser call", confidence: 0.45,
+		},
+		{
+			name: "steno ignored", windows: filterWindowsByClass(allWindows, "steno-meetbar"),
+			audio:    []AudioSignal{{PID: 9999, Binary: "steno-dashboard", Name: "steno-dashboard"}, {PID: 3000, Binary: "pw-record", Name: "pw-record"}},
+			detected: false,
+		},
+		{
+			name: "native beats browser", windows: allWindows,
+			audio:    append(fixtureAudioByBinary(t, "google-chrome"), fixtureAudioByBinary(t, "zoom")...),
+			detected: true, app: "zoom", label: "Zoom", title: "Zoom Meeting", confidence: 0.95,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			res := Classify(Snapshot{Windows: tc.windows, Audio: tc.audio})
+			if res.Detected != tc.detected {
+				t.Fatalf("Detected = %v, want %v (%+v)", res.Detected, tc.detected, res)
+			}
+			if tc.app != "" && res.App != tc.app {
+				t.Fatalf("App = %q, want %q (%+v)", res.App, tc.app, res)
+			}
+			if tc.label != "" && res.Label != tc.label {
+				t.Fatalf("Label = %q, want %q", res.Label, tc.label)
+			}
+			if tc.title != "" && res.Title != tc.title {
+				t.Fatalf("Title = %q, want %q", res.Title, tc.title)
+			}
+			if tc.confidence > 0 && math.Abs(res.Confidence-tc.confidence) > 0.001 {
+				t.Fatalf("Confidence = %v, want %v", res.Confidence, tc.confidence)
+			}
+			if res.Reason == "" {
+				t.Fatal("empty reason")
+			}
+		})
+	}
+}
+
+func TestWindowTitleOnlyDoesNotTrigger(t *testing.T) {
+	for _, title := range []string{"Zoom Meeting", "Zoom Webinar", "Microsoft Teams Meeting", "Huddle | Acme - Slack"} {
+		res := Classify(Snapshot{Windows: []WindowSignal{{Class: "zoom", Title: title, PID: 1}}})
+		if res.Detected {
+			t.Fatalf("title %q detected without microphone: %+v", title, res)
+		}
+	}
+}
+
+func TestBrowserSiteTitles(t *testing.T) {
+	cases := []struct {
+		title string
+		app   string
+		clean string
+	}{
+		{"Meet - Design sync - Google Chrome", "google-meet", "Meet - Design sync"},
+		{"abc-defg-hij - Google Meet - Brave", "google-meet", "abc-defg-hij - Google Meet"},
+		{"Zoom Meeting - Mozilla Firefox", "zoom-web", "Zoom Meeting"},
+		{"Meeting | Microsoft Teams - Microsoft Edge", "teams-web", "Meeting | Microsoft Teams"},
+	}
+	for _, tc := range cases {
+		key, _, clean, ok := browserSite(tc.title)
+		if !ok || key != tc.app || clean != tc.clean {
+			t.Fatalf("browserSite(%q) = %q,%q,%v; want %q,%q,true", tc.title, key, clean, ok, tc.app, tc.clean)
+		}
+	}
+	if _, _, _, ok := browserSite("Google Search - Firefox"); ok {
+		t.Fatal("search title detected as meeting")
+	}
+}
+
+func filterWindowsByClass(windows []WindowSignal, class string) []WindowSignal {
+	var out []WindowSignal
+	for _, w := range windows {
+		if w.Class == class {
+			out = append(out, w)
+		}
+	}
+	return out
+}
