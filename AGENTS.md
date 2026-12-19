@@ -313,19 +313,29 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
 - `tray/` - StatusNotifierItem + DBusMenu system tray item (`Start`,
   `Options`, icon pixmap): left-click Activate restores dashboard, context
   menu Open steno/Quit steno. Flatpak needs `--talk-name=org.kde.StatusNotifierWatcher`.
+- `dashboardinstance/` - single-instance guard for `steno-dashboard`:
+  `Claim()` owns `$XDG_RUNTIME_DIR/steno/dashboard.sock`; a second launch
+  sends `show` over the socket and exits without starting Wails, so only
+  one tray icon exists. Stale socket reclaimed; Linux implementation +
+  tests, other OS no-op.
 - `meetingdetect/` - read-only call detection package (`Result`,
   `Snapshot`, `WindowSignal`, `AudioSignal`, `Detect(ctx)`, `Classify`).
   Linux probe (`probe_linux.go`) reads Hyprland clients over IPC and
   `pw-dump` active `Stream/Input/Audio` nodes, falling back to
   `pactl -f json list source-outputs`. Excludes steno processes,
   `pw-record`/`parec` and `stream.capture.sink` monitor nodes. Classifier
-  is microphone-ownership driven like OpenWhisper: native Zoom, Teams,
-  Discord, Slack plus browser Google Meet, Teams Web, Zoom Web. Native
-  call titles only use the window title when it matches voice/call words;
-  otherwise Title falls back to the app label (Discord's text-channel
-  window title is not a meeting name, and voice channel names are not
-  scraped). No active microphone means no detection. Fixtures in
-  `meetingdetect/testdata/`.
+  is microphone-ownership driven like OpenWhisper: native Zoom, Teams
+  (including Rusty Teams `rusty-teams` / `io.github.danieldaeschle.rustyteams`),
+  Discord, Slack plus browser Google Meet, Teams Web, Zoom Web. Unknown
+  non-browser apps holding the mic get a generic candidate (window class
+  or process name humanized, confidence 0.70; call word in title raises to
+  0.80). Native call titles only use the window title when it matches
+  voice/call words; otherwise Title falls back to the app label (Discord's
+  text-channel window title is not a meeting name, and voice channel names
+  are not scraped). Stream PIDs are not compared to own PID: Flatpak apps
+  share inner PID 2, so Rusty Teams and steno collided; steno's own streams
+  are filtered by binary/name. No active microphone means no detection.
+  Fixtures in `meetingdetect/testdata/`.
 - `meetingprompt/` - pure prompt state machine (`Machine`, `Prompt`,
   `Update`, `Observe(at, result, busy)`, `Dismiss`, `Accept`, `Reset`):
   2s stable candidate, 3s absence reset/close, 30s absent call end clears
@@ -397,7 +407,9 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   (llm.ListModels with current form key), `TestCleanup` (current form
   values). Startup also binds the hotkey at runtime over Hyprland IPC
   (`hl.bind`, description `steno dictation (app)`), Shutdown clears it.
-  Frontend: `panel/dashboard/frontend/dist/` (vanilla HTML/CSS/JS).
+  Single instance: `main.go` calls `dashboardinstance.Claim()` before
+  Wails; `watchDashboardInstance` forwards a second launch's show request
+  to `restoreDashboard`. Frontend: `panel/dashboard/frontend/dist/` (vanilla HTML/CSS/JS).
 - `hyprland/` - Hyprland IPC client over `.socket.sock` (no hyprctl
   spawning): `ActiveWindow`, `Monitors`, `Clients`, `Version`,
   `FocusWindow`, `SendShortcut`, `Reload`, `Binds`, `Eval`, `Bind`,

@@ -78,6 +78,43 @@ func TestParsePactlSourceOutputsFixture(t *testing.T) {
 	}
 }
 
+func TestParsePwDumpDoesNotTreatSandboxPIDAsSelf(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("testdata", "pw-dump.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Chrome is PID 2002 in the fixture. On host steno also could be 2002
+	// or inside Flatpak both could be PID 2; an unrelated app must not be
+	// dropped just because its PID equals our PID.
+	signals, err := parsePwDump(data, 2002)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var foundChrome bool
+	for _, s := range signals {
+		if s.Binary == "google-chrome" && s.PID == 2002 {
+			foundChrome = true
+		}
+	}
+	if !foundChrome {
+		t.Fatalf("Chrome dropped when own PID equals its PID: %+v", signals)
+	}
+}
+
+func TestParsePactlDoesNotTreatSandboxPIDAsSelf(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("testdata", "pactl-source-outputs.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	signals, err := parsePactlSourceOutputs(data, 2002)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(signals) != 2 {
+		t.Fatalf("own PID filtered unrelated source outputs: %+v", signals)
+	}
+}
+
 func TestHyprlandClientFixture(t *testing.T) {
 	w := fixtureSnapshot(t).Windows
 	if len(w) == 0 {

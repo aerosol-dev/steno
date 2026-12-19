@@ -258,13 +258,17 @@ merely open does not count:
   classes, and reads PipeWire state from `pw-dump`. Only running
   `Stream/Input/Audio` nodes count. Nodes with `stream.capture.sink` are
   excluded so system-monitor capture is not mistaken for a mic, and steno's
-  own processes plus `pw-record` and `parec` helpers are ignored. If `pw-dump`
-  is unavailable, the probe falls back to `pactl -f json list source-outputs`
-  and skips corked streams.
+  own processes plus `pw-record` and `parec` helpers are ignored. Stream
+  PIDs are not compared against steno's own PID: Flatpak apps live in
+  separate PID namespaces where unrelated apps can both be PID 2 (Rusty
+  Teams and steno both did). If `pw-dump` is unavailable, the probe falls
+  back to `pactl -f json list source-outputs` and skips corked streams.
 - **Native apps** require an active microphone stream from a recognized
   call process:
   - Zoom
-  - Microsoft Teams (`teams`, `teams-for-linux`, and related aliases)
+  - Microsoft Teams (`teams`, `teams-for-linux`, Rusty Teams
+    `rusty-teams` / `io.github.danieldaeschle.RustyTeams`, and related
+    aliases)
   - Discord
   - Slack
   - Matching window titles such as `Zoom Meeting`, `Microsoft Teams Meeting`
@@ -275,6 +279,16 @@ merely open does not count:
     like `#general | server - Discord` is not used as the meeting name.
     Discord's active voice channel name is not scraped or available from
     window metadata.
+- **Unknown apps** holding the microphone get a generic resolution instead
+  of being ignored:
+  - The label comes from a matching visible window class (or the audio
+    process name/binary when no window is found), humanized for display
+    (for example `some-voice-app` becomes `Some Voice App`).
+  - A matching call/voice/meeting window title raises generic confidence
+    from 0.70 to 0.80 and becomes the title. Otherwise the title is the
+    app label.
+  - Browsers without a recognized meeting title stay at confidence 0.45
+    and do not become generic apps.
 - **Browser pages** require a recognized browser process holding the mic plus
   a matching window title:
   - Google Meet (`Meet - ...`, Meet room code patterns, or `Google Meet`)
@@ -294,6 +308,10 @@ Platform limits:
   inspect URLs, DOM state, background tabs or hidden windows.
 - Meetings whose tab title does not mention the platform are treated as
   generic browser calls and are not offered.
+- Generic unknown-app detection treats any non-browser app holding a
+  microphone as a possible call. `meetings.auto_detect` is opt-in for this
+  reason; voice recorders or other mic apps can prompt, and Dismiss
+  suppresses that app until the call ends.
 - `pw-dump` is read per detection pass rather than as a persistent monitor.
 - Window-title-only evidence never triggers detection. The microphone signal
   must be present first.

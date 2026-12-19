@@ -164,8 +164,11 @@ func isMonitorCapture(props map[string]any) bool {
 // parsePwDump projects active PipeWire microphone streams from a snapshot
 // of `pw-dump`. Only running Stream/Input/Audio nodes count, and monitor
 // captures (stream.capture.sink) are excluded so steno's own meeting
-// loopback is never a microphone user.
-func parsePwDump(data []byte, ownPID int) ([]AudioSignal, error) {
+// loopback is never a microphone user. The ownPID argument is retained for
+// callers but is not compared against stream PIDs: Flatpak apps have their
+// own PID namespace where unrelated apps can both be PID 2. Steno's own
+// streams are filtered by binary/name instead.
+func parsePwDump(data []byte, _ int) ([]AudioSignal, error) {
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.UseNumber()
 	var objects []pwObject
@@ -200,7 +203,7 @@ func parsePwDump(data []byte, ownPID int) ([]AudioSignal, error) {
 				proc = mergeAudioProcess(proc, client)
 			}
 		}
-		if proc.PID == 0 || proc.PID == ownPID || ignoreAudioProc(proc.Binary, proc.Name) {
+		if proc.PID == 0 || ignoreAudioProc(proc.Binary, proc.Name) {
 			continue
 		}
 		out = append(out, AudioSignal(proc))
@@ -218,7 +221,7 @@ type pactlSourceOutput struct {
 // parsePactlSourceOutputs is the PulseAudio/PipeWire-Pulse fallback when
 // pw-dump is unavailable. It reads only source-output JSON and filters
 // corked streams and monitor captures.
-func parsePactlSourceOutputs(data []byte, ownPID int) ([]AudioSignal, error) {
+func parsePactlSourceOutputs(data []byte, _ int) ([]AudioSignal, error) {
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.UseNumber()
 	var outputs []pactlSourceOutput
@@ -234,7 +237,7 @@ func parsePactlSourceOutputs(data []byte, ownPID int) ([]AudioSignal, error) {
 			continue
 		}
 		proc := processFromProps(o.Properties)
-		if proc.PID == 0 || proc.PID == ownPID || ignoreAudioProc(proc.Binary, proc.Name) {
+		if proc.PID == 0 || ignoreAudioProc(proc.Binary, proc.Name) {
 			continue
 		}
 		out = append(out, AudioSignal(proc))

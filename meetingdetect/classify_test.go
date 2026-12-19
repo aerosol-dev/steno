@@ -144,6 +144,63 @@ func TestDiscordVoiceTitleIsKept(t *testing.T) {
 	}
 }
 
+func TestRustyTeamsFlatpakPIDMismatch(t *testing.T) {
+	// Flatpak apps are PID 2 inside their own namespace; the Hyprland
+	// window carries the host PID, so matching must work by class.
+	res := Classify(Snapshot{
+		Windows: []WindowSignal{
+			{Class: "rusty-teams", Title: "Rusty Teams", PID: 526589},
+			{Class: "rusty-teams", Title: "test", PID: 526589},
+		},
+		Audio: []AudioSignal{{PID: 2, Binary: "teams", Name: "WEBRTC VoiceEngine"}},
+	})
+	if !res.Detected || res.App != "teams" || res.Label != "Microsoft Teams" || res.Title != "Microsoft Teams" || res.Confidence != 0.90 {
+		t.Fatalf("Rusty Teams result = %+v, want Microsoft Teams 0.90", res)
+	}
+}
+
+func TestGenericUnknownAppMicrophone(t *testing.T) {
+	res := Classify(Snapshot{
+		Windows: []WindowSignal{{Class: "some-voice-app", Title: "Some App", PID: 777}},
+		Audio:   []AudioSignal{{PID: 2, Binary: "some-voice-app", Name: "Some Voice App"}},
+	})
+	if !res.Detected || res.App != "some-voice-app" || res.Label != "Some Voice App" || res.Title != "Some Voice App" || res.Confidence != 0.70 {
+		t.Fatalf("generic app result = %+v", res)
+	}
+	if res.Reason != "Some Voice App microphone stream" {
+		t.Fatalf("reason = %q", res.Reason)
+	}
+}
+
+func TestGenericUnknownAppCallTitle(t *testing.T) {
+	res := Classify(Snapshot{
+		Windows: []WindowSignal{{Class: "acme-voice", Title: "Team sync call", PID: 1}},
+		Audio:   []AudioSignal{{PID: 2, Binary: "acme-voice", Name: "Acme Voice"}},
+	})
+	if !res.Detected || res.Title != "Team sync call" || res.Confidence != 0.80 {
+		t.Fatalf("generic call title result = %+v", res)
+	}
+}
+
+func TestGenericUnknownAppWithoutWindowUsesBinary(t *testing.T) {
+	res := Classify(Snapshot{
+		Audio: []AudioSignal{{PID: 2, Binary: "some-voice-app", Name: "WEBRTC VoiceEngine"}},
+	})
+	if !res.Detected || res.Label != "Some Voice App" || res.Title != "Some Voice App" || res.Confidence != 0.70 {
+		t.Fatalf("windowless generic result = %+v", res)
+	}
+}
+
+func TestGenericDoesNotOverrideBrowserNoTitle(t *testing.T) {
+	res := Classify(Snapshot{
+		Windows: []WindowSignal{{Class: "firefox", Title: "Search results", PID: 2007}},
+		Audio:   []AudioSignal{{PID: 2007, Binary: "firefox", Name: "Firefox"}},
+	})
+	if res.Detected || res.App != "browser-call" || res.Confidence != 0.45 {
+		t.Fatalf("browser generic result = %+v, want low browser-call", res)
+	}
+}
+
 func TestWindowTitleOnlyDoesNotTrigger(t *testing.T) {
 	for _, title := range []string{"Zoom Meeting", "Zoom Webinar", "Microsoft Teams Meeting", "Huddle | Acme - Slack"} {
 		res := Classify(Snapshot{Windows: []WindowSignal{{Class: "zoom", Title: title, PID: 1}}})

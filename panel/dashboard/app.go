@@ -21,6 +21,7 @@ import (
 	"steno"
 	"steno/audio"
 	"steno/config"
+	"steno/dashboardinstance"
 	"steno/internal/engines"
 	"steno/internal/hotkey"
 	"steno/livecontrol"
@@ -44,6 +45,7 @@ type App struct {
 	ctx          context.Context
 	allowExit    atomic.Bool
 	shutdownOnce sync.Once
+	instance     *dashboardinstance.Owner
 
 	meetingMu       sync.Mutex
 	meeting         *meetingPreview
@@ -84,6 +86,7 @@ func (a *App) Startup(ctx context.Context) {
 	a.watchExitSignals()
 	a.startTray()
 	a.startMeetingBarServer()
+	a.watchDashboardInstance()
 	// Start optional call detection once startup state is ready.
 	a.syncMeetingWatcher()
 	// Any meeting left in status=recording from a crash cannot still be
@@ -140,6 +143,9 @@ func (a *App) bindRuntimeHotkey() error {
 func (a *App) Shutdown(ctx context.Context) {
 	a.shutdownOnce.Do(func() {
 		a.stopTray()
+		if a.instance != nil {
+			a.instance.Close()
+		}
 		a.stopMeetingWatcher()
 		a.resetMeetingPrompt()
 		// Finalize any in-progress meeting capture so no child recorder

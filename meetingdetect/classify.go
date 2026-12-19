@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"unicode"
 )
 
 type appSpec struct {
@@ -32,7 +33,7 @@ var (
 		{
 			key:      "teams",
 			label:    "Microsoft Teams",
-			classes:  []string{"teams", "teams-for-linux", "microsoft teams", "ms-teams"},
+			classes:  []string{"teams", "teams-for-linux", "microsoft teams", "ms-teams", "rusty-teams", "io.github.danieldaeschle.rustyteams"},
 			binaries: []string{"teams", "teams-for-linux", "teams.exe", "ms-teams", "ms-teams.exe"},
 			titles: []*regexp.Regexp{
 				regexp.MustCompile(`(?i)\b(microsoft\s+)?teams\b.*\b(meeting|call)\b`),
@@ -68,6 +69,7 @@ var (
 	}
 
 	stripBrowserSuffix = regexp.MustCompile(`(?i)\s*-\s*(?:Google Chrome|Brave|Microsoft Edge|Safari|Mozilla Firefox|Firefox|Arc|Vivaldi|Zen Browser|Zen|Chromium)\s*$`)
+	callTitleWord      = regexp.MustCompile(`(?i)\b(call|meeting|voice|huddle|webinar|conference)\b`)
 	meetTitlePrefix    = regexp.MustCompile(`(?i)^Meet\s*-\s*(.+)$`)
 	meetCode           = regexp.MustCompile(`(?i)\b[a-z]{3}-[a-z]{4}-[a-z]{3}\b`)
 
@@ -79,6 +81,9 @@ var (
 		"pw-record": true, "parec": true, "pacat": true, "pw-cat": true,
 		"steno": true, "steno-live": true, "steno-dashboard": true, "steno-meetbar": true,
 		"steno-asr-worker": true, "stenod": true,
+	}
+	genericAudioNames = map[string]bool{
+		"webrtc voiceengine": true, "pipewire": true, "wireplumber": true,
 	}
 )
 
@@ -199,6 +204,147 @@ func titleMatch(w WindowSignal, spec *appSpec) bool {
 	return false
 }
 
+func compactID(s string) string {
+	var b strings.Builder
+	for _, r := range strings.ToLower(strings.TrimSpace(s)) {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
+func humanizeID(s string) string {
+	s = strings.TrimSpace(filepath.Base(s))
+	if (strings.Contains(s, ".") && strings.HasPrefix(s, "io.")) || strings.Count(s, ".") >= 3 {
+		parts := strings.Split(s, ".")
+		s = parts[len(parts)-1]
+	}
+	s = strings.TrimSuffix(s, ".exe")
+	var b strings.Builder
+	var prev rune
+	for i, r := range s {
+		if i > 0 && unicode.IsUpper(r) && (unicode.IsLower(prev) || unicode.IsDigit(prev)) {
+			b.WriteByte(' ')
+		}
+		b.WriteRune(r)
+		prev = r
+	}
+	fields := strings.FieldsFunc(b.String(), func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsDigit(r)
+	})
+	for i, f := range fields {
+		runes := []rune(strings.ToLower(f))
+		if len(runes) > 0 {
+			runes[0] = unicode.ToUpper(runes[0])
+		}
+		fields[i] = string(runes)
+	}
+	return strings.Join(fields, " ")
+}
+
+func slugify(label string) string {
+	fields := strings.FieldsFunc(strings.ToLower(label), func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsDigit(r)
+	})
+	if len(fields) == 0 {
+		return ""
+	}
+	return strings.Join(fields, "-")
+}
+
+func classMatchesAudio(class, binary, name string) bool {
+	c := compactID(class)
+	if c == "" {
+		return false
+	}
+	for _, raw := range []string{binary, name} {
+		if genericAudioNames[normalized(raw)] {
+			continue
+		}
+		v := compactID(filepath.Base(strings.TrimSpace(raw)))
+		if v == "" {
+			continue
+		}
+		if c == v {
+			return true
+		}
+		if len(v) >= 4 && len(c) >= 4 && (strings.Contains(c, v) || strings.Contains(v, c)) {
+			return true
+		}
+	}
+	return false
+}
+
+func genericWindowForAudio(s Snapshot, audio AudioSignal) (WindowSignal, bool) {
+	type scored struct {
+		win   WindowSignal
+		score int
+	}
+	var candidates []scored
+	for _, w := range s.Windows {
+		if w.Hidden || ignoreWindowClasses[normalized(w.Class)] {
+			continue
+		}
+		pidMatch := audio.PID > 0 && w.PID == audio.PID
+		classMatch := classMatchesAudio(w.Class, audio.Binary, audio.Name)
+		titleMatch := false
+		if bin := normalized(filepath.Base(strings.TrimSpace(audio.Binary))); len(bin) >= 4 && !ignoreAudioBinaries[bin] {
+			titleMatch = strings.Contains(normalized(w.Title), bin)
+		}
+		if !pidMatch && !classMatch && !titleMatch {
+			continue
+		}
+		score := len(w.Title)
+		if classMatch {
+			score += 10000
+		}
+		if pidMatch {
+			score += 20000
+		}
+		candidates = append(candidates, scored{win: w, score: score})
+	}
+	if len(candidates) == 0 {
+		return WindowSignal{}, false
+	}
+	sort.SliceStable(candidates, func(i, j int) bool {
+		return candidates[i].score > candidates[j].score
+	})
+	return candidates[0].win, true
+}
+
+func genericCallCandidate(s Snapshot, audio AudioSignal) (Result, bool) {
+	win, hasWin := genericWindowForAudio(s, audio)
+	rawLabel := ""
+	if hasWin {
+		rawLabel = strings.TrimSpace(win.Class)
+	}
+	if rawLabel == "" {
+		rawLabel = audio.Name
+	}
+	if genericAudioNames[normalized(rawLabel)] || rawLabel == "" {
+		rawLabel = audio.Binary
+	}
+	if genericAudioNames[normalized(rawLabel)] || rawLabel == "" {
+		return Result{}, false
+	}
+	label := humanizeID(rawLabel)
+	key := slugify(label)
+	if label == "" || key == "" {
+		return Result{}, false
+	}
+	spec := appSpec{key: key, label: label}
+	title := label
+	confidence := 0.70
+	reason := fmt.Sprintf("%s microphone stream", label)
+	if hasWin && callTitleWord.MatchString(win.Title) {
+		title = strings.TrimSpace(win.Title)
+		confidence = 0.80
+		reason = fmt.Sprintf("%s microphone stream and call window title", label)
+	}
+	return candidate(&spec, title, reason, confidence), true
+}
+
 func candidate(spec *appSpec, title, reason string, confidence float64) Result {
 	return Result{
 		Detected:   confidence >= ConfidenceThreshold,
@@ -231,7 +377,9 @@ func better(cand, best Result) bool {
 // Classify evaluates microphone owners first, then uses window titles for
 // the meeting title and browser site. Native call apps require an active
 // microphone stream, matching OpenWhisper and avoiding prompts for apps that
-// are merely open.
+// are merely open. Unknown apps holding the microphone become a generic
+// low-confidence call candidate (window class/name label), so wrappers like
+// Rusty Teams work without adding each one to the catalog.
 func Classify(s Snapshot) Result {
 	var best Result
 	for _, audio := range s.Audio {
@@ -240,6 +388,9 @@ func Classify(s Snapshot) Result {
 		}
 		spec := lookupApp(audio.Binary, audio.Name)
 		if spec == nil {
+			if cand, ok := genericCallCandidate(s, audio); ok && better(cand, best) {
+				best = cand
+			}
 			continue
 		}
 		if spec == &browserSpec {

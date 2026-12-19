@@ -18,14 +18,26 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/options"
 	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
 	"github.com/wailsapp/wails/v2/pkg/options/linux"
+
+	"steno/dashboardinstance"
 )
 
 //go:embed all:frontend/dist
 var assets embed.FS
 
 func main() {
+	owner, existing, err := dashboardinstance.Claim()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "steno: single instance:", err)
+		os.Exit(1)
+	}
+	if existing {
+		return
+	}
+	defer owner.Close()
 	app := NewApp()
-	err := wails.Run(&options.App{
+	app.instance = owner
+	err = wails.Run(&options.App{
 		Title:            "steno",
 		Width:            960,
 		Height:           660,
