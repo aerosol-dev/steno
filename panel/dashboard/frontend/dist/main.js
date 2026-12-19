@@ -1127,7 +1127,7 @@ async function refreshMeetingsList() {
       ].filter(Boolean).join(' · ');
       const meta = el('span', 'meeting-item-meta', metaText);
       item.append(title, meta);
-      item.addEventListener('click', () => selectMeeting(m.id));
+      item.addEventListener('click', () => selectMeeting(m.id, true));
       container.append(item);
     });
   } catch (e) {
@@ -1148,7 +1148,7 @@ async function selectMeeting(id, reveal) {
     }
     renderMeetingDetail(res.detail);
     if (reveal) {
-      $('meetingDetailCard').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      $('meetingDetailCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
   } catch (e) {
     setStatus($('meetingStatus'), 'open meeting failed: ' + e, 'err');
