@@ -8,10 +8,18 @@ app's Settings > Dictation card. Meetings run ASR in the worker process
 (GPU via Vulkan when available, automatic CPU fallback otherwise) with
 `--device=dri`; the GUI process itself never loads Vulkan.
 
+## Install a prebuilt Flatpak
+
+End users only need Flatpak. `org.gnome.Platform//50` is the runtime
+dependency and Flatpak installs it automatically alongside the app. The
+GNOME SDK is build-time only and is not required to run steno. The
+Parakeet model is downloaded in Settings > Dictation on first use.
+
 ## Build and install locally
 
-Requires flatpak and `org.flatpak.Builder` plus `org.gnome.Sdk//50` on the
-build machine. From the repo root:
+Building from source requires `org.flatpak.Builder` plus
+`org.gnome.Sdk//50` on the build machine (both are build dependencies, not
+runtime requirements). From the repo root:
 
 ```bash
 flatpak run org.flatpak.Builder \

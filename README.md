@@ -166,15 +166,23 @@ flatpak run org.flatpak.Builder --force-clean --user --install \
 flatpak run org.autoschool.Steno
 ```
 
-The Flatpak bundles the CPU engines, wl-clipboard and the model downloader,
-uses the Hyprland IPC chord (no `/dev/uinput` access needed), and binds the
-hotkey automatically over Hyprland IPC while the app is open (no host
-config edit needed; Settings > Dictation shows an optional copy line or
-autostart file `~/.config/autostart/org.autoschool.Steno.desktop` running
-`flatpak run org.autoschool.Steno`). The Flatpak is the only installed app
-entry: host `steno hotkey --install` writes only Hyprland window rules and
-removes legacy host launcher/autostart files. Model download from the CLI:
+The Flatpak bundles the Vulkan-enabled Parakeet/whisper engines (with
+automatic CPU fallback), the ASR worker, wl-clipboard and the model
+downloader, uses the Hyprland IPC chord (no `/dev/uinput` access needed),
+and binds the hotkey automatically over Hyprland IPC while the app is open
+(no host config edit needed; Settings > Dictation shows an optional copy
+line or autostart file `~/.config/autostart/org.autoschool.Steno.desktop`
+running `flatpak run org.autoschool.Steno`). The Flatpak is the only
+installed app entry: host `steno hotkey --install` writes only Hyprland
+window rules and removes legacy host launcher/autostart files. Model
+download from the CLI:
 `flatpak run --command=steno org.autoschool.Steno model download`.
+
+`org.gnome.Platform//50` is the runtime dependency and Flatpak installs it
+automatically when the app is installed from a prebuilt repo/bundle.
+`org.gnome.Sdk//50` and `org.flatpak.Builder` are needed only to build the
+Flatpak from source. The Parakeet model is not bundled: the app downloads it
+on first use from Settings > Dictation.
 
 ## Other desktops and OSes
 
