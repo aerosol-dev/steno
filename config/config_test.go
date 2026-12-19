@@ -139,8 +139,8 @@ func TestMeetingsLivePreviewAndMuteRoundtrip(t *testing.T) {
 	dir := t.TempDir()
 	p := filepath.Join(dir, "config.json")
 	cfg := Defaults()
-	if cfg.Meetings.LivePreviewMS != DefaultLivePreviewMS {
-		t.Fatalf("default live preview = %d", cfg.Meetings.LivePreviewMS)
+	if cfg.Meetings.LivePreviewMS != 0 {
+		t.Fatalf("default live preview = %d, want 0 (auto)", cfg.Meetings.LivePreviewMS)
 	}
 	if cfg.Meetings.MicMutedByDefault {
 		t.Fatal("mic muted by default should default false")
@@ -166,8 +166,8 @@ func TestMeetingsLivePreviewAndMuteRoundtrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if gotOld.Meetings.LivePreviewMS != DefaultLivePreviewMS {
-		t.Fatalf("missing live preview = %d, want default", gotOld.Meetings.LivePreviewMS)
+	if gotOld.Meetings.LivePreviewMS != 0 {
+		t.Fatalf("missing live preview = %d, want auto (0)", gotOld.Meetings.LivePreviewMS)
 	}
 	cfg.Meetings.LivePreviewMS = 100
 	if err := cfg.Validate(); err == nil {

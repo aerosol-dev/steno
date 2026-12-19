@@ -126,8 +126,8 @@ steno.svg is the icon, bar window rule float+pin.
   model path, debug, ASR mode disabled stub "Cloud (coming soon)",
   read-only engine selection), Danger zone ("Changing these can degrade
   performance": delivery grace 0-2000 default 200, VAD sensitivity 1-6
-  default 2.2, live preview interval 500-10000 default 2000 with info
-  tooltip, reset buttons). Config.json stays canonical, per-card Save
+  default 2.2, live preview interval blank/auto = 1000 GPU / 2000 CPU,
+  explicit 500-10000 with info tooltip, reset buttons). Config.json stays canonical, per-card Save
   validates via `config.Save`, model/language change restarts the resident.
   When cleanup is enabled the panel runs the final transcript through
   `llm.Clean`; raw text is the fallback. Key resolution: profile `key_env`
@@ -217,8 +217,9 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   `meetings.{microphone_device,system_audio_device}` (both
   empty = system defaults; Settings > Meetings pickers from `pactl -f json
   list sources` / `list sinks`, host + Flatpak),
-  `meetings.mic_muted_by_default`, `meetings.live_preview_ms` (default
-  2000, 500-10000, Danger zone setting with info tooltip),
+  `meetings.mic_muted_by_default`, `meetings.live_preview_ms` (0 =
+  auto: GPU 1000 / CPU 2000; explicit 500-10000; Danger zone setting with
+  info tooltip),
   `meetings.cleanup_enabled`, `meetings.notes_enabled` (both opt-in,
   reuse Cleanup LLM profile), `delivery.grace_ms`. Removed dead keys: `daemon`,
   `asr.deliver`, `asr.overlay` (old files load fine, dropped on next

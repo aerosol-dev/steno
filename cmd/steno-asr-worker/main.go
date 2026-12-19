@@ -15,6 +15,7 @@ import (
 	"steno/asrworker"
 	"steno/config"
 	parakeet "steno/engine/parakeet"
+	sysparakeet "steno/sys/parakeet"
 )
 
 func loadEngine(modelPath string, useGPU bool) (steno.Transcriber, steno.Engine, error) {
@@ -40,13 +41,11 @@ func main() {
 		os.Exit(1)
 	}
 
-	useGPU := *device != string(asrworker.BackendCPU)
+	hasGPU := sysparakeet.HasGPU()
+	useGPU := *device != string(asrworker.BackendCPU) && hasGPU
 	backend := string(asrworker.BackendCPU)
 	if useGPU {
 		backend = string(asrworker.BackendGPU)
-		if *device == string(asrworker.BackendAuto) {
-			backend = string(asrworker.BackendAuto)
-		}
 	}
 	tx, eng, err := loadEngine(*modelPath, useGPU)
 	if err != nil && useGPU {

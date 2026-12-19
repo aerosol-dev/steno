@@ -303,6 +303,19 @@ func clampOverlapSegments(segs, committed []TranscribedSegment, committedEnd, ra
 	return filtered
 }
 
+// LivePreviewIntervalMS resolves the live transcript update cadence:
+// an explicit configured value (500-10000) wins, otherwise auto defaults
+// to 1000ms on GPU and 2000ms on CPU.
+func LivePreviewIntervalMS(configured int, gpu bool) int {
+	if configured >= 500 && configured <= 10000 {
+		return configured
+	}
+	if gpu {
+		return 1000
+	}
+	return 2000
+}
+
 func durationForBytes(n, rate int) time.Duration {
 	return time.Duration(int64(n) * int64(time.Second) / int64(rate*2))
 }

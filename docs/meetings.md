@@ -179,9 +179,11 @@ Sidebar **Meetings** records, saves and lists local meetings:
   chronological timeline style as the saved meeting, one row per segment
   with channel badge (`Me`/`Other`), elapsed timestamp and text. The newest
   uncommitted tail renders subtly provisional. Update cadence is
-  `meetings.live_preview_ms` (default 2000, 500-10000), editable in
-  Settings > Danger zone with an info tooltip: lower is smoother text and
-  more CPU, higher is less CPU (applies to the next meeting).
+  `meetings.live_preview_ms` (blank/0 = auto). Auto defaults to 1000 ms
+  when the active worker backend is GPU and 2000 ms on CPU; an explicit
+  value in 500-10000 overrides it. Editable in Settings > Danger zone with
+  an info tooltip: lower is smoother text and more CPU, higher is less CPU
+  (applies to the next meeting).
 - **Stop & save** finalizes the WAV headers, marks the session completed,
   reuses committed live chunks (`meetings.LiveChannel.Finalize` decodes only
   the still-uncommitted tail per channel), stores the merged segments via
@@ -251,10 +253,13 @@ configured in Settings > Cleanup (URL, model, keyring key or `key_env`):
 - **Generate notes** (`meetings.notes_enabled`): after transcription,
   generates concise meeting notes (summary, key points, action items when
   present) from the final transcript and stores them in `sessions.notes`.
-- Detail view has an editable notes textarea with Save notes and
+- Detail view renders notes as styled Markdown (headings, bullets,
+  paragraphs, emphasis) with an Edit mode textarea, Save/Cancel and
   Regenerate. Regenerate is explicit opt-in even when automatic notes are
   off. Notes save via `SaveMeetingNotes`; generation via
-  `GenerateMeetingNotes`.
+  `GenerateMeetingNotes`. Settings labels use plain wording: AI cleanup,
+  Clean transcript with AI, Write notes with AI, with progress stages
+  Cleaning text / Writing notes.
 - LLM calls use context timeout (5 minutes), strip thinking blocks and
   never modify the raw fallback on failure. Save result reports a short
   notice such as `cleanup skipped` or `LLM not configured`.

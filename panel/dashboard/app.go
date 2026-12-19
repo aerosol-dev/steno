@@ -1095,10 +1095,11 @@ func (a *App) runMeetingLive(mp *meetingPreview, liveCtx context.Context) {
 	mp.tx = tx
 	mp.engMu.Unlock()
 
-	intervalMS := cfg.Meetings.LivePreviewMS
-	if intervalMS <= 0 {
-		intervalMS = config.DefaultLivePreviewMS
+	backend := "cpu"
+	if b, ok := eng.(interface{ Backend() string }); ok && b.Backend() == "gpu" {
+		backend = "gpu"
 	}
+	intervalMS := meetings.LivePreviewIntervalMS(cfg.Meetings.LivePreviewMS, backend == "gpu")
 	ticker := time.NewTicker(time.Duration(intervalMS) * time.Millisecond)
 	defer ticker.Stop()
 	stx := serialTranscriber{mu: &mp.decodeMu, tx: tx}
@@ -1431,7 +1432,6 @@ func (a *App) finishMeetingSave(ctx context.Context, st *store.Store, sessionID 
 		res.Error = "transcript saved, audio cleanup failed: " + cleanupErr.Error()
 	}
 	if cfg != nil && (cfg.Meetings.CleanupEnabled || cfg.Meetings.NotesEnabled) {
-		a.emitMeetingProgress("llm")
 		res.Notice = a.applyMeetingLLM(ctx, st, sessionID, cfg)
 	}
 	detail := detailPointer(st, ctx, sessionID)

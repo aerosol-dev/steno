@@ -515,7 +515,32 @@ button.stop-btn:disabled { opacity: 0.5; cursor: default; }
   background: var(--card-2);
 }
 .meeting-notes .spacer { flex: 1; }
-.meeting-notes textarea { margin-top: 8px; min-height: 96px; }
+.meeting-notes textarea { margin-top: 8px; min-height: 120px; }
+.meeting-notes-rendered {
+  margin-top: 10px;
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.meeting-notes-rendered h4 {
+  margin: 12px 0 4px;
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 650;
+}
+.meeting-notes-rendered h4:first-child { margin-top: 0; }
+.meeting-notes-rendered p { margin: 0 0 8px; }
+.meeting-notes-rendered ul, .meeting-notes-rendered ol { margin: 4px 0 10px 20px; }
+.meeting-notes-rendered li { margin: 3px 0; }
+.meeting-notes-rendered strong { color: #fff; font-weight: 650; }
+.meeting-notes-rendered code {
+  font-family: ui-monospace, 'JetBrains Mono', monospace;
+  font-size: 12px;
+  background: rgba(0, 0, 0, 0.2);
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+.meeting-notes-rendered .hint { color: var(--dim); }
 
 .meeting-live-section { margin-top: 14px; }
 .meeting-live-section .meeting-timeline { margin-top: 8px; }

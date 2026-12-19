@@ -149,8 +149,8 @@ tail, deletes the temporary WAVs, and shows the saved meeting with its
 transcript timeline, retry transcription when failed, and delete. Progress
 and recording state are shown in the card badge and progress bar. Both
 microphone and system audio output are selectable in Settings > Meetings.
-Optional LLM cleanup and notes toggles reuse the Settings > Cleanup LLM
-profile; notes are editable and regenerable in the meeting detail view.
+Optional AI cleanup and notes toggles reuse the Settings > Cleanup AI
+profile; notes render as styled Markdown and can be edited or regenerated.
 Re-run saved ASR with
 `flatpak run --command=steno org.autoschool.Steno meet transcribe -session <id>`.
 Details and the future auto-school ingest/auth seam:

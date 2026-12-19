@@ -536,7 +536,7 @@ async function loadSettings() {
     // danger
     $('graceMs').value = v.danger.graceMs;
     $('vadSensitivity').value = v.danger.vadSensitivity;
-    $('livePreviewMs').value = v.danger.livePreviewMs;
+    $('livePreviewMs').value = v.danger.livePreviewMs || '';
   } catch (e) {
     setStatus($('cleanupStatus'), 'load failed: ' + e, 'err');
   }
@@ -781,7 +781,7 @@ async function saveDanger() {
     const err = await window.go.main.App.SaveDanger({
       graceMs: parseInt($('graceMs').value, 10) || 0,
       vadSensitivity: parseFloat($('vadSensitivity').value),
-      livePreviewMs: parseInt($('livePreviewMs').value, 10) || 0,
+      livePreviewMs: $('livePreviewMs').value.trim() ? (parseInt($('livePreviewMs').value, 10) || 0) : 0,
     });
     setStatus($('dangerStatus'), err ? err : 'saved', err ? 'err' : 'ok');
   } catch (e) {
@@ -810,7 +810,7 @@ $('resetVad').addEventListener('click', () => {
   if (view) $('vadSensitivity').value = view.danger.defaultVadSensitivity;
 });
 $('resetLivePreview').addEventListener('click', () => {
-  if (view) $('livePreviewMs').value = view.danger.defaultLivePreviewMs;
+  if (view) $('livePreviewMs').value = view.danger.defaultLivePreviewMs || '';
 });
 
 // ---------------- meetings ----------------
@@ -1155,6 +1155,98 @@ async function selectMeeting(id, reveal) {
   }
 }
 
+let selectedMeetingNotes = '';
+let meetingNotesEditing = false;
+
+function escapeHTML(s) {
+  return String(s || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function notesInline(s) {
+  let t = escapeHTML(s);
+  t = t.replace(/`([^`]+)`/g, '<code>$1</code>');
+  t = t.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+  t = t.replace(/\*([^*]+)\*/g, '<em>$1</em>');
+  return t;
+}
+
+function notesMarkdownHTML(md) {
+  const lines = String(md || '').replace(/\r/g, '').split('\n');
+  let html = '';
+  let listType = null;
+  const closeList = () => {
+    if (listType) {
+      html += '</' + listType + '>';
+      listType = null;
+    }
+  };
+  lines.forEach((line) => {
+    const raw = line.trim();
+    if (!raw) {
+      closeList();
+      return;
+    }
+    let m = raw.match(/^(#{1,4})\s+(.*)$/);
+    if (m) {
+      closeList();
+      html += '<h4>' + notesInline(m[2]) + '</h4>';
+      return;
+    }
+    m = raw.match(/^\*\*([^*]+)\*\*:?$/);
+    if (m) {
+      closeList();
+      html += '<h4>' + notesInline(m[1]) + '</h4>';
+      return;
+    }
+    m = raw.match(/^[-*]\s+(.*)$/);
+    if (m) {
+      if (listType !== 'ul') {
+        closeList();
+        html += '<ul>';
+        listType = 'ul';
+      }
+      html += '<li>' + notesInline(m[1]) + '</li>';
+      return;
+    }
+    m = raw.match(/^\d+[.)]\s+(.*)$/);
+    if (m) {
+      if (listType !== 'ol') {
+        closeList();
+        html += '<ol>';
+        listType = 'ol';
+      }
+      html += '<li>' + notesInline(m[1]) + '</li>';
+      return;
+    }
+    closeList();
+    html += '<p>' + notesInline(raw) + '</p>';
+  });
+  closeList();
+  return html || '<p class="hint">No notes yet</p>';
+}
+
+function renderMeetingNotes(notes) {
+  selectedMeetingNotes = notes || '';
+  $('meetingNotes').value = selectedMeetingNotes;
+  $('meetingNotesRendered').innerHTML = notesMarkdownHTML(selectedMeetingNotes);
+}
+
+function setMeetingNotesEditing(on) {
+  meetingNotesEditing = !!on;
+  $('meetingNotesEditor').classList.toggle('hidden', !meetingNotesEditing);
+  $('meetingNotesRendered').classList.toggle('hidden', meetingNotesEditing);
+  $('meetingNotesEdit').textContent = meetingNotesEditing ? 'Cancel' : 'Edit';
+  if (meetingNotesEditing) {
+    $('meetingNotes').focus();
+  } else {
+    $('meetingNotes').value = selectedMeetingNotes;
+  }
+}
+
 function renderMeetingDetail(detail) {
   if (!detail) return;
   selectedMeetingID = detail.id;
@@ -1175,7 +1267,8 @@ function renderMeetingDetail(detail) {
     ? 'No transcript yet - retry transcription.'
     : 'No speech detected in this meeting.';
   renderMeetingTimeline('meetingDetailTranscript', segs, msg);
-  $('meetingNotes').value = detail.notes || '';
+  renderMeetingNotes(detail.notes || '');
+  setMeetingNotesEditing(false);
   $('meetingNotesRegenerate').disabled = !segs.length;
   setStatus($('meetingNotesStatus'), '');
   setStatus($('meetingDetailStatus'), '');
@@ -1188,8 +1281,15 @@ async function saveMeetingNotes() {
   btn.disabled = true;
   setStatus($('meetingNotesStatus'), 'saving...');
   try {
-    const err = await window.go.main.App.SaveMeetingNotes(selectedMeetingID, $('meetingNotes').value);
-    setStatus($('meetingNotesStatus'), err || 'saved', err ? 'err' : 'ok');
+    const value = $('meetingNotes').value.trim();
+    const err = await window.go.main.App.SaveMeetingNotes(selectedMeetingID, value);
+    if (err) {
+      setStatus($('meetingNotesStatus'), err, 'err');
+    } else {
+      renderMeetingNotes(value);
+      setMeetingNotesEditing(false);
+      setStatus($('meetingNotesStatus'), 'saved', 'ok');
+    }
   } catch (e) {
     setStatus($('meetingNotesStatus'), 'save failed: ' + e, 'err');
   } finally {
@@ -1207,7 +1307,8 @@ async function regenerateMeetingNotes() {
     if (res.error) {
       setStatus($('meetingNotesStatus'), res.error, 'err');
     } else {
-      $('meetingNotes').value = res.notes || '';
+      renderMeetingNotes(res.notes || '');
+      setMeetingNotesEditing(false);
       setStatus($('meetingNotesStatus'), 'saved', 'ok');
     }
   } catch (e) {
@@ -1299,10 +1400,15 @@ if (window.runtime && window.runtime.EventsOn) {
       if (stage === 'stopping') setMeetingBadge('saving', 'Saving');
       else if (stage === 'transcribing') setMeetingBadge('saving', 'Transcribing');
       else if (stage === 'cleanup') setMeetingBadge('saving', 'Cleaning up');
-      else if (stage === 'llm') setMeetingBadge('saving', 'LLM');
+      else if (stage === 'ai_cleanup') setMeetingBadge('saving', 'Cleaning text');
+      else if (stage === 'ai_notes') setMeetingBadge('saving', 'Writing notes');
     } else if (meetingRetrying) {
       setDetailProgress(true);
-      setStatus($('meetingDetailStatus'), stage === 'cleanup' ? 'Cleaning up...' : stage === 'llm' ? 'LLM...' : 'Transcribing...');
+      let msg = 'Transcribing...';
+      if (stage === 'cleanup') msg = 'Cleaning up...';
+      else if (stage === 'ai_cleanup') msg = 'Cleaning text...';
+      else if (stage === 'ai_notes') msg = 'Writing notes...';
+      setStatus($('meetingDetailStatus'), msg);
     }
   });
 }
@@ -1319,6 +1425,11 @@ $('meetingsRefresh').addEventListener('click', refreshMeetingsList);
 $('meetingRetry').addEventListener('click', retryMeeting);
 $('meetingSaveNotes').addEventListener('click', saveMeetingNotes);
 $('meetingNotesRegenerate').addEventListener('click', regenerateMeetingNotes);
+$('meetingNotesEdit').addEventListener('click', () => setMeetingNotesEditing(!meetingNotesEditing));
+$('meetingNotesCancel').addEventListener('click', () => {
+  setMeetingNotesEditing(false);
+  setStatus($('meetingNotesStatus'), '');
+});
 $('meetingDelete').addEventListener('click', deleteMeeting);
 
 // ---------------- boot ----------------

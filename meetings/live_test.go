@@ -148,3 +148,18 @@ func TestClampOverlapDropsSegmentInsideOverlap(t *testing.T) {
 		t.Fatalf("clamped segment = %+v", got)
 	}
 }
+
+func TestLivePreviewIntervalDefaults(t *testing.T) {
+	if got := LivePreviewIntervalMS(0, false); got != 2000 {
+		t.Fatalf("cpu auto = %d, want 2000", got)
+	}
+	if got := LivePreviewIntervalMS(0, true); got != 1000 {
+		t.Fatalf("gpu auto = %d, want 1000", got)
+	}
+	if got := LivePreviewIntervalMS(3000, true); got != 3000 {
+		t.Fatalf("explicit = %d, want 3000", got)
+	}
+	if got := LivePreviewIntervalMS(200, false); got != 2000 {
+		t.Fatalf("invalid fallback = %d, want 2000", got)
+	}
+}

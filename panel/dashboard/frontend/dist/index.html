@@ -108,10 +108,10 @@
       <div class="card" id="sec-cleanup">
         <div class="row head">
           <div>
-            <h2>LLM cleanup</h2>
-            <p class="hint">Clean up dictation with an LLM before pasting. Falls back to the raw text if it fails.</p>
+            <h2>AI cleanup</h2>
+            <p class="hint">Cleans dictation text with AI before pasting. Raw text is the fallback.</p>
           </div>
-          <label class="switch" title="Enable LLM cleanup">
+          <label class="switch" title="Enable AI cleanup">
             <input id="enabled" type="checkbox">
             <span class="slider"></span>
           </label>
@@ -262,13 +262,13 @@
         </label>
         <label class="field inline-check">
           <input id="meetingCleanupEnabled" type="checkbox">
-          <span>LLM cleanup</span>
+          <span>Clean transcript with AI</span>
         </label>
         <label class="field inline-check">
           <input id="meetingNotesEnabled" type="checkbox">
-          <span>Generate notes</span>
+          <span>Write notes with AI</span>
         </label>
-        <p class="hint">Uses Settings &gt; Cleanup LLM profile.</p>
+        <p class="hint">Uses the AI setup in Cleanup.</p>
         <div class="row actions">
           <button id="saveMeetings" class="primary">Save</button>
           <span id="meetingsStatus" class="status"></span>
@@ -329,11 +329,11 @@
         </label>
         <label class="field">
           <span>
-            Live preview interval (ms) <em>500-10000</em>
-            <button type="button" class="info-tip" aria-label="Live preview interval help" data-tip="Lower means smoother live transcript and more CPU. Higher means less CPU. Applies to the next meeting.">i</button>
+            Live preview interval (ms) <em>blank = auto</em>
+            <button type="button" class="info-tip" aria-label="Live preview interval help" data-tip="Auto uses 1s on GPU and 2s on CPU. Lower is smoother and uses more CPU. Higher uses less.">i</button>
           </span>
           <div class="row field-row">
-            <input id="livePreviewMs" type="number" min="500" max="10000" step="100">
+            <input id="livePreviewMs" type="number" min="500" max="10000" step="100" placeholder="Auto">
             <button id="resetLivePreview" class="ghost" type="button">Reset</button>
           </div>
         </label>
@@ -446,13 +446,18 @@
         <div class="meeting-notes">
           <div class="row">
             <span class="hint">Notes</span>
+            <span id="meetingNotesStatus" class="status"></span>
             <span class="spacer"></span>
+            <button id="meetingNotesEdit" class="ghost" type="button">Edit</button>
             <button id="meetingNotesRegenerate" class="ghost" type="button">Regenerate</button>
           </div>
-          <textarea id="meetingNotes" rows="4" placeholder="No notes yet"></textarea>
-          <div class="row actions">
-            <button id="meetingSaveNotes" class="ghost" type="button">Save notes</button>
-            <span id="meetingNotesStatus" class="status"></span>
+          <div id="meetingNotesRendered" class="meeting-notes-rendered"></div>
+          <div id="meetingNotesEditor" class="hidden">
+            <textarea id="meetingNotes" rows="6" placeholder="Write notes..."></textarea>
+            <div class="row actions">
+              <button id="meetingSaveNotes" class="primary" type="button">Save</button>
+              <button id="meetingNotesCancel" class="ghost" type="button">Cancel</button>
+            </div>
           </div>
         </div>
         <div class="meeting-timeline" id="meetingDetailTranscript"></div>

@@ -24,7 +24,7 @@ func meetingLLMCompleter(cfg *config.Config) (meetings.CompleteFunc, error) {
 	name := cleanupProfileName(cfg)
 	p, ok := cfg.LLMByKey(name)
 	if !ok || strings.TrimSpace(p.URL) == "" || strings.TrimSpace(p.Model) == "" {
-		return nil, fmt.Errorf("LLM profile %q not configured (Settings > Cleanup)", name)
+		return nil, fmt.Errorf("AI cleanup not set up in Settings > Cleanup (profile %q)", name)
 	}
 	key := ""
 	if p.KeyEnv != "" {
@@ -53,12 +53,13 @@ func (a *App) applyMeetingLLM(ctx context.Context, st *store.Store, id string, c
 	}
 	complete, err := meetingLLMCompleter(cfg)
 	if err != nil {
-		return "LLM not configured"
+		return "AI cleanup not set up"
 	}
 	llmCtx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 	defer cancel()
 	var notices []string
 	if cfg.Meetings.CleanupEnabled {
+		a.emitMeetingProgress("ai_cleanup")
 		cleaned, cerr := meetings.CleanSegments(llmCtx, complete, detail.Segments)
 		if cerr != nil {
 			notices = append(notices, "cleanup skipped")
@@ -69,6 +70,7 @@ func (a *App) applyMeetingLLM(ctx context.Context, st *store.Store, id string, c
 		}
 	}
 	if cfg.Meetings.NotesEnabled {
+		a.emitMeetingProgress("ai_notes")
 		notes, nerr := meetings.Notes(llmCtx, complete, detail)
 		if nerr != nil {
 			notices = append(notices, "notes skipped")
