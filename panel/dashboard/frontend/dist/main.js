@@ -516,6 +516,8 @@ async function loadSettings() {
       { value: 'cpu', label: 'CPU' },
     ], meetings.device || 'auto');
     $('micMutedByDefault').checked = !!meetings.micMutedByDefault;
+    $('meetingCleanupEnabled').checked = !!meetings.cleanupEnabled;
+    $('meetingNotesEnabled').checked = !!meetings.notesEnabled;
     $('systemAudioHint').textContent = meetings.devicesError
       ? 'Could not list output devices (' + meetings.devicesError + '). Default follows the current output monitor.'
       : 'Default follows the current output device monitor. Pick an output device to always capture its system audio as "other".';
@@ -737,6 +739,8 @@ async function saveMeetings() {
       systemAudioDevice: systemAudioSelect.getValue(),
       micMutedByDefault: $('micMutedByDefault').checked,
       device: meetingsDeviceSelect.getValue(),
+      cleanupEnabled: $('meetingCleanupEnabled').checked,
+      notesEnabled: $('meetingNotesEnabled').checked,
     });
     if (err) {
       setStatus($('meetingsStatus'), err, 'err');
@@ -1073,7 +1077,7 @@ async function stopMeeting() {
     }
     renderMeetingTimeline('meetingLiveTimeline', [], 'Saved below.');
     setMeetingBadge('saved', 'Saved');
-    setStatus($('meetingStatus'), res.segments + ' segments', 'ok');
+    setStatus($('meetingStatus'), res.segments + ' segments' + (res.notice ? ', ' + res.notice : ''), 'ok');
     $('meetingTitle').value = '';
     if (res.sessionId) await selectMeeting(res.sessionId, true);
     if (meetingSavedTimer) clearTimeout(meetingSavedTimer);
@@ -1171,8 +1175,46 @@ function renderMeetingDetail(detail) {
     ? 'No transcript yet - retry transcription.'
     : 'No speech detected in this meeting.';
   renderMeetingTimeline('meetingDetailTranscript', segs, msg);
+  $('meetingNotes').value = detail.notes || '';
+  $('meetingNotesRegenerate').disabled = !segs.length;
+  setStatus($('meetingNotesStatus'), '');
   setStatus($('meetingDetailStatus'), '');
   highlightMeetingItem();
+}
+
+async function saveMeetingNotes() {
+  if (!selectedMeetingID) return;
+  const btn = $('meetingSaveNotes');
+  btn.disabled = true;
+  setStatus($('meetingNotesStatus'), 'saving...');
+  try {
+    const err = await window.go.main.App.SaveMeetingNotes(selectedMeetingID, $('meetingNotes').value);
+    setStatus($('meetingNotesStatus'), err || 'saved', err ? 'err' : 'ok');
+  } catch (e) {
+    setStatus($('meetingNotesStatus'), 'save failed: ' + e, 'err');
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function regenerateMeetingNotes() {
+  if (!selectedMeetingID) return;
+  const btn = $('meetingNotesRegenerate');
+  btn.disabled = true;
+  setStatus($('meetingNotesStatus'), 'generating...');
+  try {
+    const res = await window.go.main.App.GenerateMeetingNotes(selectedMeetingID);
+    if (res.error) {
+      setStatus($('meetingNotesStatus'), res.error, 'err');
+    } else {
+      $('meetingNotes').value = res.notes || '';
+      setStatus($('meetingNotesStatus'), 'saved', 'ok');
+    }
+  } catch (e) {
+    setStatus($('meetingNotesStatus'), 'generate failed: ' + e, 'err');
+  } finally {
+    btn.disabled = false;
+  }
 }
 
 async function retryMeeting() {
@@ -1188,7 +1230,7 @@ async function retryMeeting() {
     if (res.error) {
       setStatus($('meetingDetailStatus'), res.error, 'err');
     } else {
-      setStatus($('meetingDetailStatus'), res.segments + ' segments', 'ok');
+      setStatus($('meetingDetailStatus'), res.segments + ' segments' + (res.notice ? ', ' + res.notice : ''), 'ok');
     }
   } catch (e) {
     setStatus($('meetingDetailStatus'), 'retry failed: ' + e, 'err');
@@ -1257,9 +1299,10 @@ if (window.runtime && window.runtime.EventsOn) {
       if (stage === 'stopping') setMeetingBadge('saving', 'Saving');
       else if (stage === 'transcribing') setMeetingBadge('saving', 'Transcribing');
       else if (stage === 'cleanup') setMeetingBadge('saving', 'Cleaning up');
+      else if (stage === 'llm') setMeetingBadge('saving', 'LLM');
     } else if (meetingRetrying) {
       setDetailProgress(true);
-      setStatus($('meetingDetailStatus'), stage === 'cleanup' ? 'Cleaning up...' : 'Transcribing...');
+      setStatus($('meetingDetailStatus'), stage === 'cleanup' ? 'Cleaning up...' : stage === 'llm' ? 'LLM...' : 'Transcribing...');
     }
   });
 }
@@ -1274,6 +1317,8 @@ $('meetingMute').addEventListener('click', toggleMeetingMute);
 $('meetingStop').addEventListener('click', stopMeeting);
 $('meetingsRefresh').addEventListener('click', refreshMeetingsList);
 $('meetingRetry').addEventListener('click', retryMeeting);
+$('meetingSaveNotes').addEventListener('click', saveMeetingNotes);
+$('meetingNotesRegenerate').addEventListener('click', regenerateMeetingNotes);
 $('meetingDelete').addEventListener('click', deleteMeeting);
 
 // ---------------- boot ----------------

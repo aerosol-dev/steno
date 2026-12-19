@@ -269,18 +269,7 @@ func (a *App) RetryMeetingTranscribe(id string) MeetingSaveResult {
 		res.Detail = detailPointer(st, ctx, id)
 		return res
 	}
-	a.emitMeetingProgress("cleanup")
-	cleanupErr := meetings.RemoveSessionAudio(ctx, st, id)
-	detailPtr := detailPointer(st, ctx, id)
-	res := MeetingSaveResult{SessionID: id, Segments: len(segs), Detail: detailPtr}
-	if cleanupErr != nil {
-		res.Error = "transcript saved, audio cleanup failed: " + cleanupErr.Error()
-	}
-	if detailPtr != nil {
-		res.MicText = sessionChannelText(*detailPtr, store.ChannelMe)
-		res.SystemText = sessionChannelText(*detailPtr, store.ChannelOther)
-	}
-	return res
+	return a.finishMeetingSave(ctx, st, id, len(segs), cfg)
 }
 
 func sessionChannelText(detail store.SessionDetail, ch store.Channel) string {

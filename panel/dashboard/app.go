@@ -276,6 +276,8 @@ type MeetingsView struct {
 	SystemAudioDevices []audio.SystemSource     `json:"systemAudioDevices"`
 	MicMutedByDefault  bool                     `json:"micMutedByDefault"`
 	Device             string                   `json:"device"`
+	CleanupEnabled     bool                     `json:"cleanupEnabled"`
+	NotesEnabled       bool                     `json:"notesEnabled"`
 	DevicesError       string                   `json:"devicesError,omitempty"`
 }
 
@@ -383,6 +385,8 @@ func (a *App) LoadSettings() SettingsView {
 	v.Meetings.SystemAudioDevice = cfg.Meetings.SystemAudioDevice
 	v.Meetings.MicMutedByDefault = cfg.Meetings.MicMutedByDefault
 	v.Meetings.Device = cfg.Asr.MeetingsBackend()
+	v.Meetings.CleanupEnabled = cfg.Meetings.CleanupEnabled
+	v.Meetings.NotesEnabled = cfg.Meetings.NotesEnabled
 	dctx, dcancel := context.WithTimeout(context.Background(), 1500*time.Millisecond)
 	devices, derr := audio.SystemSources(dctx)
 	mics, merr := audio.MicrophoneSources(dctx)
@@ -542,6 +546,8 @@ type MeetingsInput struct {
 	SystemAudioDevice string `json:"systemAudioDevice"`
 	MicMutedByDefault bool   `json:"micMutedByDefault"`
 	Device            string `json:"device"`
+	CleanupEnabled    bool   `json:"cleanupEnabled"`
+	NotesEnabled      bool   `json:"notesEnabled"`
 }
 
 // SaveMeetings persists the selected system-audio monitor source ("" =
@@ -558,6 +564,8 @@ func (a *App) SaveMeetings(in MeetingsInput) string {
 	cfg.Meetings.MicrophoneDevice = strings.TrimSpace(in.MicrophoneDevice)
 	cfg.Meetings.SystemAudioDevice = strings.TrimSpace(in.SystemAudioDevice)
 	cfg.Meetings.MicMutedByDefault = in.MicMutedByDefault
+	cfg.Meetings.CleanupEnabled = in.CleanupEnabled
+	cfg.Meetings.NotesEnabled = in.NotesEnabled
 	cfg.Asr.MeetingsDevice = device
 	if err := config.Save("", cfg); err != nil {
 		return err.Error()
@@ -887,6 +895,7 @@ type MeetingPreviewState struct {
 type MeetingSaveResult struct {
 	SessionID  string               `json:"sessionId,omitempty"`
 	Error      string               `json:"error,omitempty"`
+	Notice     string               `json:"notice,omitempty"`
 	Segments   int                  `json:"segments"`
 	MicText    string               `json:"micText"`
 	SystemText string               `json:"systemText"`
@@ -1399,7 +1408,7 @@ func (a *App) StopMeeting() MeetingSaveResult {
 		if serr != nil {
 			return a.failTranscription(st, ctx, mp, nil, serr)
 		}
-		return a.finishMeetingSave(ctx, st, mp, segs)
+		return a.finishMeetingSave(ctx, st, mp.sessionID, len(segs), cfg)
 	}
 	opts := meetings.TranscribeOptions{
 		MaxChunk:       10 * time.Second,
@@ -1411,17 +1420,21 @@ func (a *App) StopMeeting() MeetingSaveResult {
 	if err != nil {
 		return a.failTranscription(st, ctx, mp, segs, err)
 	}
-	return a.finishMeetingSave(ctx, st, mp, segs)
+	return a.finishMeetingSave(ctx, st, mp.sessionID, len(segs), cfg)
 }
 
-func (a *App) finishMeetingSave(ctx context.Context, st *store.Store, mp *meetingPreview, segs []store.Segment) MeetingSaveResult {
+func (a *App) finishMeetingSave(ctx context.Context, st *store.Store, sessionID string, segmentCount int, cfg *config.Config) MeetingSaveResult {
 	a.emitMeetingProgress("cleanup")
-	cleanupErr := meetings.RemoveSessionAudio(ctx, st, mp.sessionID)
-	detail := detailPointer(st, ctx, mp.sessionID)
-	res := MeetingSaveResult{SessionID: mp.sessionID, Segments: len(segs)}
+	cleanupErr := meetings.RemoveSessionAudio(ctx, st, sessionID)
+	res := MeetingSaveResult{SessionID: sessionID, Segments: segmentCount}
 	if cleanupErr != nil {
 		res.Error = "transcript saved, audio cleanup failed: " + cleanupErr.Error()
 	}
+	if cfg != nil && (cfg.Meetings.CleanupEnabled || cfg.Meetings.NotesEnabled) {
+		a.emitMeetingProgress("llm")
+		res.Notice = a.applyMeetingLLM(ctx, st, sessionID, cfg)
+	}
+	detail := detailPointer(st, ctx, sessionID)
 	if detail != nil {
 		res.MicText = sessionChannelText(*detail, store.ChannelMe)
 		res.SystemText = sessionChannelText(*detail, store.ChannelOther)

@@ -99,6 +99,13 @@ type MeetingsConfig struct {
 	// LivePreviewMS is how often the live transcript updates during
 	// recording. Lower = smoother text and more CPU, higher = less CPU.
 	LivePreviewMS int `json:"live_preview_ms"`
+	// CleanupEnabled runs optional LLM cleanup over the final meeting
+	// transcript. Raw text is kept in segments.raw_text; failures leave
+	// raw text untouched.
+	CleanupEnabled bool `json:"cleanup_enabled"`
+	// NotesEnabled generates meeting notes from the final transcript after
+	// transcription. Uses the shared LLM profile configured in Cleanup.
+	NotesEnabled bool `json:"notes_enabled"`
 }
 
 // CleanupConfig controls the optional LLM cleanup pass over the final

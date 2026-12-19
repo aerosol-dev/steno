@@ -54,20 +54,19 @@ type chatResponse struct {
 	} `json:"error"`
 }
 
-// Clean sends a transcript through the cleanup prompt at an
-// OpenAI-compatible endpoint (baseURL ends in /v1) and returns the
-// cleaned text. Never mutates the input; on error the caller should fall
-// back to the raw transcript.
-func Clean(ctx context.Context, baseURL, model, apiKey, text string) (string, error) {
-	if strings.TrimSpace(text) == "" {
-		return text, nil
+// Complete sends a system/user prompt pair to an OpenAI-compatible
+// chat-completions endpoint (baseURL ends in /v1) and returns the text
+// response. Thinking blocks are stripped; errors never include the API key.
+func Complete(ctx context.Context, baseURL, model, apiKey, systemPrompt, userPrompt string) (string, error) {
+	if strings.TrimSpace(userPrompt) == "" {
+		return "", errors.New("llm: empty prompt")
 	}
 	body, err := json.Marshal(chatRequest{
 		Model:       model,
 		Temperature: 0,
 		Messages: []chatMessage{
-			{Role: "system", Content: cleanupSystemPrompt},
-			{Role: "user", Content: text},
+			{Role: "system", Content: systemPrompt},
+			{Role: "user", Content: userPrompt},
 		},
 	})
 	if err != nil {
@@ -115,9 +114,20 @@ func Clean(ctx context.Context, baseURL, model, apiKey, text string) (string, er
 	cleaned = stripThink(cleaned)
 	cleaned = strings.TrimSpace(cleaned)
 	if cleaned == "" {
-		return "", errors.New("llm: empty cleanup result")
+		return "", errors.New("llm: empty response")
 	}
 	return cleaned, nil
+}
+
+// Clean sends a transcript through the cleanup prompt at an
+// OpenAI-compatible endpoint (baseURL ends in /v1) and returns the
+// cleaned text. Never mutates the input; on error the caller should fall
+// back to the raw transcript.
+func Clean(ctx context.Context, baseURL, model, apiKey, text string) (string, error) {
+	if strings.TrimSpace(text) == "" {
+		return text, nil
+	}
+	return Complete(ctx, baseURL, model, apiKey, cleanupSystemPrompt, text)
 }
 
 // stripThink removes inline think blocks that some DeepSeek-format models

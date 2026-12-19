@@ -81,3 +81,21 @@ func TestListModelsError(t *testing.T) {
 		t.Fatal("want error")
 	}
 }
+
+func TestCompleteCustomPrompt(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req chatRequest
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			t.Fatal(err)
+		}
+		if len(req.Messages) != 2 || req.Messages[0].Content != "sys prompt" || req.Messages[1].Content != "user prompt" {
+			t.Fatalf("messages = %+v", req.Messages)
+		}
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"custom answer"}}]}`))
+	}))
+	defer srv.Close()
+	got, err := Complete(context.Background(), srv.URL+"/v1", "m", "k", "sys prompt", "user prompt")
+	if err != nil || got != "custom answer" {
+		t.Fatalf("complete = %q err=%v", got, err)
+	}
+}

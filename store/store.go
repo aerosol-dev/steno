@@ -436,6 +436,16 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
 	return nil
 }
 
+// SetSessionNotes updates a session's notes text without touching other
+// fields.
+func (s *Store) SetSessionNotes(ctx context.Context, id, notes string) error {
+	res, err := s.db.ExecContext(ctx, `UPDATE sessions SET notes = ? WHERE id = ?`, notes, id)
+	if err != nil {
+		return fmt.Errorf("store: set notes: %w", err)
+	}
+	return requireAffected(res)
+}
+
 // DeleteSession removes a session and its segments (ON DELETE CASCADE).
 func (s *Store) DeleteSession(ctx context.Context, id string) error {
 	res, err := s.db.ExecContext(ctx, `DELETE FROM sessions WHERE id = ?`, id)

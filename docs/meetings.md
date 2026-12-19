@@ -238,12 +238,34 @@ the same visual language as the dictation overlay.
   use gtk-layer-shell after realize); standalone GTK layer-shell overlay
   later.
 
+## Meeting notes and optional LLM cleanup
+
+Settings > Meetings has two opt-in toggles that reuse the LLM profile
+configured in Settings > Cleanup (URL, model, keyring key or `key_env`):
+
+- **LLM cleanup** (`meetings.cleanup_enabled`): after final transcription,
+  sends numbered transcript lines to the LLM, parses the same numbered line
+  shape back into segments, stores cleaned text in `segments.text` and keeps
+  the raw Parakeet text in `segments.raw_text`. Any prompt or parse failure
+  leaves the raw transcript untouched.
+- **Generate notes** (`meetings.notes_enabled`): after transcription,
+  generates concise meeting notes (summary, key points, action items when
+  present) from the final transcript and stores them in `sessions.notes`.
+- Detail view has an editable notes textarea with Save notes and
+  Regenerate. Regenerate is explicit opt-in even when automatic notes are
+  off. Notes save via `SaveMeetingNotes`; generation via
+  `GenerateMeetingNotes`.
+- LLM calls use context timeout (5 minutes), strip thinking blocks and
+  never modify the raw fallback on failure. Save result reports a short
+  notice such as `cleanup skipped` or `LLM not configured`.
+- Store helpers: `SetSessionNotes`; meetings prompts/parsing live in
+  `meetings/notes.go` with unit tests, generic chat completion in
+  `llm.Complete`.
+
 ## Next in Phase 2
 
-1. **Live cleanup**: optional LLM cleanup on committed chunks vs final pass,
-   keep stable commit boundaries for long sessions.
-2. **Notes/LLM profile** for meetings, then Ingest v2 client + resumable
-   queue and auto-school auth provisioning seam.
+1. **Compact meeting bar** (planned above).
+2. **Ingest v2 client** + resumable queue and auto-school auth seam.
 3. **Windows facade later**: WASAPI capture + loopback behind `audio` and
    the `meetings` capture seam.
 4. **Dictation history** later as `kind = dictation` rows in the same store.

@@ -260,6 +260,15 @@
           <input id="micMutedByDefault" type="checkbox">
           <span>Mute microphone by default</span>
         </label>
+        <label class="field inline-check">
+          <input id="meetingCleanupEnabled" type="checkbox">
+          <span>LLM cleanup</span>
+        </label>
+        <label class="field inline-check">
+          <input id="meetingNotesEnabled" type="checkbox">
+          <span>Generate notes</span>
+        </label>
+        <p class="hint">Uses Settings &gt; Cleanup LLM profile.</p>
         <div class="row actions">
           <button id="saveMeetings" class="primary">Save</button>
           <span id="meetingsStatus" class="status"></span>
@@ -432,6 +441,18 @@
           <div class="row meeting-actions">
             <button id="meetingRetry" class="ghost hidden" type="button">Retry transcription</button>
             <button id="meetingDelete" class="ghost danger-btn" type="button">Delete meeting</button>
+          </div>
+        </div>
+        <div class="meeting-notes">
+          <div class="row">
+            <span class="hint">Notes</span>
+            <span class="spacer"></span>
+            <button id="meetingNotesRegenerate" class="ghost" type="button">Regenerate</button>
+          </div>
+          <textarea id="meetingNotes" rows="4" placeholder="No notes yet"></textarea>
+          <div class="row actions">
+            <button id="meetingSaveNotes" class="ghost" type="button">Save notes</button>
+            <span id="meetingNotesStatus" class="status"></span>
           </div>
         </div>
         <div class="meeting-timeline" id="meetingDetailTranscript"></div>

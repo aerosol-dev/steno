@@ -506,6 +506,17 @@ button.stop-btn:disabled { opacity: 0.5; cursor: default; }
 .meeting-item-title { font-weight: 600; font-size: 13px; }
 .meeting-item-meta { color: var(--dim); font-size: 11.5px; }
 .meeting-empty { margin-top: 12px; }
+
+.meeting-notes {
+  margin-top: 14px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card-2);
+}
+.meeting-notes .spacer { flex: 1; }
+.meeting-notes textarea { margin-top: 8px; min-height: 96px; }
+
 .meeting-live-section { margin-top: 14px; }
 .meeting-live-section .meeting-timeline { margin-top: 8px; }
 .meeting-timeline {

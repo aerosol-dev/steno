@@ -219,7 +219,8 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   list sources` / `list sinks`, host + Flatpak),
   `meetings.mic_muted_by_default`, `meetings.live_preview_ms` (default
   2000, 500-10000, Danger zone setting with info tooltip),
-  `delivery.grace_ms`. Removed dead keys: `daemon`,
+  `meetings.cleanup_enabled`, `meetings.notes_enabled` (both opt-in,
+  reuse Cleanup LLM profile), `delivery.grace_ms`. Removed dead keys: `daemon`,
   `asr.deliver`, `asr.overlay` (old files load fine, dropped on next
   save). `asr.parakeet_model_path` is the resident bar's dictation model
   path.
@@ -299,10 +300,14 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   stages, Stop reuses live commits and Finalize tail; `meeting-level`
   events), `SetMeetingMicMuted(bool)` (zeros keep timeline alignment and
   live VAD skips muted mic), `ListMeetings(limit)` / `GetMeeting(id)` /
-  `DeleteMeeting(id)` / `RetryMeetingTranscribe(id)`;
+  `DeleteMeeting(id)` / `RetryMeetingTranscribe(id)`,
+  `SaveMeetingNotes(id, notes)` / `GenerateMeetingNotes(id)` (shared
+  Cleanup LLM profile; opt-in `meetings.cleanup_enabled` +
+  `meetings.notes_enabled` auto runs in finish save with raw fallback and
+  short notice);
   saved WAVs removed via `meetings.RemoveSessionAudio` after final
   transcription succeeds; Settings > Meetings has Mute microphone by
-  default;
+  default, LLM cleanup and Generate notes toggles;
   `SaveAdvanced`, `SaveDanger`, `ApplyHotkey`
   (saves config + runtime bind in Flatpak; on host runs sibling
   `steno hotkey --install`), `DownloadModel`/`DeleteModel`, `FetchModels`
@@ -330,8 +335,8 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
 - `store/` - local SQLite session store (`modernc.org/sqlite`, pure Go):
   `Open` (creates parent dirs + schema), `CreateSession`,
   `EndSession`, `SetSessionStatus`, `SetSessionAudio`, `AppendSegment`,
-  `ReplaceSegments` (transactional final-pass replacement), `GetSession`,
-  `ListSessions`, `ListSessionsByKind`, `DeleteSession`; tables `sessions` +
+  `ReplaceSegments` (transactional final-pass replacement), `SetSessionNotes`,
+  `GetSession`, `ListSessions`, `ListSessionsByKind`, `DeleteSession`; tables `sessions` +
   `segments` (channel `me`/`other`); `DefaultPath()` is
   `<per-OS data dir>/steno.db`. `kind` allows later dictation rows;
   local-first source of truth.
@@ -348,7 +353,9 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   streaming WAV writers with `WriteMic`/`WriteSystem`/`Close`/`Discard`,
   `RemoveSessionAudio` cleanup after final transcription;
   `LiveChannel.Finalize` decodes only the uncommitted tail over fullPCM;
-  `ReplaceTranscribedSegments`). CLI
+  `ReplaceTranscribedSegments`; `notes.go` = optional transcript cleanup
+  prompt/line parser + notes prompt with `CompleteFunc`, raw fallback on
+  error, tests). CLI
   `steno meet capture` writes both WAVs, session row, then ASR; `meet
   transcribe -session <id>` re-runs it.
 - `asrworker/` + `cmd/steno-asr-worker` - persistent Parakeet worker
@@ -386,8 +393,9 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   `platform_other.go`.
 - `config/` - Config/LLMProfile/CleanupConfig, Load/Save/Validate
   (tests: `config/config_test.go`).
-- `llm/` - BYOK chat-completions client (`Clean(ctx, baseURL, model,
-  apiKey, text)`; tests via httptest).
+- `llm/` - BYOK chat-completions client (`Clean` for dictation, generic
+  `Complete(ctx, baseURL, model, apiKey, systemPrompt, userPrompt)` for
+  meeting cleanup/notes; strips thinking, 1 MiB cap; tests via httptest).
 - `secrets/` - OS keyring facade (`Get/Set/Delete`, Linux `secret-tool`,
   other-OS stubs).
 - `cmd/steno` - CLI: `record` (toggle only), `meet capture` (dual mic +

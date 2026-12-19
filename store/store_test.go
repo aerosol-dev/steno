@@ -210,3 +210,29 @@ func TestReplaceSegmentsAtomic(t *testing.T) {
 		t.Fatalf("missing session err = %v", err)
 	}
 }
+
+func TestSetSessionNotes(t *testing.T) {
+	ctx := context.Background()
+	st, err := Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = st.Close() }()
+	sess, err := st.CreateSession(ctx, Session{Title: "notes test", Kind: KindMeeting})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SetSessionNotes(ctx, sess.ID, "Summary line\n- action"); err != nil {
+		t.Fatal(err)
+	}
+	got, err := st.GetSession(ctx, sess.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Notes != "Summary line\n- action" {
+		t.Fatalf("notes = %q", got.Notes)
+	}
+	if err := st.SetSessionNotes(ctx, "missing", "x"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("missing notes = %v, want ErrNotFound", err)
+	}
+}
