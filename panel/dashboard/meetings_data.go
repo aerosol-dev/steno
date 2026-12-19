@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"steno/audio"
 	"steno/config"
 	"steno/internal/engines"
 	"steno/meetings"
@@ -37,6 +38,43 @@ func (a *App) closeStore() {
 		_ = a.db.Close()
 		a.db = nil
 	}
+}
+
+// meetingDeviceLabels returns concise human labels for the capture card:
+// defaults stay simple, selected devices resolve to their pactl
+// descriptions instead of raw source ids.
+func meetingDeviceLabels(ctx context.Context, micDevice, systemDevice string) (string, string) {
+	micLabel := "Default microphone"
+	if strings.TrimSpace(micDevice) != "" {
+		micLabel = "Selected microphone"
+		mctx, cancel := context.WithTimeout(ctx, 1500*time.Millisecond)
+		mics, err := audio.MicrophoneSources(mctx)
+		cancel()
+		if err == nil {
+			for _, m := range mics {
+				if m.ID == micDevice {
+					micLabel = m.Label
+					break
+				}
+			}
+		}
+	}
+	sysLabel := "Default system audio"
+	if strings.TrimSpace(systemDevice) != "" {
+		sysLabel = "Selected system audio"
+		sctx, cancel := context.WithTimeout(ctx, 1500*time.Millisecond)
+		srcs, err := audio.SystemSources(sctx)
+		cancel()
+		if err == nil {
+			for _, src := range srcs {
+				if src.ID == systemDevice {
+					sysLabel = src.Label
+					break
+				}
+			}
+		}
+	}
+	return micLabel, sysLabel
 }
 
 // recoverInterruptedMeetings marks leftover recording sessions failed on

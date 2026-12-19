@@ -491,7 +491,7 @@ async function loadSettings() {
     }
     microphoneSelect.setOptions(micOpts, currentMic);
     const audioDevices = meetings.systemAudioDevices || [];
-    const audioOpts = [{ value: '', label: 'Default output' }];
+    const audioOpts = [{ value: '', label: 'Default system audio' }];
     audioDevices.forEach((d) => {
       audioOpts.push({
         value: d.id,
@@ -926,7 +926,7 @@ function renderMeetingState(st) {
   if (st && st.systemDevice) {
     $('meetingSystemDevice').textContent = st.systemDevice;
   } else {
-    $('meetingSystemDevice').textContent = 'Default output';
+    $('meetingSystemDevice').textContent = 'Default system audio';
   }
   if (rec) {
     meetingStartedAt = st.startedAtMillis || Date.now();
@@ -999,7 +999,6 @@ async function stopMeeting() {
   $('meetingStop').disabled = true;
   $('meetingStop').classList.add('hidden');
   $('meetingTitle').disabled = true;
-  setMeetingsNavRecording(false);
   if (meetingTimer) {
     clearInterval(meetingTimer);
     meetingTimer = null;
@@ -1113,8 +1112,6 @@ function renderMeetingDetail(detail) {
     fmtMeetingDuration(detail.durationMs),
     meetingStatusLabel(detail.status),
   ];
-  if (detail.micDevice) metaParts.push('Mic: ' + detail.micDevice);
-  if (detail.systemDevice) metaParts.push('System: ' + detail.systemDevice);
   $('meetingDetailMeta').textContent = metaParts.filter(Boolean).join(' · ');
   $('meetingRetry').classList.toggle('hidden', detail.status !== 'failed');
   $('meetingRetry').disabled = false;

@@ -339,18 +339,12 @@ button.ghost:hover { color: var(--text); border-color: rgba(255, 255, 255, 0.2);
   background: rgba(229, 72, 77, 0.14);
   color: #ff8b8f;
 }
-.meeting-state.recording .state-dot {
-  background: var(--err);
-  animation: meeting-pulse 1.05s ease-in-out infinite;
-}
+.meeting-state.recording .state-dot { background: var(--err); }
 .meeting-state.saving {
   background: rgba(78, 222, 163, 0.12);
   color: var(--accent);
 }
-.meeting-state.saving .state-dot {
-  background: var(--accent);
-  animation: meeting-pulse 0.85s ease-in-out infinite;
-}
+.meeting-state.saving .state-dot { background: var(--accent); }
 .meeting-state.saved {
   background: rgba(78, 222, 163, 0.14);
   color: var(--accent);
@@ -361,10 +355,6 @@ button.ghost:hover { color: var(--text); border-color: rgba(255, 255, 255, 0.2);
   color: #ff8b8f;
 }
 .meeting-state.failed .state-dot { background: var(--err); }
-@keyframes meeting-pulse {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.35; transform: scale(0.72); }
-}
 .meeting-card.recording {
   border-color: rgba(229, 72, 77, 0.45);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 0 0 1px rgba(229, 72, 77, 0.1);
@@ -379,7 +369,12 @@ button.ghost:hover { color: var(--text); border-color: rgba(255, 255, 255, 0.2);
   line-height: 1;
 }
 .meeting-card:not(.recording) .meeting-timer { color: var(--faint); }
-.meeting-devices { margin-top: 8px; }
+.meeting-devices {
+  margin-top: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+}
 .meeting-progress {
   height: 4px;
   margin-top: 14px;
@@ -412,7 +407,6 @@ button.stop-btn:disabled { opacity: 0.5; cursor: default; }
   margin-left: auto;
   border-radius: 50%;
   background: var(--err);
-  animation: meeting-pulse 1.05s ease-in-out infinite;
 }
 .channels {
   display: grid;

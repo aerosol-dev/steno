@@ -64,7 +64,7 @@ channel transcript written to store; silent null-sink + mic run produced 0
 segments. Dashboard sidebar Meetings page now records and persists local
 meetings: Start meeting creates a `recording` row and streams both WAVs to
 disk via `audio.WAVWriter` while showing per-channel RMS meters
-(`meeting-level`) and an incremental provisional live pass every ~1s
+(`meeting-level`) and an incremental provisional live pass every ~2s
 (`meetings.LiveChannel`); Stop & save finalizes audio, reuses committed
 live chunks and decodes only the remaining tail (`LiveChannel.Finalize`,
 full pass fallback), and shows the saved meeting with transcript timeline,
@@ -112,7 +112,7 @@ steno.svg is the icon, bar window rule float+pin.
   Agents). Active Meetings page records + saves sessions: title, Start
   meeting / Stop & save, per-channel activity meters (`meeting-level`),
   live chronological timeline (`meeting-live`, incremental
-  `meetings.LiveChannel` every ~1s), saved meetings list, detail view with
+  `meetings.LiveChannel` every ~2s), saved meetings list, detail view with
   transcript timeline + retry/delete. Temporary WAVs are removed after
   transcription succeeds; failed transcription keeps them for retry.
   Home has a Dictation card: resident status pill, on/off toggle for the
@@ -287,7 +287,7 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   `meetings.microphone_device` + `meetings.system_audio_device`),
   `MeetingPreviewState` / `StartMeeting(title)` / `StopMeeting()` (streams
   WAVs to disk, creates recording row, incremental LiveChannel live loop
-  ~1s emitting `meeting-live` + `meeting-progress` stages, Stop reuses
+  ~2s emitting `meeting-live` + `meeting-progress` stages, Stop reuses
   live commits and Finalize tail; `meeting-level` events),
   `ListMeetings(limit)` / `GetMeeting(id)` / `DeleteMeeting(id)` /
   `RetryMeetingTranscribe(id)`;

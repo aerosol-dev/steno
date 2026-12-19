@@ -55,7 +55,7 @@ them into mono 16 kHz s16le PCM:
   ```
 
   Dashboard **Settings > Meetings** lists output devices (via
-  `pactl -f json list sinks`, default marked) with a "Default output"
+  `pactl -f json list sinks`, default marked) with a "Default system audio"
   choice. The selector shows output device descriptions and stores the
   monitor source id.
 - **Tool selection / monitor capture**: microphone capture uses
@@ -130,7 +130,7 @@ Sidebar **Meetings** records, saves and lists local meetings:
   resolved mic/system devices) and streams both channels to
   `<data dir>/meetings/<session-id>/{mic,system}.wav` while recording.
 - **Live provisional transcript** while recording (incremental): a live
-  loop loads the meetings engine once, then every ~1s feeds only newly
+  loop loads the meetings engine once, then every ~2s feeds only newly
   captured PCM into per-channel `meetings.LiveChannel` state. Each tick
   decodes only the uncommitted window (committed byte boundary minus 1s
   overlap), strips words repeated from the previous committed segment,

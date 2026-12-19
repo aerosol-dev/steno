@@ -746,6 +746,8 @@ type meetingPreview struct {
 	title        string
 	micDevice    string
 	systemDevice string
+	micLabel     string
+	systemLabel  string
 	audio        *meetings.SessionAudio
 
 	audioErrMu sync.Mutex
@@ -846,8 +848,8 @@ func (a *App) meetingPreviewStateLocked() MeetingPreviewState {
 			Recording:        true,
 			SessionID:        mp.sessionID,
 			Title:            mp.title,
-			MicrophoneDevice: mp.micDevice,
-			SystemDevice:     mp.systemDevice,
+			MicrophoneDevice: mp.micLabel,
+			SystemDevice:     mp.systemLabel,
 			StartedAtMillis:  mp.start.UnixMilli(),
 			MicText:          mic,
 			SystemText:       sys,
@@ -856,8 +858,7 @@ func (a *App) meetingPreviewStateLocked() MeetingPreviewState {
 	}
 	st := MeetingPreviewState{}
 	if cfg, err := config.Load(""); err == nil {
-		st.MicrophoneDevice = cfg.Meetings.MicrophoneDevice
-		st.SystemDevice = cfg.Meetings.SystemAudioDevice
+		st.MicrophoneDevice, st.SystemDevice = meetingDeviceLabels(context.Background(), cfg.Meetings.MicrophoneDevice, cfg.Meetings.SystemAudioDevice)
 	} else {
 		st.Error = err.Error()
 	}
@@ -888,6 +889,7 @@ func (a *App) StartMeeting(title string) MeetingPreviewState {
 	}
 	micDevice := strings.TrimSpace(cfg.Meetings.MicrophoneDevice)
 	sysDevice := strings.TrimSpace(cfg.Meetings.SystemAudioDevice)
+	micLabel, sysLabel := meetingDeviceLabels(context.Background(), micDevice, sysDevice)
 	if sysDevice == "" {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		dev, derr := audio.DefaultSystemSource(ctx)
@@ -959,6 +961,8 @@ func (a *App) StartMeeting(title string) MeetingPreviewState {
 		title:        title,
 		micDevice:    micDevice,
 		systemDevice: sysDevice,
+		micLabel:     micLabel,
+		systemLabel:  sysLabel,
 		audio:        sa,
 		liveStop:     make(chan struct{}),
 		liveDone:     make(chan struct{}),
@@ -973,8 +977,8 @@ func (a *App) StartMeeting(title string) MeetingPreviewState {
 		Recording:        true,
 		SessionID:        sess.ID,
 		Title:            title,
-		MicrophoneDevice: micDevice,
-		SystemDevice:     sysDevice,
+		MicrophoneDevice: micLabel,
+		SystemDevice:     sysLabel,
 		StartedAtMillis:  start.UnixMilli(),
 	}
 }
@@ -1022,7 +1026,9 @@ func (a *App) runMeetingLive(mp *meetingPreview, liveCtx context.Context) {
 	mp.tx = tx
 	mp.engMu.Unlock()
 
-	ticker := time.NewTicker(time.Second)
+	// 2s cadence keeps live preview useful while roughly halving the CPU
+	// load of continuous Parakeet decoding during meetings.
+	ticker := time.NewTicker(2 * time.Second)
 	defer ticker.Stop()
 	stx := serialTranscriber{mu: &mp.decodeMu, tx: tx}
 	opts := meetings.TranscribeOptions{

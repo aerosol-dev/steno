@@ -125,7 +125,7 @@ Parakeet ASR (VAD spans, 10s windows with 1s overlap) into channel-labelled
 (`meetings.system_audio_device` in config, empty = follow system default).
 The sidebar **Meetings** page records and saves meetings locally: Start
 meeting streams mic/system WAVs to disk while showing per-channel meters
-and a live chronological transcript timeline (incremental, every ~1s);
+and a live chronological transcript timeline (incremental, every ~2s);
 Stop & save reuses committed live chunks, finalizes only the remaining
 tail, deletes the temporary WAVs, and shows the saved meeting with its
 transcript timeline, retry transcription when failed, and delete. Progress
