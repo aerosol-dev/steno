@@ -178,3 +178,20 @@ func TestMeetingsLivePreviewAndMuteRoundtrip(t *testing.T) {
 		t.Fatal("want error for live preview > 10000")
 	}
 }
+
+func TestAsrDeviceDefaultAndValidation(t *testing.T) {
+	cfg := Defaults()
+	if cfg.Asr.Device != "auto" {
+		t.Fatalf("default asr.device = %q, want auto", cfg.Asr.Device)
+	}
+	for _, dev := range []string{"auto", "gpu", "cpu"} {
+		cfg.Asr.Device = dev
+		if err := cfg.Validate(); err != nil {
+			t.Fatalf("device %q rejected: %v", dev, err)
+		}
+	}
+	cfg.Asr.Device = "tpu"
+	if err := cfg.Validate(); err == nil {
+		t.Fatal("want error for invalid asr.device")
+	}
+}

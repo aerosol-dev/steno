@@ -123,6 +123,10 @@ stores a SQLite session row in `<data dir>/steno.db`, then runs final-pass
 Parakeet ASR (VAD spans, 10s windows with 1s overlap) into channel-labelled
 `segments`. Pick a specific output device in **Settings > Meetings**
 (`meetings.system_audio_device` in config, empty = follow system default).
+Meeting ASR runs in a separate `steno-asr-worker` process (GPU via Vulkan
+when available, CPU fallback otherwise), keeping the GUI process off
+Vulkan. Set `asr.device` to `auto`, `gpu`, or `cpu` in config.
+
 The sidebar **Meetings** page records and saves meetings locally: Start
 meeting streams mic/system WAVs to disk while showing per-channel meters
 and a live chronological transcript timeline (incremental, every ~2s);

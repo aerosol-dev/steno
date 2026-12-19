@@ -27,6 +27,7 @@ export LD_LIBRARY_PATH := $(CGO_LIB)$(if $(LD_LIBRARY_PATH),:$(LD_LIBRARY_PATH))
 
 build:
 	go build -ldflags "$(LDFLAGS_VERSION)" -o bin/steno ./cmd/steno
+	go build -ldflags "$(LDFLAGS_VERSION)" -o bin/steno-asr-worker ./cmd/steno-asr-worker
 
 daemon:
 	go build -ldflags "$(LDFLAGS_VERSION)" -o bin/stenod ./cmd/stenod

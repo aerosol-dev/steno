@@ -121,6 +121,9 @@ type AsrConfig struct {
 	// ("cloud" for meetings arrives with phase 2).
 	Dictation string `json:"dictation"`
 	Meetings  string `json:"meetings"`
+	// Device selects the ASR worker inference backend: auto (GPU when
+	// available, otherwise CPU), gpu, or cpu. Default auto.
+	Device string `json:"device"`
 
 	// ParakeetModelPath: dictation model (ggml parakeet tdt bin) loaded by
 	// the resident overlay (steno-live). The whisper model stays in ModelPath.
@@ -202,7 +205,7 @@ func Defaults() *Config {
 		SampleRate: 16000,
 		Language:   "en",
 		Engine:     EngineConfig{Command: "/mnt/dev/Repos/steno/third_party/whisper.cpp/build/bin/parakeet-cli -m " + DefaultParakeetModelPath() + " {{.file}}"},
-		Asr:        AsrConfig{Mode: "local", Dictation: "parakeet", Meetings: "parakeet", ParakeetModelPath: DefaultParakeetModelPath(), VadSensitivity: 2.2},
+		Asr:        AsrConfig{Mode: "local", Dictation: "parakeet", Meetings: "parakeet", Device: "auto", ParakeetModelPath: DefaultParakeetModelPath(), VadSensitivity: 2.2},
 		Meetings:   MeetingsConfig{LivePreviewMS: DefaultLivePreviewMS},
 		Cleanup:    CleanupConfig{Enabled: false, Profile: "cleanup"},
 		Delivery:   DeliveryConfig{GraceMS: 200},
@@ -265,6 +268,14 @@ func (c *Config) Validate() error {
 	case "local", "cloud":
 	default:
 		return fmt.Errorf("asr.mode must be local or cloud, got %q", c.Asr.Mode)
+	}
+	if c.Asr.Device == "" {
+		c.Asr.Device = "auto"
+	}
+	switch c.Asr.Device {
+	case "auto", "gpu", "cpu":
+	default:
+		return fmt.Errorf("asr.device must be auto, gpu or cpu, got %q", c.Asr.Device)
 	}
 	validEngines := map[string]bool{"parakeet": true, "whispercpp": true, "cloud": true}
 	for _, pair := range []struct{ label, name string }{

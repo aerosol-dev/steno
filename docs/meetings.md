@@ -89,6 +89,32 @@ CLI:
 Writes both WAVs under `<data dir>/meetings/<session-id>/`, a completed
 session row, then runs final-pass ASR unless `-transcribe=false`.
 
+## ASR worker: GPU when available, CPU fallback
+
+Meeting transcription runs in a dedicated `steno-asr-worker` subprocess,
+not in the Wails/GTK UI process:
+
+- `asrworker` is a newline-delimited JSON protocol over stdin/stdout
+  (PCM is base64 inside JSON). The worker loads the Parakeet model once,
+  writes a `{ready, backend}` handshake, then serves sequential requests.
+- `cmd/steno-asr-worker` uses `engine/parakeet.NewWithOptions(...,
+  useGPU=true)`; `sys/parakeet` and ggml fall back to the CPU backend
+  automatically when no GPU/Vulkan device exists. If Vulkan load fails,
+  the worker retries explicitly with CPU. If the worker binary is missing
+  or fails to start, `engines.BuildMeetings` falls back to the in-process
+  CPU engine.
+- Config key `asr.device` (`auto` default, `gpu`, `cpu`) controls the
+  worker request. `auto` uses GPU when available, otherwise CPU.
+- The GUI process stays free of Vulkan (known GTK `gtk_main` segfault).
+  Verified on host and Flatpak: GPU Vulkan device loaded, warm 3s clip
+  ~17-42 ms; with Vulkan disabled the worker auto-falls back to CPU and
+  still transcribes.
+- Flatpak builds ggml with `-DGGML_VULKAN=ON`, adds the `spirv-headers`
+  module, installs `/app/bin/steno-asr-worker`, and exposes
+  `--device=dri`.
+- Dictation resident `steno-live` still uses in-process CPU; migrating it
+  to the same worker is a later step.
+
 ## Final-pass chunked ASR
 
 One engine for everything: **Parakeet** (`asr.dictation` and `asr.meetings`

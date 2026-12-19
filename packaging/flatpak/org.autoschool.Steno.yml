@@ -21,6 +21,10 @@ finish-args:
   - --filesystem=xdg-run/pipewire-0
   - --socket=pulseaudio
   - --talk-name=org.freedesktop.secrets
+  # GPU acceleration for the separate steno-asr-worker process (Parakeet
+  # Vulkan). The GUI process stays CPU/Vulkan-free, and the worker falls
+  # back to CPU automatically when no GPU is exposed.
+  - --device=dri
   # No --device=all: the Flatpak chord uses Hyprland IPC (STENO_CHORD
   # defaults to compositor when FLATPAK_ID is set), so /dev/uinput is not
   # needed. The model is downloaded into the app data dir on first run.
@@ -31,6 +35,15 @@ build-options:
     PATH: /usr/lib/sdk/golang/bin:/app/bin:/usr/bin
 
 modules:
+  - name: spirv-headers
+    buildsystem: cmake-ninja
+    builddir: true
+    sources:
+      - type: git
+        url: https://github.com/KhronosGroup/SPIRV-Headers.git
+        tag: vulkan-sdk-1.4.321.0
+        commit: 2a611a970fdbc41ac2e3e328802aed9985352dca
+
   - name: whisper-parakeet
     buildsystem: cmake-ninja
     builddir: true
@@ -38,7 +51,7 @@ modules:
       - -DCMAKE_BUILD_TYPE=Release
       - -DCMAKE_INSTALL_PREFIX=/app
       - -DBUILD_SHARED_LIBS=ON
-      - -DGGML_VULKAN=OFF
+      - -DGGML_VULKAN=ON
       - -DWHISPER_BUILD_TESTS=OFF
       - -DWHISPER_BUILD_EXAMPLES=OFF
     sources:
@@ -71,6 +84,7 @@ modules:
       - install -Dm755 bin/steno /app/bin/steno
       - install -Dm755 bin/steno-live /app/bin/steno-live
       - install -Dm755 bin/steno-dashboard /app/bin/steno-dashboard
+      - install -Dm755 bin/steno-asr-worker /app/bin/steno-asr-worker
       - install -Dm644 packaging/flatpak/org.autoschool.Steno.desktop /app/share/applications/org.autoschool.Steno.desktop
       - install -Dm644 packaging/flatpak/org.autoschool.Steno.metainfo.xml /app/share/metainfo/org.autoschool.Steno.metainfo.xml
       - install -Dm644 packaging/flatpak/org.autoschool.Steno.svg /app/share/icons/hicolor/scalable/apps/org.autoschool.Steno.svg

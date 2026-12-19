@@ -25,15 +25,24 @@ type Engine struct {
 	// language is accepted for interface symmetry but unused: Parakeet v3
 	// is a multilingual transducer with no language hint parameter.
 	language string
+	useGPU   bool
 
 	mu     sync.Mutex
 	model  *sys.Model
 	speech steno.Transcriber
 }
 
-// New returns an inert engine; call Load to bring the model up.
+// New returns an inert in-process CPU engine; call Load to bring the model
+// up. This is the safe fallback for GUI processes; GPU runs in the
+// separate steno-asr-worker subprocess.
 func New(modelPath, language string) *Engine {
-	return &Engine{modelPath: modelPath, language: language}
+	return NewWithOptions(modelPath, language, false)
+}
+
+// NewWithOptions allows selecting the GPU backend. Only use this in a
+// non-GTK process: ggml-Vulkan inside GTK/WebKit segfaults gtk_main.
+func NewWithOptions(modelPath, language string, useGPU bool) *Engine {
+	return &Engine{modelPath: modelPath, language: language, useGPU: useGPU}
 }
 
 // Name implements steno.Engine.
@@ -49,13 +58,12 @@ func (e *Engine) Load(ctx context.Context) (steno.Transcriber, error) {
 	if e.model != nil {
 		return e.speech, nil
 	}
-	// CPU ONLY inside this engine. The parakeet-cli bridge subprocess keeps
-	// GPU (no GUI there - verified ~90ms/3s-clip), but ggml-Vulkan decodes
-	// inside a GTK/WebKit process (the panel) segfault gtk_main within
-	// seconds - reproducible SIGSEGV, driver-level interference. Parakeet
-	// CPU handles dictation scale fine (dbg-verified, identical accuracy,
-	// ~0.3-1s per dictation-length decode).
-	m, err := sys.Load(e.modelPath, sys.Options{UseGPU: false})
+	// In-process callers default to CPU: ggml-Vulkan inside a GTK/WebKit
+	// process (the Wails dashboard/panel) segfaults gtk_main within seconds.
+	// The standalone steno-asr-worker process opts into GPU via
+	// NewWithOptions(..., true); parakeet itself falls back to its CPU
+	// backend automatically when no GPU device exists.
+	m, err := sys.Load(e.modelPath, sys.Options{UseGPU: e.useGPU})
 	if err != nil {
 		return nil, err
 	}

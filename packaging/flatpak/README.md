@@ -1,9 +1,12 @@
 # Flatpak packaging (Linux + Hyprland beta)
 
 Builds steno as a self-contained Flatpak: the app, the resident dictation
-bar, CPU-only Parakeet and whisper libraries, wl-clipboard, and the
-GNOME runtime's GTK/WebKitGTK and secret-tool. The model downloads on
-first run from the app's Settings > Dictation card.
+bar, Vulkan-enabled Parakeet/whisper libraries, the separate
+`steno-asr-worker` process, wl-clipboard, and the GNOME runtime's
+GTK/WebKitGTK and secret-tool. The model downloads on first run from the
+app's Settings > Dictation card. Meetings run ASR in the worker process
+(GPU via Vulkan when available, automatic CPU fallback otherwise) with
+`--device=dri`; the GUI process itself never loads Vulkan.
 
 ## Build and install locally
 

@@ -208,10 +208,11 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   `llm[]` {name,url,model,key_env}, `cleanup.{enabled,profile}` (LLM
   cleanup pass, profile names an `llm[]` entry, default "cleanup"),
   `engine.command` (cli bridge, `{{.file}}` placeholder, split on spaces,
-  no shell), `asr.{mode,dictation,meetings,parakeet_model_path,
+  no shell), `asr.{mode,dictation,meetings,device,parakeet_model_path,
   vad_sensitivity}` (asr.mode shown as disabled stub "Cloud (coming
   soon)"; dictation/meetings both default parakeet, whispercpp valid for
-  comparison), `meetings.{microphone_device,system_audio_device}` (both
+  comparison, asr.device auto|gpu|cpu default auto),
+  `meetings.{microphone_device,system_audio_device}` (both
   empty = system defaults; Settings > Meetings pickers from `pactl -f json
   list sources` / `list sinks`, host + Flatpak),
   `meetings.mic_muted_by_default`, `meetings.live_preview_ms` (default
@@ -348,6 +349,13 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   `ReplaceTranscribedSegments`). CLI
   `steno meet capture` writes both WAVs, session row, then ASR; `meet
   transcribe -session <id>` re-runs it.
+- `asrworker/` + `cmd/steno-asr-worker` - persistent Parakeet worker
+  subprocess (newline-delimited JSON over stdin/stdout, base64 PCM) so the
+  Wails/GTK process never loads Vulkan (`gtk_main` segfault); worker loads
+  the model once, uses GPU when available with automatic CPU fallback,
+  client `asrworker.Engine` falls back to in-process CPU `engine/parakeet`
+  if the worker is missing or fails its handshake. `engines.BuildMeetings`
+  wraps the meetings engine with it; `asr.device` selects auto/gpu/cpu.
 - `audio/sources*` - `DefaultSystemSource` (default sink `.monitor` via
   `pactl`, `pactl info` fallback), `SystemSources` (output sink list from
   `pactl -f json list sinks`), `MicrophoneSources` (input source list from
@@ -360,10 +368,13 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   pw-record).
 - `packaging/flatpak/` - Flatpak manifest (`org.autoschool.Steno.yml`),
   desktop entry, metainfo, icon, build/run README. Builds GNOME 50 runtime,
-  CPU-only whisper/parakeet module, wl-clipboard module, steno binaries;
+  Vulkan-enabled whisper/parakeet module (+ spirv-headers module),
+  wl-clipboard module, steno binaries including steno-asr-worker;
   finish-args share network, xdg-run/hypr, xdg-run/pipewire-0, pulseaudio
-  socket, org.freedesktop.secrets. `WAILS_TAGS` includes `nolayershell` so
-  the dormant gtk-layer-shell cgo binding is skipped.
+  socket, org.freedesktop.secrets, device=dri for worker GPU. `WAILS_TAGS`
+  includes `nolayershell` so the dormant gtk-layer-shell cgo binding is
+  skipped. Worker GPU verified inside Flatpak; CPU fallback when Vulkan
+  is unavailable.
 - `platform/` - environment detection facade: `Info{OS, Session, Desktop,
   CanAutoHotkey, HotkeyNote}`, `Detect()`, `HotkeyDisplay()` (SUPER maps to
   WIN/CMD). Linux env vars in `platform_linux.go`, macOS/Windows stubs in
@@ -375,15 +386,17 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
 - `secrets/` - OS keyring facade (`Get/Set/Delete`, Linux `secret-tool`,
   other-OS stubs).
 - `cmd/steno` - CLI: `record` (toggle only), `meet capture` (dual mic +
-  system WAVs + SQLite session row + final ASR), `meet transcribe`,
+  system WAVs + SQLite session row + final ASR via the ASR worker),
+  `meet transcribe`,
   `hotkey --install|--uninstall`
   (host: managed window-rule block in `dms/binds-user.lua`, legacy static
   bind strip, removes legacy host desktop/icon/autostart files, reload,
   then runtime bind; Flatpak: runtime bind for this session + prints
   optional autostart line, uninstall clears + prints instructions),
   `version`, `config`, `say`,
-  `capture`, `asr-check`, `model download`, `live-demo`. `cmd/stenod` -
-  daemon (gated WIP).
+  `capture`, `asr-check`, `model download`, `live-demo`.
+  `cmd/steno-asr-worker` - standalone Vulkan/CPU Parakeet worker process.
+  `cmd/stenod` - daemon (gated WIP).
 - `internal/record` - lockfile + SpawnChild + StopOverlayChild (signal 36
   fallback); `internal/hotkey` (installer window rules + legacy host
   launcher/autostart cleanup; Flatpak owns the app entry + `runtime_linux.go`:

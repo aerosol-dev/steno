@@ -6,9 +6,12 @@ package engines
 import (
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 
 	"steno"
+	"steno/asrworker"
 	"steno/config"
 	"steno/engine/cli"
 	parakeetengine "steno/engine/parakeet"
@@ -49,9 +52,40 @@ func BuildDictation(cfg *config.Config) (steno.Engine, error) {
 	return Build(cfg, cfg.Asr.Dictation)
 }
 
+// WorkerPath locates the steno-asr-worker helper: an explicit env override,
+// otherwise the sibling binary next to the current executable (bin/ on host,
+// /app/bin inside Flatpak).
+func WorkerPath() string {
+	if p := strings.TrimSpace(os.Getenv("STENO_ASR_WORKER")); p != "" {
+		return p
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(filepath.Dir(exe), "steno-asr-worker")
+}
+
 func BuildMeetings(cfg *config.Config) (steno.Engine, error) {
 	if cfg.Asr.Meetings == "cloud" {
 		return nil, errors.New("meetings cloud ASR arrives with phase 2 (Ingest v2)")
 	}
-	return Build(cfg, cfg.Asr.Meetings)
+	fallback, err := Build(cfg, cfg.Asr.Meetings)
+	if err != nil {
+		return nil, err
+	}
+	if cfg.Asr.Meetings == "parakeet" {
+		if wp := WorkerPath(); wp != "" {
+			model := cfg.Asr.ParakeetModelPath
+			if model == "" {
+				model = config.DefaultParakeetModelPath()
+			}
+			device := cfg.Asr.Device
+			if device == "" {
+				device = "auto"
+			}
+			return asrworker.NewEngine(wp, model, device, fallback), nil
+		}
+	}
+	return fallback, nil
 }
