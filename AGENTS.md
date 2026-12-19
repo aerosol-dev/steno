@@ -320,8 +320,12 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   `pactl -f json list source-outputs`. Excludes steno processes,
   `pw-record`/`parec` and `stream.capture.sink` monitor nodes. Classifier
   is microphone-ownership driven like OpenWhisper: native Zoom, Teams,
-  Discord, Slack plus browser Google Meet, Teams Web, Zoom Web. No active
-  microphone means no detection. Fixtures in `meetingdetect/testdata/`.
+  Discord, Slack plus browser Google Meet, Teams Web, Zoom Web. Native
+  call titles only use the window title when it matches voice/call words;
+  otherwise Title falls back to the app label (Discord's text-channel
+  window title is not a meeting name, and voice channel names are not
+  scraped). No active microphone means no detection. Fixtures in
+  `meetingdetect/testdata/`.
 - `meetingprompt/` - pure prompt state machine (`Machine`, `Prompt`,
   `Update`, `Observe(at, result, busy)`, `Dismiss`, `Accept`, `Reset`):
   2s stable candidate, 3s absence reset/close, 30s absent call end clears

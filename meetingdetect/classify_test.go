@@ -120,6 +120,30 @@ func TestClassifyFixtures(t *testing.T) {
 	}
 }
 
+func TestNativeGenericWindowTitleUsesAppLabel(t *testing.T) {
+	res := Classify(Snapshot{
+		Windows: []WindowSignal{{
+			Class: "Discord", Title: "#auto-school | Lochis's server - Discord", PID: 2001,
+		}},
+		Audio: []AudioSignal{{PID: 2001, Binary: "discord-phoenix", Name: "Discord"}},
+	})
+	if !res.Detected || res.App != "discord" || res.Title != "Discord" || res.Confidence != 0.90 {
+		t.Fatalf("generic Discord window result = %+v, want title Discord at 0.90", res)
+	}
+}
+
+func TestDiscordVoiceTitleIsKept(t *testing.T) {
+	res := Classify(Snapshot{
+		Windows: []WindowSignal{{
+			Class: "Discord", Title: "Voice | General - Discord", PID: 2001,
+		}},
+		Audio: []AudioSignal{{PID: 2001, Binary: "discord-phoenix", Name: "Discord"}},
+	})
+	if !res.Detected || res.Title != "Voice | General - Discord" || res.Confidence != 0.95 {
+		t.Fatalf("Discord voice title result = %+v", res)
+	}
+}
+
 func TestWindowTitleOnlyDoesNotTrigger(t *testing.T) {
 	for _, title := range []string{"Zoom Meeting", "Zoom Webinar", "Microsoft Teams Meeting", "Huddle | Acme - Slack"} {
 		res := Classify(Snapshot{Windows: []WindowSignal{{Class: "zoom", Title: title, PID: 1}}})

@@ -263,13 +263,11 @@ func Classify(s Snapshot) Result {
 			continue
 		}
 		win, hasWin := windowForApp(s, spec, audio.PID)
-		title := ""
-		if hasWin {
-			title = win.Title
-		}
+		title := spec.label
 		confidence := 0.90
 		reason := fmt.Sprintf("%s microphone stream", spec.label)
 		if hasWin && titleMatch(win, spec) {
+			title = win.Title
 			confidence = 0.95
 			reason = fmt.Sprintf("%s microphone stream and %s window title", spec.label, spec.key)
 		}

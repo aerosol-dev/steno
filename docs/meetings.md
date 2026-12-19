@@ -268,7 +268,13 @@ merely open does not count:
   - Discord
   - Slack
   - Matching window titles such as `Zoom Meeting`, `Microsoft Teams Meeting`
-    or `Huddle | ... - Slack` raise confidence from 0.90 to 0.95.
+    or `Huddle | ... - Slack` raise confidence from 0.90 to 0.95 and are
+    used as the meeting title.
+  - Without a voice/call-specific window title, the title defaults to the
+    app label (for example `Discord`). A normal Discord text-channel title
+    like `#general | server - Discord` is not used as the meeting name.
+    Discord's active voice channel name is not scraped or available from
+    window metadata.
 - **Browser pages** require a recognized browser process holding the mic plus
   a matching window title:
   - Google Meet (`Meet - ...`, Meet room code patterns, or `Google Meet`)
