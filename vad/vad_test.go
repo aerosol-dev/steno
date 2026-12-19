@@ -48,6 +48,46 @@ func TestThresholdAdapts(t *testing.T) {
 	}
 }
 
+func TestSpeechThresholdDoesNotTreatSpeechAsNoiseFloor(t *testing.T) {
+	// Low-dynamic speech: every 20ms frame is 0.016-0.025 RMS. Standard
+	// Threshold uses p10 * 2.2 > the speech peak, so a speech-only live
+	// window produces no voiced frames until a pause. SpeechThreshold caps
+	// to MinSpeechPeak when the floor is at/below it.
+	pcm := lowVarianceSpeech(1.0)
+	adaptive := Threshold(pcm, 16000, DefaultSensitivity)
+	if adaptive <= 0.03 {
+		t.Fatalf("expected uncapped adaptive threshold above speech peak, got %v", adaptive)
+	}
+	th := SpeechThreshold(pcm, 16000, DefaultSensitivity)
+	if th > MinSpeechPeak+1e-9 {
+		t.Fatalf("speech threshold = %v, want <= %v", th, MinSpeechPeak)
+	}
+	if VoicedFrames(pcm, 16000, th) == 0 {
+		t.Fatalf("no voiced frames at speech threshold %v", th)
+	}
+	// Loud ambient floor above MinSpeechPeak keeps the adaptive margin.
+	loud := make([]byte, 32000)
+	for i := 0; i+1 < len(loud); i += 2 {
+		binary.LittleEndian.PutUint16(loud[i:], uint16(1200))
+	}
+	loudTh := SpeechThreshold(loud, 16000, DefaultSensitivity)
+	if loudTh <= MinSpeechPeak {
+		t.Fatalf("loud floor threshold = %v, want adaptive above MinSpeechPeak", loudTh)
+	}
+}
+
+func lowVarianceSpeech(sec float64) []byte {
+	n := int(16000 * sec)
+	buf := make([]byte, n*2)
+	for i := 0; i < n; i++ {
+		t := float64(i) / 16000
+		env := 0.85 + 0.15*math.Sin(2*math.Pi*3*t)
+		v := int16(1100 * env * math.Sin(2*math.Pi*220*t))
+		binary.LittleEndian.PutUint16(buf[i*2:], uint16(v))
+	}
+	return buf
+}
+
 func TestHasSpeechEnergy(t *testing.T) {
 	if HasSpeechEnergy(make([]byte, 32000), 16000) {
 		t.Fatal("silence has energy")

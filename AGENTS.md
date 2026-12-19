@@ -49,7 +49,7 @@ Work tracking rules:
 | [README.md](README.md) | What steno is, quickstart on this machine, using it, build commands. |
 | [docs/dev-loop.md](docs/dev-loop.md) | `make dev` watcher (rebuilds ~1s after a `.go` save), prek hooks (`.pre-commit-config.yaml`: golangci-lint + go test). |
 | [docs/platform-integration.md](docs/platform-integration.md) | Environment detection (`platform`), per-desktop hotkey setup (Hyprland auto, Cinnamon, GNOME, KDE, XFCE, generic X11, macOS, Windows), login autostart, per-OS data/model dirs, portability gaps. |
-| [docs/live-preview.md](docs/live-preview.md) | Live preview internals: every constant (liveTick, min-new, overlap, stable-N), adaptive VAD (`voiceThreshold` = max(0.006, p10×2.2), `speechSegments` spans, minVoicedFrames), tick/commit algorithm, `Stop()` VAD-segmented final decode, failure modes table (Yeah/Thank you/Продолжение hallucinations, duplicate preview, commit-boundary fragment), diagnostics (`STENO_TICK_LOG`, `STENO_SAVE_AUDIO`, wav replay), test list. |
+| [docs/live-preview.md](docs/live-preview.md) | Live preview internals: every constant (liveTick, min-new, overlap, stable-N), adaptive VAD (`SpeechThreshold` = max(0.006, p10×2.2) capped to MinSpeechPeak, `speechSegments` spans, minVoicedFrames), HasSpeechEnergy piece/new-audio guards, tick/commit algorithm, `Stop()` VAD-segmented final decode, failure modes table (Yeah/Thank you/Продолжение hallucinations, duplicate preview, commit-boundary fragment), diagnostics (`STENO_TICK_LOG`, `STENO_SAVE_AUDIO`, wav replay), test list. |
 | [docs/research/overlay-dictation-architecture.md](docs/research/overlay-dictation-architecture.md) | Survey of hyprwhspr / whisper-overlay / OpenHyprWhisper / SwayOSD: resident daemon + resident overlay, layer-shell overlays, delivery ladder, FIFO/socket IPC, hotkey patterns. Recommended architecture for steno. |
 | [docs/research/cf-ai-gateway-notes.md](docs/research/cf-ai-gateway-notes.md) | Cloudflare AI Gateway endpoints/auth/caching. When it wins (managed flow) vs direct provider (latency-sensitive dictation). Read before touching AI routing. |
 | [docs/research/go-speech-standards-cheatsheet.md](docs/research/go-speech-standards-cheatsheet.md) | Layout/config/logging/cgo/testing conventions from peer Go speech projects. |
@@ -121,11 +121,18 @@ steno.svg is the icon, bar window rule float+pin.
 
 - **Live preview** (shared `live/`): ticks 200ms, min-new 0.15s, stable-2
   commit, word-by-word UI reveal. VAD is ADAPTIVE: threshold =
-  max(0.006, p10(frame RMS over last 10s) × 2.2), speech pieces trimmed
+  max(0.006, p10(frame RMS over last 10s) × 2.2), capped to
+  `vad.MinSpeechPeak` (0.020) when the measured floor is ≤ it
+  (`vad.SpeechThreshold`) so immediate speech-only windows do not treat
+  speech p10 as noise floor and wait for a pause. Speech pieces trimmed
   (speechSegments: 160ms pad, 500ms merge gap, ≥8 voiced frames or
-  dropped as noise blip) in BOTH ticks and the final decode. Commit
-  boundary = end of last speech piece. Overlap strip normalized (up to
-  12 words, plural-tolerant). Onset blip guard for lone first words.
+  dropped as noise blip) in BOTH ticks and the final decode, and each
+  piece skipped unless `vad.HasSpeechEnergy` (160ms above 0.020). After a
+  confirmed sentence, new audio after `confirmedBytes` must have
+  `HasSpeechEnergy` before any decode, preventing overlap-only "Yeah."
+  appends. Commit boundary = end of last speech piece. Overlap strip
+  normalized (up to 12 words, plural-tolerant). Onset blip guard for lone
+  first words.
   First preview ~0.2–0.5s. `live.Stop()` VAD-segments then re-decodes the
   WHOLE recording for the final text (full accuracy). Details + failure
   modes: [docs/live-preview.md](docs/live-preview.md).
@@ -426,9 +433,12 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   `steno model download`.
 - `vad/` - shared energy VAD (used by `live/` and `meetings/`): 20ms RMS,
   adaptive `Threshold` (`max(0.006, p10(10s) x sensitivity)`),
-  `VoicedFrames`, `SpeechSpans` (160ms pad, 500ms merge, >=8 voiced frames),
-  `PeakRMS`, `MinSpeechPeak = 0.020`, `HasSpeechEnergy` (160ms above peak
-  floor; low-energy hallucination guard for meetings final pass).
+  `SpeechThreshold` (same capped to `MinSpeechPeak` when floor <=
+  `MinSpeechPeak`, used by dictation live/final), `VoicedFrames`,
+  `SpeechSpans` (160ms pad, 500ms merge, >=8 voiced frames), `PeakRMS`,
+  `MinSpeechPeak = 0.020`, `HasSpeechEnergy` (160ms above peak floor;
+  low-energy hallucination guard used by dictation live/final and
+  meetings).
 - `store/` - local SQLite session store (`modernc.org/sqlite`, pure Go):
   `Open` (creates parent dirs + schema), `CreateSession`,
   `EndSession`, `SetSessionStatus`, `SetSessionAudio`, `AppendSegment`,

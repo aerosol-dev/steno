@@ -133,12 +133,18 @@ func (s *Session) Stop() string {
 	// model has no pauses to hallucinate into (Parakeet emits "Yeah."/
 	// "Thank you." inside pauses), then decode each speech piece at full
 	// accuracy and join. No voiced audio at all → nothing was said.
-	pieces := speechSegments(all, s.rate, voiceThreshold(all, s.rate, s.mult))
+	pieces := speechSegments(all, s.rate, vad.SpeechThreshold(all, s.rate, s.mult))
 	if len(pieces) == 0 {
 		return fallback
 	}
 	var b strings.Builder
 	for _, seg := range pieces {
+		// Same low-energy guard as meeting ASR: a noise blip can pass the
+		// adaptive floor and decode as "Yeah."/"Thank you." even though
+		// it never reaches MinSpeechPeak. Require 160ms of real speech.
+		if !vad.HasSpeechEnergy(all[seg.start:seg.end], s.rate) {
+			continue
+		}
 		result, err := s.t.Transcribe(context.Background(), all[seg.start:seg.end], steno.AudioFormat{
 			SampleRate: s.rate,
 			Channels:   1,
@@ -187,13 +193,31 @@ func (s *Session) tick() {
 		start = 0
 	}
 	window := bytes.Clone(s.pcm[start:])
+	confirmedBytes := s.confirmedBytes
+	hasConfirmed := strings.TrimSpace(s.confirmedText) != ""
 	s.mu.Unlock()
+
+	// NO NEW SPEECH ENERGY → no new words. After a sentence is committed,
+	// the window is mostly 1s overlap of already-confirmed speech plus the
+	// new pause. Re-decoding that overlap with its trailing pad let
+	// Parakeet append "Yeah." after the confirmed sentence. Only tick when
+	// audio AFTER the confirmed boundary has 160ms of frames above
+	// MinSpeechPeak.
+	if hasConfirmed && confirmedBytes >= start {
+		newAudio := window[confirmedBytes-start:]
+		if !vad.HasSpeechEnergy(newAudio, s.rate) {
+			return
+		}
+	}
 
 	// SILENCE GATE: Parakeet hallucinates words on near-silence/noise
 	// ("Yeah.", "Thank you." - measured: ambient RMS ≈ 0.002–0.004,
 	// speech RMS ≥ ~0.02). Skip ticks whose window has no voiced frames
-	// (≥3 frames of 20ms above 0.006 RMS) - no decode, no ghost text.
-	thresh := voiceThreshold(window, s.rate, s.mult)
+	// (≥3 frames of 20ms above the speech threshold) - no decode, no ghost
+	// text. SpeechThreshold caps the adaptive floor when the window is
+	// only speech so the first words preview immediately instead of
+	// waiting for a pause to lower p10.
+	thresh := vad.SpeechThreshold(window, s.rate, s.mult)
 	vf := voicedFrames(window, thresh)
 	if vf < 3 {
 		return
@@ -211,6 +235,12 @@ func (s *Session) tick() {
 	var parts []string
 	lastSpeechEnd := 0 // offset within window where the last decoded speech ends
 	for _, piece := range pieces {
+		// Drop low-energy noise pieces below the meeting guard's
+		// MinSpeechPeak before they can become "Yeah."/"Thank you." and
+		// be committed by the stability rule.
+		if !vad.HasSpeechEnergy(window[piece.start:piece.end], s.rate) {
+			continue
+		}
 		result, err := s.t.Transcribe(context.Background(), window[piece.start:piece.end], steno.AudioFormat{
 			SampleRate: s.rate,
 			Channels:   1,
@@ -312,11 +342,6 @@ func normWord(w string) string {
 		n = strings.TrimSuffix(n, "s")
 	}
 	return n
-}
-
-// voiceThreshold delegates to the shared VAD package.
-func voiceThreshold(pcm []byte, rate int, mult float64) float64 {
-	return vad.Threshold(pcm, rate, mult)
 }
 
 // voicedFrames counts 20ms frames whose RMS exceeds thresh.

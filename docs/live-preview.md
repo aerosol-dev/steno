@@ -37,6 +37,7 @@ the final result).
 | `voiceFloorMult` | 2.2 | adaptive threshold = noise floor × this |
 | `voiceFloorSec` | 10 | window over which the noise floor is estimated |
 | `minVoicedFrames` | 8 | merged speech segment must contain ≥8 voiced frames (160 ms) else it's a noise blip |
+| `MinSpeechPeak` | 0.020 | 160 ms at/above this fixed RMS counts as speech energy; `SpeechThreshold` caps here when the measured floor is at/below it |
 
 ## VAD - adaptive voiced threshold
 
@@ -46,7 +47,20 @@ fixed:
 ```
 noiseFloor = p10( frame RMS over the last voiceFloorSec (10 s) of audio )
 threshold  = max( voiceFrameRMS (0.006), noiseFloor × voiceFloorMult (2.2) )
+
+SpeechThreshold (live preview + final):
+if noiseFloor <= MinSpeechPeak (0.020) and threshold > MinSpeechPeak:
+    threshold = MinSpeechPeak
 ```
+
+The cap fixes speech-only windows: when you start talking immediately,
+the window has little/no noise, so its p10 is a speech dip. Multiplying
+that by 2.2 raised the threshold above every speech frame and the first
+preview did not appear until a pause lowered the floor. Capping to
+`MinSpeechPeak` lets immediate speech through while still keeping the
+measured ambient floor (≤0.016) silent. When the measured floor is truly
+above `MinSpeechPeak` (loud environment), the uncapped adaptive threshold
+is preserved.
 
 Why adaptive: real mic noise floors vary wildly by setup and moment,
 measured **50–120** RMS in a quiet room, **300–390** with fans/ambient. A
@@ -79,25 +93,32 @@ Returns `nil` when nothing is voiced.
    (0.15 s) → return.
 2. **Window**: `window = pcm[max(0, confirmedBytes - bps*liveOverlap):]`
    (1 s of overlap behind the confirmed boundary + all newer audio).
-3. **Threshold + gate**:
-   `thresh := voiceThreshold(window, rate)` (adaptive, above)
+3. **New-audio energy gate**: once a sentence is confirmed, require
+   `HasSpeechEnergy(window[confirmedBytes-start:])` (160 ms of frames
+   above `MinSpeechPeak`) before decoding. Otherwise the tick would only
+   re-decode the 1 s confirmed overlap plus its trailing pad, which made
+   Parakeet append "Yeah." after a committed sentence.
+4. **Threshold + gate**:
+   `thresh := SpeechThreshold(window, rate)` (adaptive, capped above)
    `vf := voicedFrames(window, thresh)` - if `vf < 3` → return (silence gate).
-4. **Trim + decode**: `pieces := speechSegments(window, rate, thresh)`.
-   Decode each piece `window[piece.start:piece.end]` with the transcriber
-   and join segment texts with spaces. Track `lastSpeechEnd = piece.end`
-   of the last decoded piece. If no pieces / no text → return.
-5. **Overlap strip**: `text = stripOverlapPrefix(text, confirmedText)`.
-6. **Onset blip guard**: if `confirmedText == "" && vf < 8 &&
+5. **Trim + decode**: `pieces := speechSegments(window, rate, thresh)`.
+   Skip each piece without `HasSpeechEnergy(piece)` (same low-energy guard
+   as meeting ASR). Decode each remaining piece
+   `window[piece.start:piece.end]` with the transcriber and join segment
+   texts with spaces. Track `lastSpeechEnd = piece.end` of the last
+   decoded piece. If no pieces / no text → return.
+6. **Overlap strip**: `text = stripOverlapPrefix(text, confirmedText)`.
+7. **Onset blip guard**: if `confirmedText == "" && vf < 8 &&
    len(fields(text)) <= 1` → return (a lone word from <160 ms drained as a
    hallucination of the speech attack, e.g. "Yeah." before real words).
-7. **Stabilization / commit** (under lock):
+8. **Stabilization / commit** (under lock):
    - `if text == lastTail { stable++ } else { stable = 0 }`, then `lastTail = text`
    - `commit := stable >= liveStableN` (**no sentence-punctuation shortcut!**)
    - snapshot = `confirmedText + " " + text`
    - on commit: `confirmedText += " " + text` and
      **`confirmedBytes = start + lastSpeechEnd`** (end of the last *speech*
      piece - NOT `total`)
-8. `OnUpdate(snapshot)` → panel emits the `live` event → UI word-diff render.
+9. `OnUpdate(snapshot)` → panel emits the `live` event → UI word-diff render.
 
 ### Overlap stripping (`stripOverlapPrefix`)
 
@@ -111,9 +132,10 @@ boundary. Stripped words are returned without the prefix.
 
 1. stop ticker, wait for in-flight tick.
 2. `all := clone(s.pcm)`, fallback = `confirmedText`.
-3. `pieces := speechSegments(all, rate, voiceThreshold(all, rate))`
+3. `pieces := speechSegments(all, rate, SpeechThreshold(all, rate))`
    no voiced audio at all → return fallback (never decode silence).
-4. decode each piece at full accuracy, join texts. Empty → fallback.
+4. skip each piece without `HasSpeechEnergy` (low-energy guard), decode
+   the rest at full accuracy, join texts. Empty → fallback.
 
 So silence gaps never reach the model in the final pass either.
 
@@ -125,6 +147,8 @@ So silence gaps never reach the model in the final pass either.
 | **"Steno" at onset replaced by "Yeah."** flashing | first partial decode of the speech attack | onset blip guard (vf < 8 & 1 word → wait a tick) |
 | **Duplicate words in preview** ("The panel. must be. The panel must transcribe. this.") | commit rule included `endsWithSentence(text)`: Parakeet punctuates PARTIAL decodes ("The panel.", "must be.") → every such partial was committed immediately, freezing garbage into the append-only confirmed prefix; later re-decodes differed → strip couldn't match → re-appended | commit ONLY on `stable >= 2`; `endsWithSentence` removed (regression test `TestProgressivePartialsNeverDuplicate`) |
 | **"Yeah." appended right after committing a sentence** ("…staying out. Yeah.") | commit set `confirmedBytes = total` - often mid-pause; next window's 1 s overlap started mid-word and decoded the 0.4 s fragment as "Yeah." | commit boundary = `start + lastSpeechEnd` (end of last speech piece) |
+| **"Yeah." returns after a sentence even with the boundary fix** | after commit, the tick still re-decoded the 1 s confirmed overlap plus pad while new audio was only pause, so Parakeet appended "Yeah." to the fragment; low-energy noise pieces could also pass adaptive VAD | after commit require `HasSpeechEnergy` in new audio after `confirmedBytes` before decoding; skip per-piece low-energy spans with `HasSpeechEnergy` (same guard as `meetings/transcribe.go`) |
+| **First words wait several seconds on immediate speech** | live window had no quiet frames; p10 of speech × 2.2 exceeded every speech frame, so VAD only fired after a pause lowered the floor | `vad.SpeechThreshold` caps threshold at `MinSpeechPeak` when measured floor is ≤ `MinSpeechPeak`; preserves adaptive threshold for genuine loud floor |
 | **double double / "thing. The wrong things."** | overlap strip compared RAW tail vs LOWERCASED confirmed (capital at edge broke the match) and capped at 4 words (1 s overlap can be 5–6 words) | normalized comparison (`normWord`), cap 12, plural tolerance |
 | **"Thanks for a lot watching" / "staying out"** for "Steno" | Parakeet 0.6b accuracy limit (rare proper nouns, disfluent speech) - not a pipeline bug | future: LLM cleanup profile (DESIGN.md phase 1) with context; hotword support |
 
@@ -190,6 +214,12 @@ tick-by-tick snapshots a live session would show.
   words (old sentence-commit bug).
 - `TestLiveTickTrimsTrailingSilence` - fake tx appends "Yeah." when audio
   ends with >250 ms silence; live snapshots contain no "Yeah.".
+- `TestImmediateSteadySpeechStartsPromptly` - low-variance speech-only
+  window starts previewing immediately (SpeechThreshold cap).
+- `TestLowEnergyNoiseBlipNeverTranscribed` - 0.4 s low-energy blip
+  (0.006-0.02 RMS) never reaches transcriber in live or final.
+- `TestNoOverlapOnlyDecodeDuringPause` - after confirming "hello", pause
+  audio with 1 s overlap never re-decodes or appends "Yeah.".
 - `TestStripOverlapPrefixLongAndNormalized`,
   `TestStripOverlapKeepsWhenNoMatch` - overlap edge cases (5- and 12-word
   overlaps, capitalization/punctuation, no match).

@@ -85,19 +85,15 @@ func PeakRMS(pcm []byte, rate int) float64 {
 	return peak
 }
 
-// Threshold returns max(FrameRMSFloor, p10(frame RMS over the last ~10s) x
-// mult). mult defaults to DefaultSensitivity when <= 0.
-func Threshold(pcm []byte, rate int, mult float64) float64 {
-	if mult <= 0 {
-		mult = DefaultSensitivity
-	}
+// noiseFloor returns the p10 frame RMS over the last FloorWindowSec of pcm.
+func noiseFloor(pcm []byte, rate int) (floor float64, ok bool) {
 	frameBytes := rate * 2 / 50 // 20ms
 	if frameBytes <= 0 {
-		return FrameRMSFloor
+		return 0, false
 	}
 	n := len(pcm) / frameBytes
 	if n == 0 {
-		return FrameRMSFloor
+		return 0, false
 	}
 	maxFrames := FloorWindowSec * rate / 20
 	start := 0
@@ -109,10 +105,48 @@ func Threshold(pcm []byte, rate int, mult float64) float64 {
 		vals = append(vals, FrameRMS(pcm[i*frameBytes:(i+1)*frameBytes]))
 	}
 	sort.Float64s(vals)
-	floor := vals[len(vals)/10]
+	return vals[len(vals)/10], true
+}
+
+// Threshold returns max(FrameRMSFloor, p10(frame RMS over the last ~10s) x
+// mult). mult defaults to DefaultSensitivity when <= 0.
+func Threshold(pcm []byte, rate int, mult float64) float64 {
+	if mult <= 0 {
+		mult = DefaultSensitivity
+	}
+	floor, ok := noiseFloor(pcm, rate)
+	if !ok {
+		return FrameRMSFloor
+	}
 	th := floor * mult
 	if th < FrameRMSFloor {
 		th = FrameRMSFloor
+	}
+	return th
+}
+
+// SpeechThreshold is Threshold capped at MinSpeechPeak when the observed
+// noise floor is at or below that peak. A window containing only continuous
+// speech otherwise treats its own p10 (speech dips) as the noise floor and
+// raises the threshold above all speech, delaying the first live words until
+// a pause arrives. Capping to MinSpeechPeak keeps ambient noise (below
+// 0.020) out while still letting speech frames through immediately. When
+// the measured floor is genuinely above MinSpeechPeak (loud environment),
+// the uncapped adaptive threshold is preserved.
+func SpeechThreshold(pcm []byte, rate int, mult float64) float64 {
+	if mult <= 0 {
+		mult = DefaultSensitivity
+	}
+	floor, ok := noiseFloor(pcm, rate)
+	if !ok {
+		return FrameRMSFloor
+	}
+	th := floor * mult
+	if th < FrameRMSFloor {
+		th = FrameRMSFloor
+	}
+	if floor <= MinSpeechPeak && th > MinSpeechPeak {
+		th = MinSpeechPeak
 	}
 	return th
 }

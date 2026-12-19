@@ -311,3 +311,140 @@ func TestLiveTickTrimsTrailingSilence(t *testing.T) {
 	}
 	sess.Stop()
 }
+
+// lowVarianceSpeech is speech-level audio with only ~15% level variation,
+// so a speech-only window's p10 is near its peak. Standard adaptive VAD
+// (p10 * 2.2) puts the threshold above every frame until a pause arrives;
+// SpeechThreshold caps to MinSpeechPeak so onset previews immediately.
+func lowVarianceSpeech(sec float64) []byte {
+	n := int(16000 * sec)
+	buf := make([]byte, n*2)
+	for i := 0; i < n; i++ {
+		t := float64(i) / 16000
+		env := 0.85 + 0.15*math.Sin(2*math.Pi*3*t)
+		v := int16(1100 * env * math.Sin(2*math.Pi*220*t))
+		binary.LittleEndian.PutUint16(buf[i*2:], uint16(v))
+	}
+	return buf
+}
+
+func lowEnergyBlip(sec float64) []byte {
+	n := int(16000 * sec)
+	buf := make([]byte, n*2)
+	for i := 0; i < n; i++ {
+		v := int16(350 * math.Sin(2*math.Pi*220*float64(i)/16000))
+		binary.LittleEndian.PutUint16(buf[i*2:], uint16(v))
+	}
+	return buf
+}
+
+func TestImmediateSteadySpeechStartsPromptly(t *testing.T) {
+	updates := make(chan string, 16)
+	start := time.Now()
+	sess, err := Start(instantTx{}, 16000, Callbacks{OnUpdate: func(s string) {
+		select {
+		case updates <- s:
+		default:
+		}
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sess.Stop()
+	go func() { feedTone(sess, lowVarianceSpeech(0.8), 640) }()
+	select {
+	case <-updates:
+		if d := time.Since(start); d > 900*time.Millisecond {
+			t.Fatalf("first live update took %v, want < 900ms", d)
+		}
+	case <-time.After(1500 * time.Millisecond):
+		t.Fatal("no live update during steady immediate speech")
+	}
+}
+
+func TestLowEnergyNoiseBlipNeverTranscribed(t *testing.T) {
+	var tx countingTx
+	updates := make(chan string, 4)
+	sess, err := Start(&tx, 16000, Callbacks{OnUpdate: func(s string) {
+		select {
+		case updates <- s:
+		default:
+		}
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var pcm []byte
+	pcm = append(pcm, make([]byte, 6400)...) // 0.2s silence
+	pcm = append(pcm, lowEnergyBlip(0.4)...)
+	pcm = append(pcm, make([]byte, 12800)...) // 0.4s silence
+	sess.Feed(pcm)
+	select {
+	case u := <-updates:
+		t.Fatalf("low-energy blip produced preview %q", u)
+	case <-time.After(900 * time.Millisecond):
+	}
+	if n := tx.calls.Load(); n != 0 {
+		t.Fatalf("transcriber called %d times on low-energy blip", n)
+	}
+	if got := sess.Stop(); got != "" {
+		t.Fatalf("final = %q, want empty", got)
+	}
+	if n := tx.calls.Load(); n != 0 {
+		t.Fatalf("final transcriber called %d times on low-energy blip", n)
+	}
+}
+
+// hallucinateAfterConfirmTx commits "hello", then hallucinates "Yeah."
+// when the overlap-only window is re-decoded during the following pause.
+type hallucinateAfterConfirmTx struct {
+	mu    sync.Mutex
+	calls int
+}
+
+func (h *hallucinateAfterConfirmTx) Transcribe(context.Context, []byte, steno.AudioFormat) (steno.Transcript, error) {
+	h.mu.Lock()
+	h.calls++
+	n := h.calls
+	h.mu.Unlock()
+	text := "hello"
+	if n > 3 {
+		text = "hello Yeah."
+	}
+	return steno.Transcript{Text: text, Segments: []steno.Segment{{Text: text}}}, nil
+}
+
+func TestNoOverlapOnlyDecodeDuringPause(t *testing.T) {
+	var tx hallucinateAfterConfirmTx
+	var mu sync.Mutex
+	var snaps []string
+	sess, err := Start(&tx, 16000, Callbacks{OnUpdate: func(s string) {
+		mu.Lock()
+		snaps = append(snaps, s)
+		mu.Unlock()
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() {
+		feedTone(sess, tonePCM(0.5), 640)
+		sil := make([]byte, 640)
+		for i := 0; i < 70; i++ { // 1.4s pause
+			sess.Feed(sil)
+			time.Sleep(20 * time.Millisecond)
+		}
+	}()
+	time.Sleep(1900 * time.Millisecond)
+	mu.Lock()
+	got := append([]string(nil), snaps...)
+	mu.Unlock()
+	if len(got) == 0 {
+		t.Fatal("no updates emitted")
+	}
+	for i, s := range got {
+		if strings.Contains(s, "Yeah") {
+			t.Fatalf("snapshot %d has pause hallucination: %q", i, s)
+		}
+	}
+	sess.Stop()
+}
