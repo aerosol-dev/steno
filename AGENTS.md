@@ -557,8 +557,9 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   auto = uinput primary, Hyprland IPC chord fallback, wtype last;
   compositor = Hyprland IPC only, no `/dev/uinput` access, the Flatpak
   mode). Never run two transports in one delivery.
-- Wails v2 Linux facts: `BackgroundColour` alpha must be 0 (255 = opaque
-  slab under the CSS glass); WindowShow/SetSize from non-main goroutine
+- Wails v2 Linux facts: `BackgroundColour` alpha 255 (opaque) for the
+  dictation overlay and meeting bar, no `WindowIsTranslucent`;
+  WindowShow/SetSize from non-main goroutine
   lost/flicker on X11; `runtime.Quit` off main thread = gtk_main_quit
   SIGSEGV → all exits via `gracefulExit()` (SIGINT to self, Wails' own
   shutdown); Wails hooks SIGINT/SIGTERM; WebKit JSC owns SIGUSR1 (GC

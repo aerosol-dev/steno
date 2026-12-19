@@ -15,7 +15,6 @@ import (
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
 	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
-	"github.com/wailsapp/wails/v2/pkg/options/linux"
 )
 
 //go:embed all:frontend/dist
@@ -44,17 +43,11 @@ func main() {
 		AssetServer: &assetserver.Options{
 			Assets: assets,
 		},
-		BackgroundColour: &options.RGBA{R: 13, G: 15, B: 19, A: 0}, // A=0: CSS glass shows through - 255 painted an opaque slab
+		BackgroundColour: &options.RGBA{R: 13, G: 15, B: 19, A: 255}, // opaque dark bar
 		OnStartup:        app.Startup,
 		OnShutdown:       app.Shutdown,
 		Bind: []interface{}{
 			app,
-		},
-		Linux: &linux.Options{
-			// Translucent: Hyprland blurs what's behind the bar if blur
-			// is enabled - the glass look works on every compositor that
-			// honors per-pixel alpha.
-			WindowIsTranslucent: true,
 		},
 	})
 	if err != nil {

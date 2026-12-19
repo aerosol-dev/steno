@@ -31,13 +31,12 @@ func main() {
 		Frameless:        true,
 		AlwaysOnTop:      true,
 		AssetServer:      &assetserver.Options{Assets: assets},
-		BackgroundColour: &options.RGBA{R: 13, G: 15, B: 19, A: 0},
+		BackgroundColour: &options.RGBA{R: 13, G: 15, B: 19, A: 255},
 		OnStartup:        app.Startup,
 		OnShutdown:       app.Shutdown,
 		Bind:             []interface{}{app},
 		Linux: &linux.Options{
-			ProgramName:         "steno-meetbar",
-			WindowIsTranslucent: true,
+			ProgramName: "steno-meetbar",
 		},
 	})
 	if err != nil {
