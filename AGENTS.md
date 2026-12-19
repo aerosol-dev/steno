@@ -249,7 +249,8 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   `meetings.{microphone_device,system_audio_device}` (both
   empty = system defaults; Settings > Meetings pickers from `pactl -f json
   list sources` / `list sinks`, host + Flatpak),
-  `meetings.mic_muted_by_default`, `meetings.live_preview_ms` (0 =
+  `meetings.mic_muted_by_default`, `meetings.auto_detect` (default false,
+  Settings > Meetings toggle), `meetings.live_preview_ms` (0 =
   auto: GPU 1000 / CPU 2000; explicit 500-10000; Danger zone setting with
   info tooltip),
   `meetings.cleanup_enabled`, `meetings.notes_enabled` (both opt-in,
@@ -321,6 +322,17 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   is microphone-ownership driven like OpenWhisper: native Zoom, Teams,
   Discord, Slack plus browser Google Meet, Teams Web, Zoom Web. No active
   microphone means no detection. Fixtures in `meetingdetect/testdata/`.
+- `meetingprompt/` - pure prompt state machine (`Machine`, `Prompt`,
+  `Update`, `Observe(at, result, busy)`, `Dismiss`, `Accept`, `Reset`):
+  2s stable candidate, 3s absence reset/close, 30s absent call end clears
+  dismissal, busy hides without dismissing, different app prompts
+  independently, accept marks same call handled. Tests use fake time.
+- `notify/` - desktop notification facade with action buttons
+  (`Options{Title, Body, Actions, OnAction, OnDismiss}`, `Send`, `Close`).
+  Linux `notify_linux.go` talks to `org.freedesktop.Notifications` over a
+  private session bus, actions `start`/`dismiss`, NotificationClosed
+  reason 2 calls OnDismiss; other OS returns `ErrUnsupported`. Gated tests
+  via `dbus-run-session -- env STENO_NOTIFY_TEST=1 go test ./notify`.
 - `meetbar/` - compact meeting bar socket and state tracker: `State`,
   `Tracker` (`Start`, `SetMuted`, `SetLevel`, `Stage`, `Complete`),
   `Listen`/`Call`, commands `status`, `set-mic-muted`, `stop`,
@@ -366,7 +378,16 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   calls `showMeetingBar` while recording. Tray Activate/Open restores the
   dashboard and closes the bar. Tray Quit uses explicit exit. Stop from the
   bar focuses the dashboard and hands saving to the dashboard.
-  `meeting-state` and `meeting-saved` keep the dashboard page synced. `SaveAdvanced`, `SaveDanger`, `ApplyHotkey`
+  `meeting-state` and `meeting-saved` keep the dashboard page synced.
+  Detection prompt (`meeting_detect.go`): `syncMeetingWatcher` starts a 2s
+  `meetingdetect.Detect` poll when `meetings.auto_detect` is on,
+  `meetingprompt.Machine` decides transitions, `MeetingPromptState` /
+  `DismissMeetingPrompt` / `AcceptMeetingPrompt(title)` serve the sticky
+  frontend prompt (`meeting-prompt` event), `AcceptMeetingPrompt` calls
+  normal `StartMeeting` and shows the compact bar if the dashboard is
+  hidden. Hidden dashboard sends a `steno/notify` notification with Start
+  meeting/Dismiss actions; `dashboardHidden` tracks tray hiding, restore
+  closes the notification and re-emits the prompt. `SaveAdvanced`, `SaveDanger`, `ApplyHotkey`
   (saves config + runtime bind in Flatpak; on host runs sibling
   `steno hotkey --install`), `DownloadModel`/`DeleteModel`, `FetchModels`
   (llm.ListModels with current form key), `TestCleanup` (current form
@@ -445,8 +466,8 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   wl-clipboard module, steno binaries including `steno-meetbar` and
   `steno-asr-worker`;
   finish-args share network, xdg-run/hypr, xdg-run/pipewire-0, pulseaudio
-  socket, org.freedesktop.secrets, org.kde.StatusNotifierWatcher talk-name,
-  device=dri for worker GPU. `WAILS_TAGS`
+  socket, org.freedesktop.secrets, org.kde.StatusNotifierWatcher and
+  org.freedesktop.Notifications talk-names, device=dri for worker GPU. `WAILS_TAGS`
   includes `nolayershell` so the dormant gtk-layer-shell cgo binding is
   skipped. Worker GPU verified inside Flatpak; CPU fallback when Vulkan
   is unavailable.

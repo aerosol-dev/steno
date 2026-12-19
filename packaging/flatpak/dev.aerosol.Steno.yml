@@ -23,6 +23,8 @@ finish-args:
   - --talk-name=org.freedesktop.secrets
   # System tray StatusNotifierItem registration via the session bus.
   - --talk-name=org.kde.StatusNotifierWatcher
+  # Desktop notifications for meeting detection while hidden to tray.
+  - --talk-name=org.freedesktop.Notifications
   # GPU acceleration for the separate steno-asr-worker process (Parakeet
   # Vulkan). The GUI process stays CPU/Vulkan-free, and the worker falls
   # back to CPU automatically when no GPU is exposed.

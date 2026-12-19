@@ -516,6 +516,7 @@ async function loadSettings() {
       { value: 'cpu', label: 'CPU' },
     ], meetings.device || 'auto');
     $('micMutedByDefault').checked = !!meetings.micMutedByDefault;
+    $('meetingAutoDetect').checked = !!meetings.autoDetect;
     $('meetingCleanupEnabled').checked = !!meetings.cleanupEnabled;
     $('meetingNotesEnabled').checked = !!meetings.notesEnabled;
     $('systemAudioHint').textContent = meetings.devicesError
@@ -738,6 +739,7 @@ async function saveMeetings() {
       microphoneDevice: microphoneSelect.getValue(),
       systemAudioDevice: systemAudioSelect.getValue(),
       micMutedByDefault: $('micMutedByDefault').checked,
+      autoDetect: $('meetingAutoDetect').checked,
       device: meetingsDeviceSelect.getValue(),
       cleanupEnabled: $('meetingCleanupEnabled').checked,
       notesEnabled: $('meetingNotesEnabled').checked,
@@ -1012,7 +1014,7 @@ async function refreshMeetingState() {
   }
 }
 
-async function startMeeting() {
+async function startMeetingWith(call) {
   if (meetingSavedTimer) {
     clearTimeout(meetingSavedTimer);
     meetingSavedTimer = null;
@@ -1030,7 +1032,7 @@ async function startMeeting() {
   renderMeetingTimeline('meetingLiveTimeline', [], 'Listening...', true);
   $('meetingElapsed').textContent = '00:00';
   try {
-    const st = await window.go.main.App.StartMeeting($('meetingTitle').value || '');
+    const st = await call();
     renderMeetingState(st);
     if (st.error) {
       setMeetingBadge('failed', 'Failed');
@@ -1041,6 +1043,49 @@ async function startMeeting() {
     setMeetingProgress(false);
     setStatus($('meetingStatus'), 'start failed: ' + e, 'err');
     $('meetingStart').disabled = false;
+  }
+}
+
+async function startMeeting() {
+  return startMeetingWith(() =>
+    window.go.main.App.StartMeeting($('meetingTitle').value || ''));
+}
+
+function applyMeetingPrompt(p) {
+  const box = $('meetingPrompt');
+  if (!box) return;
+  if (!p || !p.app) {
+    box.classList.add('hidden');
+    return;
+  }
+  $('meetingPromptHeading').textContent = (p.label || 'Meeting') + ' call detected';
+  $('meetingPromptTitle').value = p.title || '';
+  box.classList.remove('hidden');
+}
+
+async function refreshMeetingPrompt() {
+  try {
+    applyMeetingPrompt(await window.go.main.App.MeetingPromptState());
+  } catch (e) {
+    // Keep the last known prompt if the first fetch fails.
+  }
+}
+
+async function acceptMeetingPrompt() {
+  const title = $('meetingPromptTitle').value.trim();
+  applyMeetingPrompt(null);
+  $('meetingTitle').value = title;
+  const pending = startMeetingWith(() => window.go.main.App.AcceptMeetingPrompt(title));
+  showPage('meetings');
+  return pending;
+}
+
+async function dismissMeetingPrompt() {
+  applyMeetingPrompt(null);
+  try {
+    await window.go.main.App.DismissMeetingPrompt();
+  } catch (e) {
+    // The backend state already suppresses this call on dismiss.
   }
 }
 
@@ -1433,6 +1478,9 @@ if (window.runtime && window.runtime.EventsOn) {
   window.runtime.EventsOn('meeting-saved', async (res) => {
     await applyMeetingStopResult(res || {});
   });
+  window.runtime.EventsOn('meeting-prompt', (p) => {
+    applyMeetingPrompt(p && p.prompt);
+  });
 }
 
 $('meetingLiveTimeline').addEventListener('scroll', () => {
@@ -1441,6 +1489,8 @@ $('meetingLiveTimeline').addEventListener('scroll', () => {
 });
 
 $('meetingStart').addEventListener('click', startMeeting);
+$('meetingPromptStart').addEventListener('click', acceptMeetingPrompt);
+$('meetingPromptDismiss').addEventListener('click', dismissMeetingPrompt);
 $('meetingMute').addEventListener('click', toggleMeetingMute);
 $('meetingStop').addEventListener('click', stopMeeting);
 $('meetingsRefresh').addEventListener('click', refreshMeetingsList);
@@ -1459,4 +1509,5 @@ loadSettings();
 refreshState();
 refreshMeetingState();
 refreshMeetingsList();
+refreshMeetingPrompt();
 setInterval(refreshState, 2000);

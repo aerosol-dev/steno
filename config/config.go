@@ -101,6 +101,9 @@ type MeetingsConfig struct {
 	// MicMutedByDefault starts each meeting with the mic channel ignored
 	// (silence written to keep timestamps aligned) until unmuted.
 	MicMutedByDefault bool `json:"mic_muted_by_default"`
+	// AutoDetect watches active microphone owners (call apps and browser
+	// meeting tabs) and offers a prompt to start recording. Off by default.
+	AutoDetect bool `json:"auto_detect"`
 	// LivePreviewMS is how often the live transcript updates during
 	// recording. 0 = auto (GPU 1000ms, CPU 2000ms). Lower = smoother text
 	// and more CPU, higher = less CPU.

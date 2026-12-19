@@ -292,6 +292,43 @@ Platform limits:
 - Window-title-only evidence never triggers detection. The microphone signal
   must be present first.
 
+## Offer to record a detected meeting
+
+`meetings.auto_detect` defaults off. Turn it on in Settings > Meetings >
+Offer to record meetings. While enabled, the dashboard polls
+`meetingdetect.Detect` every 2 seconds and feeds the result into the
+`meetingprompt` state machine.
+
+- A prompt appears only after the call is detected steadily for 2 seconds.
+  Window titles or an open call app alone never trigger it.
+- The prompt is a sticky card at the top of the dashboard with an editable
+  title prefilled from the detected call, `Start meeting` and `Dismiss`.
+- `Start meeting` calls the normal `StartMeeting` path: configured
+  microphone/system sources, default mute setting, live preview, final
+  transcription, optional AI cleanup and notes. It marks that call handled
+  so stopping the meeting does not prompt again while the same call is
+  still active.
+- `Dismiss` suppresses that call's app until detection stays absent for 30
+  seconds (call ended). A call in a different app can still prompt. Brief
+  detector gaps under 3 seconds do not close a prompt or reset a candidate.
+- Nothing prompts while a meeting is recording, stopping, saving or
+  transcribing, or while another prompt is already open.
+- If the dashboard is hidden to the tray, the prompt is sent as a desktop
+  notification (`org.freedesktop.Notifications`) with `Start meeting` and
+  `Dismiss` actions. Starting from the notification opens the compact
+  meeting bar while the dashboard remains hidden. Restoring the dashboard
+  moves the prompt back into the app. Dismissing the notification
+  suppresses that call the same way as the in-app button.
+- State machine tests live in `meetingprompt/prompt_test.go`.
+
+Platform limits:
+
+- Desktop notifications are implemented on Linux (`notify/notify_linux.go`,
+  requires `--talk-name=org.freedesktop.Notifications` in Flatpak). Other
+  OS facades return unsupported and keep the in-app prompt.
+- There is no pre-roll audio buffer: `Start meeting` begins capture at
+  normal `StartMeeting` time.
+
 ## Meeting notes and optional LLM cleanup
 
 Settings > Meetings has two opt-in toggles that reuse the LLM profile

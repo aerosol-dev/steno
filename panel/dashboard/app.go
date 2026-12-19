@@ -26,8 +26,10 @@ import (
 	"steno/livecontrol"
 	"steno/llm"
 	"steno/meetbar"
+	"steno/meetingprompt"
 	"steno/meetings"
 	"steno/model"
+	"steno/notify"
 	"steno/platform"
 	"steno/secrets"
 	"steno/store"
@@ -47,6 +49,16 @@ type App struct {
 	meeting         *meetingPreview
 	meetingStopping bool
 
+	promptMu        sync.Mutex
+	prompts         *meetingprompt.Machine
+	watchMu         sync.Mutex
+	watchCancel     context.CancelFunc
+	watchDone       chan struct{}
+	notifyMu        sync.Mutex
+	notifyGen       uint64
+	notifyHandle    notify.Notification
+	dashboardHidden atomic.Bool
+
 	barMu      sync.Mutex
 	barTracker *meetbar.Tracker
 	barStop    func()
@@ -59,7 +71,9 @@ type App struct {
 	db   *store.Store
 }
 
-func NewApp() *App { return &App{barTracker: meetbar.NewTracker()} }
+func NewApp() *App {
+	return &App{barTracker: meetbar.NewTracker(), prompts: meetingprompt.New()}
+}
 
 // Startup implements wails OnStartup: opening the steno app warms the
 // resident dictation bar (model loaded, hidden, socket up) so the hotkey
@@ -70,6 +84,8 @@ func (a *App) Startup(ctx context.Context) {
 	a.watchExitSignals()
 	a.startTray()
 	a.startMeetingBarServer()
+	// Start optional call detection once startup state is ready.
+	a.syncMeetingWatcher()
 	// Any meeting left in status=recording from a crash cannot still be
 	// capturing; mark it failed so the audio/transcript can be retried.
 	a.recoverInterruptedMeetings()
@@ -124,6 +140,8 @@ func (a *App) bindRuntimeHotkey() error {
 func (a *App) Shutdown(ctx context.Context) {
 	a.shutdownOnce.Do(func() {
 		a.stopTray()
+		a.stopMeetingWatcher()
+		a.resetMeetingPrompt()
 		// Finalize any in-progress meeting capture so no child recorder
 		// outlives the app. Audio stays on disk and the session is marked
 		// failed so it can be transcribed later from the Meetings page.
@@ -296,6 +314,7 @@ type MeetingsView struct {
 	SystemAudioDevice  string                   `json:"systemAudioDevice"`
 	SystemAudioDevices []audio.SystemSource     `json:"systemAudioDevices"`
 	MicMutedByDefault  bool                     `json:"micMutedByDefault"`
+	AutoDetect         bool                     `json:"autoDetect"`
 	Device             string                   `json:"device"`
 	CleanupEnabled     bool                     `json:"cleanupEnabled"`
 	NotesEnabled       bool                     `json:"notesEnabled"`
@@ -405,6 +424,7 @@ func (a *App) LoadSettings() SettingsView {
 	v.Meetings.MicrophoneDevice = cfg.Meetings.MicrophoneDevice
 	v.Meetings.SystemAudioDevice = cfg.Meetings.SystemAudioDevice
 	v.Meetings.MicMutedByDefault = cfg.Meetings.MicMutedByDefault
+	v.Meetings.AutoDetect = cfg.Meetings.AutoDetect
 	v.Meetings.Device = cfg.Asr.MeetingsBackend()
 	v.Meetings.CleanupEnabled = cfg.Meetings.CleanupEnabled
 	v.Meetings.NotesEnabled = cfg.Meetings.NotesEnabled
@@ -566,6 +586,7 @@ type MeetingsInput struct {
 	MicrophoneDevice  string `json:"microphoneDevice"`
 	SystemAudioDevice string `json:"systemAudioDevice"`
 	MicMutedByDefault bool   `json:"micMutedByDefault"`
+	AutoDetect        bool   `json:"autoDetect"`
 	Device            string `json:"device"`
 	CleanupEnabled    bool   `json:"cleanupEnabled"`
 	NotesEnabled      bool   `json:"notesEnabled"`
@@ -585,12 +606,14 @@ func (a *App) SaveMeetings(in MeetingsInput) string {
 	cfg.Meetings.MicrophoneDevice = strings.TrimSpace(in.MicrophoneDevice)
 	cfg.Meetings.SystemAudioDevice = strings.TrimSpace(in.SystemAudioDevice)
 	cfg.Meetings.MicMutedByDefault = in.MicMutedByDefault
+	cfg.Meetings.AutoDetect = in.AutoDetect
 	cfg.Meetings.CleanupEnabled = in.CleanupEnabled
 	cfg.Meetings.NotesEnabled = in.NotesEnabled
 	cfg.Asr.MeetingsDevice = device
 	if err := config.Save("", cfg); err != nil {
 		return err.Error()
 	}
+	a.syncMeetingWatcher()
 	return ""
 }
 

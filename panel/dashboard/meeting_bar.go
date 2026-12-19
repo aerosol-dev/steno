@@ -204,7 +204,9 @@ func (a *App) BeforeClose(ctx context.Context) (prevent bool) {
 		return false
 	}
 	wailsruntime.WindowHide(ctx)
+	a.dashboardHidden.Store(true)
 	a.showMeetingBar()
+	a.notifyPromptIfHidden()
 	return true
 }
 
@@ -243,5 +245,10 @@ func (a *App) stopTray() {
 
 func (a *App) restoreDashboard() {
 	a.stopMeetingBarProcess()
+	a.dashboardHidden.Store(false)
+	a.hidePromptNotification()
 	a.focusDashboardWindow()
+	if p := a.MeetingPromptState(); p != nil {
+		a.emitMeetingPrompt(p)
+	}
 }

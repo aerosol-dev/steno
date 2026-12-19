@@ -357,6 +357,32 @@ button.ghost.active {
   background: rgba(78, 222, 163, 0.08);
 }
 
+/* ---------------- meeting detection prompt ---------------- */
+
+.meeting-prompt {
+  position: sticky;
+  top: 0;
+  z-index: 12;
+  margin-bottom: 14px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border-color: rgba(78, 222, 163, 0.35);
+  background: #141a18;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+.meeting-prompt-head { justify-content: space-between; gap: 12px; }
+.meeting-prompt strong { font-size: 13px; font-weight: 650; color: var(--accent); }
+.meeting-prompt .meeting-actions { gap: 8px; }
+.meeting-prompt input { width: 100%; }
+.inline-check > label {
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
 /* ---------------- meetings preview ---------------- */
 
 .meeting-card code,

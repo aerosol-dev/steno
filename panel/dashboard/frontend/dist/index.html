@@ -53,6 +53,17 @@
   </aside>
 
   <main id="main">
+    <div id="meetingPrompt" class="card meeting-prompt hidden" role="alert">
+      <div class="row meeting-prompt-head">
+        <strong id="meetingPromptHeading">Meeting detected</strong>
+        <div class="row meeting-actions">
+          <button id="meetingPromptStart" class="primary" type="button">Start meeting</button>
+          <button id="meetingPromptDismiss" class="ghost" type="button">Dismiss</button>
+        </div>
+      </div>
+      <input id="meetingPromptTitle" type="text" maxlength="200" placeholder="Meeting title" aria-label="Meeting title">
+    </div>
+
     <!-- ============ HOME / DICTATION ============ -->
     <section class="page active" id="page-home">
       <header class="page-head">
@@ -262,6 +273,11 @@
           <input id="micMutedByDefault" type="checkbox">
           <span>Mute microphone by default</span>
         </label>
+        <div class="field inline-check">
+          <input id="meetingAutoDetect" type="checkbox">
+          <label for="meetingAutoDetect">Offer to record meetings</label>
+          <button type="button" class="info-tip" aria-label="Meeting detection help" data-tip="Watches apps and browser tabs using the microphone.&#10;Offers Start meeting and Dismiss.&#10;Nothing prompts while recording or saving.">i</button>
+        </div>
         <label class="field inline-check">
           <input id="meetingCleanupEnabled" type="checkbox">
           <span>Clean transcript with AI</span>

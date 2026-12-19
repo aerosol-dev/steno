@@ -135,6 +135,57 @@ func TestMeetingsMicrophoneDeviceRoundtrip(t *testing.T) {
 	}
 }
 
+func TestMeetingsAutoDetectRoundtripAndTypeValidation(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, "config.json")
+	cfg := Defaults()
+	if cfg.Meetings.AutoDetect {
+		t.Fatal("meetings.auto_detect must default off")
+	}
+	if err := Save(p, cfg); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Load(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Meetings.AutoDetect {
+		t.Fatal("saved default auto_detect should stay off")
+	}
+	cfg.Meetings.AutoDetect = true
+	if err := Save(p, cfg); err != nil {
+		t.Fatal(err)
+	}
+	got, err = Load(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.Meetings.AutoDetect {
+		t.Fatal("auto_detect true did not roundtrip")
+	}
+	// Old configs without the key keep the off default.
+	old := filepath.Join(dir, "old.json")
+	if err := os.WriteFile(old, []byte(`{"meetings":{"microphone_device":""}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	gotOld, err := Load(old)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gotOld.Meetings.AutoDetect {
+		t.Fatal("missing auto_detect should default off")
+	}
+	// JSON is typed: a non-bool value must be a load error, not a silent
+	// truthy/empty fallback.
+	bad := filepath.Join(dir, "bad.json")
+	if err := os.WriteFile(bad, []byte(`{"meetings":{"auto_detect":"yes"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Load(bad); err == nil {
+		t.Fatal("want error for non-boolean auto_detect")
+	}
+}
+
 func TestMeetingsLivePreviewAndMuteRoundtrip(t *testing.T) {
 	dir := t.TempDir()
 	p := filepath.Join(dir, "config.json")
