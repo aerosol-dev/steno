@@ -52,6 +52,9 @@ type App struct {
 	barStop    func()
 	barCmd     *exec.Cmd
 
+	trayMu   sync.Mutex
+	trayStop func()
+
 	dbMu sync.Mutex
 	db   *store.Store
 }
@@ -65,6 +68,7 @@ func NewApp() *App { return &App{barTracker: meetbar.NewTracker()} }
 func (a *App) Startup(ctx context.Context) {
 	a.ctx = ctx
 	a.watchExitSignals()
+	a.startTray()
 	a.startMeetingBarServer()
 	// Any meeting left in status=recording from a crash cannot still be
 	// capturing; mark it failed so the audio/transcript can be retried.
@@ -119,6 +123,7 @@ func (a *App) bindRuntimeHotkey() error {
 // resident bar too. The bar never runs standalone.
 func (a *App) Shutdown(ctx context.Context) {
 	a.shutdownOnce.Do(func() {
+		a.stopTray()
 		// Finalize any in-progress meeting capture so no child recorder
 		// outlives the app. Audio stays on disk and the session is marked
 		// failed so it can be transcribed later from the Meetings page.

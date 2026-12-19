@@ -188,6 +188,9 @@ make flatpak-bundle   # writes dist/steno-x86_64.flatpak
 make flatpak-install  # bundle + local install
 ```
 
+Closing the dashboard hides it to the system tray. Left-click the tray
+icon to reopen it, or use the tray menu to quit steno.
+
 The Flatpak bundles the Vulkan-enabled Parakeet/whisper engines (with
 automatic CPU fallback), the ASR worker, wl-clipboard and the model
 downloader, uses the Hyprland IPC chord (no `/dev/uinput` access needed),

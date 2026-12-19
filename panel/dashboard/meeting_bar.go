@@ -12,6 +12,7 @@ import (
 
 	"steno/hyprland"
 	"steno/meetbar"
+	"steno/tray"
 )
 
 func meetbarBinPath() string {
@@ -138,8 +139,7 @@ func (a *App) handleMeetingBarCommand(c meetbar.Cmd) meetbar.Reply {
 		st = a.barTracker.Snapshot()
 		return meetbar.Reply{Ok: true, State: &st}
 	case meetbar.CmdShowDashboard:
-		go a.focusDashboardWindow()
-		a.stopMeetingBarProcess()
+		go a.restoreDashboard()
 		return meetbar.Reply{Ok: true}
 	default:
 		return meetbar.Reply{Ok: false, Error: "unknown command"}
@@ -151,7 +151,7 @@ func (a *App) requestMeetingStopFromBar() error {
 	if err != nil {
 		return err
 	}
-	go a.focusDashboardWindow()
+	go a.restoreDashboard()
 	go func() {
 		res := a.stopMeetingCaptured(mp)
 		a.emitMeetingSaved(res)
@@ -196,14 +196,52 @@ func (a *App) focusDashboardWindow() {
 	}
 }
 
-// BeforeClose handles a dashboard window close request. A visible dashboard
-// minimizes to the taskbar so resident dictation and active meetings stay
-// alive. Closing from the taskbar while already minimized exits normally.
+// BeforeClose hides the dashboard to the system tray so resident dictation
+// and active meetings stay alive. Quit is explicit from the tray menu or a
+// process signal.
 func (a *App) BeforeClose(ctx context.Context) (prevent bool) {
-	if a.allowExit.Load() || wailsruntime.WindowIsMinimised(ctx) {
+	if a.allowExit.Load() || !a.trayAvailable() {
 		return false
 	}
-	wailsruntime.WindowMinimise(ctx)
+	wailsruntime.WindowHide(ctx)
 	a.showMeetingBar()
 	return true
+}
+
+func (a *App) trayAvailable() bool {
+	a.trayMu.Lock()
+	defer a.trayMu.Unlock()
+	return a.trayStop != nil
+}
+
+func (a *App) startTray() {
+	stop, err := tray.Start(tray.Options{
+		Id:          "steno",
+		Title:       "steno",
+		Description: "Local speech-to-text dictation and meetings",
+		OnActivate:  func() { go a.restoreDashboard() },
+		OnQuit:      func() { go a.quitFromTray() },
+	})
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "steno: tray:", err)
+		return
+	}
+	a.trayMu.Lock()
+	a.trayStop = stop
+	a.trayMu.Unlock()
+}
+
+func (a *App) stopTray() {
+	a.trayMu.Lock()
+	stop := a.trayStop
+	a.trayStop = nil
+	a.trayMu.Unlock()
+	if stop != nil {
+		stop()
+	}
+}
+
+func (a *App) restoreDashboard() {
+	a.stopMeetingBarProcess()
+	a.focusDashboardWindow()
 }

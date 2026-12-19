@@ -139,11 +139,13 @@ steno.svg is the icon, bar window rule float+pin.
   `meetings.LiveChannel` every ~2s), saved meetings list, detail view with
   transcript timeline + retry/delete. Temporary WAVs are removed after
   transcription succeeds; failed transcription keeps them for retry.
-  Closing the dashboard minimizes it to the taskbar. If a meeting is
-  recording, the compact `steno-meetbar` window appears, owned by the
-  dashboard, and closing the bar keeps capture alive. Stop & save from the
-  bar closes it, restores the dashboard, and the dashboard runs save,
-  transcription, cleanup and notes. Bar commands use private
+  Closing the dashboard hides it to the system tray (`steno/tray`,
+  StatusNotifierItem + DBusMenu). Left-click tray restores the dashboard.
+  The tray menu has Open steno and Quit steno. If a meeting is recording,
+  the compact `steno-meetbar` window appears while the dashboard is hidden,
+  owned by the dashboard, and closing the bar keeps capture alive. Stop &
+  save from the bar closes it, restores the dashboard, and the dashboard
+  runs save, transcription, cleanup and notes. Bar commands use private
   `$XDG_RUNTIME_DIR/steno/meetbar.sock`: `status`, `set-mic-muted`, `stop`,
   `show-dashboard`.
   Home has a Dictation card: resident status pill, on/off toggle for the
@@ -307,6 +309,9 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   panel and engines.
 - `livecontrol/` - the overlay control socket protocol (public, used by
   both `cmd/steno` and `panel`).
+- `tray/` - StatusNotifierItem + DBusMenu system tray item (`Start`,
+  `Options`, icon pixmap): left-click Activate restores dashboard, context
+  menu Open steno/Quit steno. Flatpak needs `--talk-name=org.kde.StatusNotifierWatcher`.
 - `meetbar/` - compact meeting bar socket and state tracker: `State`,
   `Tracker` (`Start`, `SetMuted`, `SetLevel`, `Stage`, `Complete`),
   `Listen`/`Call`, commands `status`, `set-mic-muted`, `stop`,
@@ -347,11 +352,12 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   saved WAVs removed via `meetings.RemoveSessionAudio` after final
   transcription succeeds; Settings > Meetings has Mute microphone by
   default, LLM cleanup and Generate notes toggles;
-  Compact bar integration (`meeting_bar.go`): `BeforeClose` minimizes the
-  dashboard to the taskbar and calls `showMeetingBar` while recording.
-  Stop from the bar focuses the dashboard and hands saving to the
-  dashboard. `meeting-state` and `meeting-saved` keep the dashboard page
-  synced. `SaveAdvanced`, `SaveDanger`, `ApplyHotkey`
+  Tray/compact bar integration (`meeting_bar.go`): `BeforeClose` hides the
+  dashboard to the system tray (fallback quit if tray unavailable) and
+  calls `showMeetingBar` while recording. Tray Activate/Open restores the
+  dashboard and closes the bar. Tray Quit uses explicit exit. Stop from the
+  bar focuses the dashboard and hands saving to the dashboard.
+  `meeting-state` and `meeting-saved` keep the dashboard page synced. `SaveAdvanced`, `SaveDanger`, `ApplyHotkey`
   (saves config + runtime bind in Flatpak; on host runs sibling
   `steno hotkey --install`), `DownloadModel`/`DeleteModel`, `FetchModels`
   (llm.ListModels with current form key), `TestCleanup` (current form
@@ -429,7 +435,8 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   wl-clipboard module, steno binaries including `steno-meetbar` and
   `steno-asr-worker`;
   finish-args share network, xdg-run/hypr, xdg-run/pipewire-0, pulseaudio
-  socket, org.freedesktop.secrets, device=dri for worker GPU. `WAILS_TAGS`
+  socket, org.freedesktop.secrets, org.kde.StatusNotifierWatcher talk-name,
+  device=dri for worker GPU. `WAILS_TAGS`
   includes `nolayershell` so the dormant gtk-layer-shell cgo binding is
   skipped. Worker GPU verified inside Flatpak; CPU fallback when Vulkan
   is unavailable.

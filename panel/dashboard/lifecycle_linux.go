@@ -22,3 +22,8 @@ func (a *App) watchExitSignals() {
 		os.Exit(0)
 	}()
 }
+
+func (a *App) quitFromTray() {
+	a.allowExit.Store(true)
+	_ = syscall.Kill(os.Getpid(), syscall.SIGTERM)
+}

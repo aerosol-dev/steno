@@ -21,6 +21,8 @@ finish-args:
   - --filesystem=xdg-run/pipewire-0
   - --socket=pulseaudio
   - --talk-name=org.freedesktop.secrets
+  # System tray StatusNotifierItem registration via the session bus.
+  - --talk-name=org.kde.StatusNotifierWatcher
   # GPU acceleration for the separate steno-asr-worker process (Parakeet
   # Vulkan). The GUI process stays CPU/Vulkan-free, and the worker falls
   # back to CPU automatically when no GPU is exposed.

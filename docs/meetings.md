@@ -222,10 +222,12 @@ language as the dictation overlay. It is owned by the dashboard and has
 no ASR or store logic.
 
 - **Shown on dashboard close**: starting a meeting keeps the dashboard
-  open and does not spawn the bar. Closing the dashboard while a meeting is
-  recording minimizes the dashboard to the taskbar and opens the compact
-  bar. Closing the dashboard with no active meeting just minimizes it so
-  the resident dictation bar stays warm.
+  open and does not spawn the bar. Closing the dashboard hides it to the
+  system tray (StatusNotifierItem, matching Discord's tray behavior) and,
+  while a meeting is recording, opens the compact bar. Closing the
+  dashboard with no active meeting hides it to the tray so the resident
+  dictation bar stays warm. Left-click the tray icon to restore the
+  dashboard. The tray context menu has Open steno and Quit steno.
 - **Contents**: static state dot, state label, compact timer, meeting
   title, Me/Other meters, muted badge, `Mute mic`/`Unmute mic`,
   `Stop & save`, `Open dashboard` and a close button. Hyprland floats and

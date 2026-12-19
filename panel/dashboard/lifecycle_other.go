@@ -18,3 +18,11 @@ func (a *App) watchExitSignals() {
 		os.Exit(0)
 	}()
 }
+
+func (a *App) quitFromTray() {
+	a.allowExit.Store(true)
+	go func() {
+		a.Shutdown(context.Background())
+		os.Exit(0)
+	}()
+}
