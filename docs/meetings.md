@@ -146,16 +146,24 @@ Sidebar **Meetings** records, saves and lists local meetings:
   with channel badge (`Me`/`Other`), elapsed timestamp and text. The newest
   uncommitted tail renders subtly provisional.
 - **Stop & save** finalizes the WAV headers, marks the session completed,
-  runs the final-pass ASR over the stored WAVs (`meetings.TranscribeSession`
-  + `store.ReplaceSegments`), deletes the temporary WAVs via
-  `RemoveSessionAudio`, and returns the stored segments. On ASR failure the
-  audio and row stay saved with `status = failed`, and the page offers
-  **Retry transcription**.
+  reuses committed live chunks (`meetings.LiveChannel.Finalize` decodes only
+  the still-uncommitted tail per channel), stores the merged segments via
+  `store.ReplaceSegments`, deletes temporary WAVs via `RemoveSessionAudio`
+  and returns the stored segments. If live channels are unavailable it
+  falls back to the full final pass (`meetings.TranscribeSession`). On ASR
+  failure the audio and row stay saved with `status = failed`, and the page
+  offers **Retry transcription**. Progress events (`meeting-progress`) move
+  through stopping, transcribing and cleanup stages.
 - **Saved meetings** lists meetings newest first. Selecting one opens the
   detail card: metadata, chronological transcript timeline with channel
   badges/timestamps, retry when failed, and delete (removes the row and
   cascaded segments). Audio players are intentionally absent since WAVs
   are removed after transcription.
+- **Clear recording states**: the capture card shows a prominent state
+  badge (`Ready`, `Recording` with pulsing dot and timer, `Saving`,
+  `Transcribing`, `Cleaning up`, `Saved`, `Failed`), an indeterminate
+  progress bar during save/retry, and a sidebar recording dot. Failed saves
+  keep Retry visible, and newly saved detail scrolls into view.
 - **Crash/shutdown recovery**: closing the app while recording finalizes
   the WAVs and marks the session failed so it can be retried. On startup,
   leftover `recording` meeting rows are marked failed with duration derived
@@ -166,7 +174,7 @@ Sidebar **Meetings** records, saves and lists local meetings:
   segments in SQLite, WAV cleanup after transcription, list/get, failed
   retry to completed, delete row + audio dir, and stale recording recovery.
   LiveChannel has unit tests for incremental window offsets, committed
-  segments, live timeline merge and stable-tail commit.
+  segments, live timeline merge, Finalize tail reuse and stable-tail commit.
 
 ## Next in Phase 2
 

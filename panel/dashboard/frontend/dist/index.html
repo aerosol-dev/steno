@@ -20,6 +20,7 @@
       <button class="nav-item" data-page="meetings">
         <svg viewBox="0 0 16 16"><rect x="2.2" y="4.2" width="8" height="7.6" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M10.2 7.2 13.8 5.4v5.2l-3.6-1.8z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>
         Meetings
+        <span id="meetingsNavDot" class="nav-rec-dot hidden"></span>
       </button>
 
       <button class="nav-item" data-page="settings" id="settingsNav">
@@ -312,30 +313,32 @@
     <section class="page" id="page-meetings">
       <header class="page-head">
         <h1>Meetings</h1>
-        <p>Record and transcribe meetings locally: mic as <code>me</code>, system audio as <code>other</code>. Audio and transcripts stay on this device.</p>
+        <p>Mic as <code>me</code>, system as <code>other</code>. Saved locally.</p>
       </header>
 
-      <div class="card meeting-card">
+      <div class="card meeting-card" id="meetingCard">
         <div class="row head">
           <div>
-            <h2>New meeting <span id="meetingPill" class="pill off"><span id="meetingState">idle</span></span></h2>
-            <p class="hint">Mic: <code id="meetingMicDevice">Default microphone</code> · System: <code id="meetingSystemDevice">Default output</code> · change in Settings &gt; Meetings</p>
+            <h2 id="meetingHeading">New meeting</h2>
+            <div class="meeting-state-row">
+              <span id="meetingPill" class="meeting-state idle"><span class="state-dot"></span><span id="meetingState">Ready</span></span>
+              <span id="meetingElapsed" class="meeting-timer">00:00</span>
+            </div>
+            <p class="hint meeting-devices">Mic: <code id="meetingMicDevice">Default microphone</code> · System: <code id="meetingSystemDevice">Default output</code> · Settings &gt; Meetings</p>
           </div>
           <div class="row meeting-actions">
             <button id="meetingStart" class="primary" type="button">Start meeting</button>
-            <button id="meetingStop" class="ghost hidden" type="button">Stop &amp; save</button>
+            <button id="meetingStop" class="stop-btn hidden" type="button">Stop &amp; save</button>
           </div>
         </div>
 
         <label class="field meeting-title-field">
-          <span>Title <em>optional, auto-named if blank</em></span>
+          <span>Title <em>optional</em></span>
           <input id="meetingTitle" type="text" maxlength="200" placeholder="Meeting YYYY-MM-DD HH:MM">
         </label>
 
-        <div class="row meeting-timer-row">
-          <span id="meetingElapsed" class="meeting-timer">00:00</span>
-          <span class="hint" id="meetingCaptureHint">Start records mic and system audio to local WAV files, then transcribes on stop.</span>
-        </div>
+        <div id="meetingProgress" class="meeting-progress hidden"><div class="meeting-progress-bar"></div></div>
+        <div id="meetingStatus" class="status meeting-status"></div>
 
         <div class="channels">
           <div class="channel-card">
@@ -361,18 +364,16 @@
         <div class="meeting-live-section">
           <p class="hint">Live transcript</p>
           <div class="meeting-timeline" id="meetingLiveTimeline">
-            <p class="hint">Transcript appears here while recording.</p>
+            <p class="hint">No transcript yet</p>
           </div>
         </div>
-
-        <div id="meetingStatus" class="status" style="margin-top:12px"></div>
       </div>
 
       <div class="card">
         <div class="row head">
           <div>
             <h2>Saved meetings</h2>
-            <p class="hint">Local sessions with WAV audio and final transcript.</p>
+            <p class="hint">Local history.</p>
           </div>
           <div class="row meeting-actions">
             <button id="meetingsRefresh" class="ghost" type="button">Refresh</button>
@@ -394,7 +395,8 @@
           </div>
         </div>
         <div class="meeting-timeline" id="meetingDetailTranscript"></div>
-        <div id="meetingDetailStatus" class="status" style="margin-top:10px"></div>
+        <div id="meetingDetailProgress" class="meeting-progress hidden"><div class="meeting-progress-bar"></div></div>
+        <div id="meetingDetailStatus" class="status meeting-status"></div>
       </div>
     </section>
     <section class="page" id="page-agents">

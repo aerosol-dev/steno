@@ -17,6 +17,9 @@
   syntax are fine. The freedesktop `.desktop` `Categories=` and
   `Keywords=` values are machine list syntax required by the spec, so
   they are exempt.
+- **Minimal UI copy.** Use only enough words to understand the action or
+  state. The UI itself (color, badges, progress, layout, icons) carries the
+  rest, so prefer short labels over explanatory sentences.
 
 ## Docs index - the source of truth, read these first
 
@@ -62,11 +65,13 @@ segments. Dashboard sidebar Meetings page now records and persists local
 meetings: Start meeting creates a `recording` row and streams both WAVs to
 disk via `audio.WAVWriter` while showing per-channel RMS meters
 (`meeting-level`) and an incremental provisional live pass every ~1s
-(`meetings.LiveChannel`); Stop & save finalizes audio, runs the final
-Parakeet pass over the stored WAVs into segments, and shows the saved
-meeting with transcript timeline, retry transcription and delete. Live
-preview uses the same chronological timeline style. Temporary WAVs are
-deleted after final transcription succeeds; failed transcription keeps
+(`meetings.LiveChannel`); Stop & save finalizes audio, reuses committed
+live chunks and decodes only the remaining tail (`LiveChannel.Finalize`,
+full pass fallback), and shows the saved meeting with transcript timeline,
+retry transcription and delete. Live preview uses the same chronological
+timeline style. Clear state badge/progress bar (`meeting-progress` stages
+stopping, transcribing, cleanup) and sidebar recording dot. Temporary WAVs
+are deleted after final transcription succeeds; failed transcription keeps
 them for retry. Microphone and system audio are both selectable in
 Settings > Meetings. Next: live cleanup, notes, Ingest v2 client/queue. Local-first is the rule: capture/transcription never require
 network or login; auto-school auth/ingest is an optional outbound seam later
@@ -282,8 +287,9 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   `meetings.microphone_device` + `meetings.system_audio_device`),
   `MeetingPreviewState` / `StartMeeting(title)` / `StopMeeting()` (streams
   WAVs to disk, creates recording row, incremental LiveChannel live loop
-  ~1s emitting `meeting-live`, final pass stores segments; `meeting-level`
-  events), `ListMeetings(limit)` / `GetMeeting(id)` / `DeleteMeeting(id)` /
+  ~1s emitting `meeting-live` + `meeting-progress` stages, Stop reuses
+  live commits and Finalize tail; `meeting-level` events),
+  `ListMeetings(limit)` / `GetMeeting(id)` / `DeleteMeeting(id)` /
   `RetryMeetingTranscribe(id)`;
   saved WAVs removed via `meetings.RemoveSessionAudio` after final
   transcription succeeds;
@@ -330,7 +336,9 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   WAVs via `audio.ReadWAVFile` and stores segments transactionally;
   `persist.go`: `SessionDir`, `DefaultTitle`, `OpenSessionAudio`
   streaming WAV writers with `WriteMic`/`WriteSystem`/`Close`/`Discard`,
-  `RemoveSessionAudio` cleanup after final transcription). CLI
+  `RemoveSessionAudio` cleanup after final transcription;
+  `LiveChannel.Finalize` decodes only the uncommitted tail over fullPCM;
+  `ReplaceTranscribedSegments`). CLI
   `steno meet capture` writes both WAVs, session row, then ASR; `meet
   transcribe -session <id>` re-runs it.
 - `audio/sources*` - `DefaultSystemSource` (default sink `.monitor` via

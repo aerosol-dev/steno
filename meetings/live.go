@@ -88,6 +88,82 @@ func (l *LiveChannel) Segments() []LiveSegment {
 	return out
 }
 
+// Sync appends any captured PCM beyond what this live channel has already
+// seen. fullPCM must be a prefix-compatible snapshot of the channel's full
+// capture buffer (as captured so far).
+func (l *LiveChannel) Sync(fullPCM []byte) {
+	if len(fullPCM) > len(l.pcm) {
+		l.pcm = append(l.pcm, fullPCM[len(l.pcm):]...)
+	}
+}
+
+// Finalize turns the committed live segments plus the remaining tail into
+// the final channel transcript. It decodes only the still-uncommitted
+// window (from the last committed boundary minus overlap) over the complete
+// capture buffer, strips the repeated overlap, and returns all segments in
+// order. It must not run concurrently with Tick.
+func (l *LiveChannel) Finalize(ctx context.Context, tx steno.Transcriber, fullPCM []byte) ([]TranscribedSegment, error) {
+	if tx == nil {
+		return nil, errors.New("meetings: nil transcriber")
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	l.Sync(fullPCM)
+	if len(l.pcm) == 0 {
+		return append([]TranscribedSegment(nil), l.committed...), nil
+	}
+	byteRate := l.rate * 2
+	overlapBytes := int(l.opts.Overlap.Seconds() * float64(byteRate))
+	start := l.committedEnd - overlapBytes
+	if start < 0 {
+		start = 0
+	}
+	if start%2 != 0 {
+		start--
+	}
+	if start < len(l.pcm) {
+		segs, err := TranscribeChannel(ctx, tx, l.channel, l.pcm[start:], l.rate, l.opts)
+		if err != nil {
+			return nil, err
+		}
+		offset := durationForBytes(start, l.rate)
+		for i := range segs {
+			segs[i].T0 += offset
+			segs[i].T1 += offset
+			segs[i].T0Bytes += start
+			segs[i].T1Bytes += start
+		}
+		if len(l.committed) > 0 && len(segs) > 0 {
+			prevEnd := durationForBytes(l.committedEnd, l.rate)
+			if segs[0].T0 < prevEnd {
+				segs[0].T0 = prevEnd
+				segs[0].T0Bytes = l.committedEnd
+			}
+			prev := l.committed[len(l.committed)-1].Text
+			segs[0].Text = strings.TrimSpace(stripOverlapPrefix(segs[0].Text, prev))
+			filtered := segs[:0]
+			for _, s := range segs {
+				if strings.TrimSpace(s.Text) != "" {
+					filtered = append(filtered, s)
+				}
+			}
+			segs = filtered
+		}
+		for _, s := range segs {
+			l.committed = append(l.committed, s)
+			if s.T1Bytes > l.committedEnd {
+				l.committedEnd = s.T1Bytes
+			}
+		}
+	}
+	l.tail = ""
+	l.tailSeg = nil
+	l.tailStable = 0
+	l.lastScanned = len(l.pcm)
+	return append([]TranscribedSegment(nil), l.committed...), nil
+}
+
 // MergeLiveSegments merges channel timelines in elapsed-time order so the
 // live preview looks like the saved transcript timeline.
 func MergeLiveSegments(lists ...[]LiveSegment) []LiveSegment {
@@ -160,6 +236,15 @@ func (l *LiveChannel) Tick(ctx context.Context, tx steno.Transcriber) (string, i
 		segs[i].T1 += durationForBytes(start, l.rate)
 		segs[i].T0Bytes += start
 		segs[i].T1Bytes += start
+	}
+	// The fresh portion starts at the previous committed boundary, not in
+	// the overlap region.
+	if len(l.committed) > 0 && len(segs) > 0 {
+		prevEnd := durationForBytes(l.committedEnd, l.rate)
+		if segs[0].T0 < prevEnd {
+			segs[0].T0 = prevEnd
+			segs[0].T0Bytes = l.committedEnd
+		}
 	}
 	// Strip the overlap repeated from the last committed segment.
 	if len(l.committed) > 0 && len(segs) > 0 {

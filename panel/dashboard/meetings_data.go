@@ -218,6 +218,7 @@ func (a *App) RetryMeetingTranscribe(id string) MeetingSaveResult {
 		VadSensitivity: cfg.Asr.VadSensitivity,
 		Model:          eng.Name(),
 	}
+	a.emitMeetingProgress("transcribing")
 	segs, err := meetings.TranscribeSession(txCtx, st, tx, id, opts)
 	if err != nil {
 		_ = st.SetSessionStatus(ctx, id, store.StatusFailed)
@@ -230,6 +231,7 @@ func (a *App) RetryMeetingTranscribe(id string) MeetingSaveResult {
 		res.Detail = detailPointer(st, ctx, id)
 		return res
 	}
+	a.emitMeetingProgress("cleanup")
 	cleanupErr := meetings.RemoveSessionAudio(ctx, st, id)
 	detailPtr := detailPointer(st, ctx, id)
 	res := MeetingSaveResult{SessionID: id, Segments: len(segs), Detail: detailPtr}

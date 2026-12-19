@@ -126,9 +126,10 @@ Parakeet ASR (VAD spans, 10s windows with 1s overlap) into channel-labelled
 The sidebar **Meetings** page records and saves meetings locally: Start
 meeting streams mic/system WAVs to disk while showing per-channel meters
 and a live chronological transcript timeline (incremental, every ~1s);
-Stop & save finalizes audio, runs the final Parakeet pass into SQLite
-segments, deletes the temporary WAVs, and shows the saved meeting with its
-transcript timeline, retry transcription when failed, and delete. Both
+Stop & save reuses committed live chunks, finalizes only the remaining
+tail, deletes the temporary WAVs, and shows the saved meeting with its
+transcript timeline, retry transcription when failed, and delete. Progress
+and recording state are shown in the card badge and progress bar. Both
 microphone and system audio output are selectable in Settings > Meetings.
 Re-run saved ASR with
 `flatpak run --command=steno org.autoschool.Steno meet transcribe -session <id>`.

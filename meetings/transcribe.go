@@ -241,7 +241,7 @@ func TranscribeSession(ctx context.Context, st *store.Store, tx steno.Transcribe
 	if err != nil {
 		return nil, err
 	}
-	var all []store.Segment
+	var all []TranscribedSegment
 	for _, ch := range []struct {
 		channel Channel
 		path    string
@@ -263,20 +263,35 @@ func TranscribeSession(ctx context.Context, st *store.Store, tx steno.Transcribe
 		if terr != nil {
 			return nil, terr
 		}
-		for _, s := range segs {
-			all = append(all, store.Segment{
-				SessionID: sessionID,
-				Channel:   store.Channel(s.Channel),
-				T0MS:      s.T0.Milliseconds(),
-				T1MS:      s.T1.Milliseconds(),
-				Text:      s.Text,
-				RawText:   s.Text,
-				Model:     s.Model,
-			})
-		}
+		all = append(all, segs...)
 	}
 	if len(all) == 0 && detail.AudioMic == "" && detail.AudioSystem == "" {
 		return nil, errors.New("meetings: session has no audio files")
+	}
+	return ReplaceTranscribedSegments(ctx, st, sessionID, all)
+}
+
+// ReplaceTranscribedSegments converts channel-labelled transcribed chunks
+// to store segments, sorts them in elapsed-time order and replaces the
+// session's segments transactionally.
+func ReplaceTranscribedSegments(ctx context.Context, st *store.Store, sessionID string, segs []TranscribedSegment) ([]store.Segment, error) {
+	if st == nil {
+		return nil, errors.New("meetings: nil store")
+	}
+	all := make([]store.Segment, 0, len(segs))
+	for _, s := range segs {
+		if strings.TrimSpace(s.Text) == "" {
+			continue
+		}
+		all = append(all, store.Segment{
+			SessionID: sessionID,
+			Channel:   store.Channel(s.Channel),
+			T0MS:      s.T0.Milliseconds(),
+			T1MS:      s.T1.Milliseconds(),
+			Text:      s.Text,
+			RawText:   s.Text,
+			Model:     s.Model,
+		})
 	}
 	sort.SliceStable(all, func(i, j int) bool {
 		if all[i].T0MS != all[j].T0MS {

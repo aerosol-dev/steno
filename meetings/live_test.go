@@ -91,3 +91,32 @@ func TestLiveChannelSegmentsAndMerge(t *testing.T) {
 		t.Fatalf("merged = %+v", merged)
 	}
 }
+
+func TestLiveChannelFinalizeReusesCommittedChunks(t *testing.T) {
+	tx := &seqTx{texts: []string{"first long chunk", "second tail", "final tail"}}
+	live := NewLiveChannel(ChannelOther, 16000, TranscribeOptions{Model: "parakeet"})
+	full := tonePCM(14)
+	live.Feed(full)
+	if _, _, err := live.Tick(context.Background(), tx); err != nil {
+		t.Fatal(err)
+	}
+	if len(live.Committed()) != 1 {
+		t.Fatalf("committed after tick = %+v", live.Committed())
+	}
+	segs, err := live.Finalize(context.Background(), tx, full)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(segs) != 2 || segs[0].Text != "first long chunk" || segs[1].Text != "final tail" {
+		t.Fatalf("final segments = %+v", segs)
+	}
+	if len(tx.lens) != 3 {
+		t.Fatalf("decode calls = %d, want 2 tick + 1 finalize", len(tx.lens))
+	}
+	if tx.lens[2] >= len(full) {
+		t.Fatalf("finalize decoded whole buffer: %d >= %d", tx.lens[2], len(full))
+	}
+	if segs[1].T1Bytes <= segs[0].T1Bytes || segs[1].T0 != segs[0].T1 {
+		t.Fatalf("final timing = %+v", segs)
+	}
+}

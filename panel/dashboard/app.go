@@ -767,6 +767,10 @@ type meetingPreview struct {
 	liveMic      string
 	liveSystem   string
 	liveSegments []meetings.LiveSegment
+
+	liveStateMu sync.Mutex
+	micLive     *meetings.LiveChannel
+	sysLive     *meetings.LiveChannel
 }
 
 func (mp *meetingPreview) stopLive() {
@@ -1029,6 +1033,9 @@ func (a *App) runMeetingLive(mp *meetingPreview, liveCtx context.Context) {
 	}
 	micLive := meetings.NewLiveChannel(meetings.ChannelMe, 16000, opts)
 	sysLive := meetings.NewLiveChannel(meetings.ChannelOther, 16000, opts)
+	mp.liveStateMu.Lock()
+	mp.micLive, mp.sysLive = micLive, sysLive
+	mp.liveStateMu.Unlock()
 	micFed, sysFed := 0, 0
 	for {
 		select {
@@ -1087,6 +1094,13 @@ func (a *App) runMeetingLive(mp *meetingPreview, liveCtx context.Context) {
 			a.emitMeetingLive(micText, sysText, merged, "")
 		}
 	}
+}
+
+func (a *App) emitMeetingProgress(stage string) {
+	if a.ctx == nil {
+		return
+	}
+	wailsruntime.EventsEmit(a.ctx, "meeting-progress", map[string]string{"stage": stage})
 }
 
 func (a *App) emitMeetingLive(mic, system string, segments []meetings.LiveSegment, errMsg string) {
@@ -1211,6 +1225,7 @@ func (a *App) StopMeeting() MeetingSaveResult {
 	if mp == nil {
 		return MeetingSaveResult{Error: "no meeting is recording"}
 	}
+	a.emitMeetingProgress("stopping")
 	captureErr := a.stopCapture(mp)
 	duration := time.Since(mp.start).Milliseconds()
 	if duration < 0 {
@@ -1270,17 +1285,50 @@ func (a *App) StopMeeting() MeetingSaveResult {
 
 	txCtx, txCancel := context.WithTimeout(context.Background(), 30*time.Minute)
 	defer txCancel()
+	stx := serialTranscriber{mu: &mp.decodeMu, tx: tx}
+	a.emitMeetingProgress("transcribing")
+	mp.liveStateMu.Lock()
+	micLive, sysLive := mp.micLive, mp.sysLive
+	mp.liveStateMu.Unlock()
+	if micLive != nil && sysLive != nil {
+		// Reuse committed live chunks and finalize only the uncommitted
+		// tail instead of re-decoding the whole meeting.
+		mp.micMu.Lock()
+		micPCM := bytes.Clone(mp.micBuf.Bytes())
+		mp.micMu.Unlock()
+		mp.systemMu.Lock()
+		sysPCM := bytes.Clone(mp.systemBuf.Bytes())
+		mp.systemMu.Unlock()
+		micSegs, ferr := micLive.Finalize(txCtx, stx, micPCM)
+		if ferr != nil {
+			return a.failTranscription(st, ctx, mp, nil, ferr)
+		}
+		sysSegs, ferr := sysLive.Finalize(txCtx, stx, sysPCM)
+		if ferr != nil {
+			return a.failTranscription(st, ctx, mp, nil, ferr)
+		}
+		all := append(micSegs, sysSegs...)
+		segs, serr := meetings.ReplaceTranscribedSegments(txCtx, st, mp.sessionID, all)
+		if serr != nil {
+			return a.failTranscription(st, ctx, mp, nil, serr)
+		}
+		return a.finishMeetingSave(ctx, st, mp, segs)
+	}
 	opts := meetings.TranscribeOptions{
 		MaxChunk:       10 * time.Second,
 		Overlap:        time.Second,
 		VadSensitivity: cfg.Asr.VadSensitivity,
 		Model:          eng.Name(),
 	}
-	stx := serialTranscriber{mu: &mp.decodeMu, tx: tx}
 	segs, err := meetings.TranscribeSession(txCtx, st, stx, mp.sessionID, opts)
 	if err != nil {
 		return a.failTranscription(st, ctx, mp, segs, err)
 	}
+	return a.finishMeetingSave(ctx, st, mp, segs)
+}
+
+func (a *App) finishMeetingSave(ctx context.Context, st *store.Store, mp *meetingPreview, segs []store.Segment) MeetingSaveResult {
+	a.emitMeetingProgress("cleanup")
 	cleanupErr := meetings.RemoveSessionAudio(ctx, st, mp.sessionID)
 	detail := detailPointer(st, ctx, mp.sessionID)
 	res := MeetingSaveResult{SessionID: mp.sessionID, Segments: len(segs)}

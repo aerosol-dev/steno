@@ -790,8 +790,11 @@ $('resetVad').addEventListener('click', () => {
 
 // ---------------- meetings ----------------
 let meetingRecording = false;
+let meetingSaving = false;
+let meetingRetrying = false;
 let meetingStartedAt = 0;
 let meetingTimer = null;
+let meetingSavedTimer = null;
 let selectedMeetingID = '';
 let deleteArmed = false;
 let deleteTimer = null;
@@ -843,6 +846,25 @@ function clearMeetingMeters() {
   setMeter('other', 0);
 }
 
+function setMeetingBadge(state, label) {
+  const pill = $('meetingPill');
+  if (!pill) return;
+  pill.className = 'meeting-state ' + state;
+  $('meetingState').textContent = label;
+}
+
+function setMeetingProgress(visible) {
+  $('meetingProgress').classList.toggle('hidden', !visible);
+}
+
+function setDetailProgress(visible) {
+  $('meetingDetailProgress').classList.toggle('hidden', !visible);
+}
+
+function setMeetingsNavRecording(on) {
+  $('meetingsNavDot').classList.toggle('hidden', !on);
+}
+
 let liveTimelineStick = true;
 
 function renderMeetingTimeline(containerID, segments, emptyText, followBottom) {
@@ -879,13 +901,23 @@ function renderMeetingTimeline(containerID, segments, emptyText, followBottom) {
 function renderMeetingState(st) {
   const rec = !!(st && st.recording);
   meetingRecording = rec;
-  $('meetingStart').classList.toggle('hidden', rec);
+  if (rec) meetingSaving = false;
+  $('meetingStart').classList.toggle('hidden', rec || meetingSaving);
   $('meetingStart').disabled = false;
-  $('meetingStop').classList.toggle('hidden', !rec);
+  $('meetingStop').classList.toggle('hidden', !rec || meetingSaving);
   $('meetingStop').disabled = false;
-  $('meetingTitle').disabled = rec;
-  $('meetingPill').className = 'pill ' + (rec ? 'on' : 'off');
-  $('meetingState').textContent = rec ? 'recording' : 'idle';
+  $('meetingTitle').disabled = rec || meetingSaving;
+  $('meetingCard').classList.toggle('recording', rec);
+  $('meetingCard').classList.toggle('saving', meetingSaving);
+  setMeetingsNavRecording(rec);
+  $('meetingHeading').textContent = rec && st && st.title ? st.title : 'New meeting';
+  if (rec) {
+    setMeetingBadge('recording', 'Recording');
+    setMeetingProgress(false);
+  } else if (!meetingSaving) {
+    setMeetingBadge('idle', 'Ready');
+    setMeetingProgress(false);
+  }
   if (st && st.microphoneDevice) {
     $('meetingMicDevice').textContent = st.microphoneDevice;
   } else {
@@ -896,9 +928,6 @@ function renderMeetingState(st) {
   } else {
     $('meetingSystemDevice').textContent = 'Default output';
   }
-  $('meetingCaptureHint').textContent = rec
-    ? 'Recording locally - audio is written to WAV files as it arrives.'
-    : 'Start records mic and system audio to local WAV files, then transcribes on stop.';
   if (rec) {
     meetingStartedAt = st.startedAtMillis || Date.now();
     if (meetingTimer) clearInterval(meetingTimer);
@@ -908,17 +937,20 @@ function renderMeetingState(st) {
     };
     tick();
     meetingTimer = setInterval(tick, 200);
-  } else if (meetingTimer) {
-    clearInterval(meetingTimer);
-    meetingTimer = null;
+  } else if (!meetingSaving) {
+    if (meetingTimer) {
+      clearInterval(meetingTimer);
+      meetingTimer = null;
+    }
+    $('meetingElapsed').textContent = '00:00';
   }
   if (st && st.error) {
     setStatus($('meetingStatus'), st.error, 'err');
   }
   if (rec) {
-    renderMeetingTimeline('meetingLiveTimeline', (st && st.segments) || [], 'Listening... transcript appears as you speak.', true);
-  } else {
-    renderMeetingTimeline('meetingLiveTimeline', [], 'Transcript appears here while recording.');
+    renderMeetingTimeline('meetingLiveTimeline', (st && st.segments) || [], 'Listening...', true);
+  } else if (!meetingSaving) {
+    renderMeetingTimeline('meetingLiveTimeline', [], 'No transcript yet');
   }
 }
 
@@ -932,48 +964,79 @@ async function refreshMeetingState() {
 }
 
 async function startMeeting() {
+  if (meetingSavedTimer) {
+    clearTimeout(meetingSavedTimer);
+    meetingSavedTimer = null;
+  }
+  meetingSaving = false;
+  meetingRecording = false;
   $('meetingStart').disabled = true;
-  setStatus($('meetingStatus'), 'starting capture...');
+  setStatus($('meetingStatus'), '');
+  setMeetingBadge('saving', 'Starting');
+  setMeetingProgress(true);
   clearMeetingMeters();
   liveTimelineStick = true;
-  renderMeetingTimeline('meetingLiveTimeline', [], 'Listening... transcript appears as you speak.', true);
+  renderMeetingTimeline('meetingLiveTimeline', [], 'Listening...', true);
   $('meetingElapsed').textContent = '00:00';
   try {
     const st = await window.go.main.App.StartMeeting($('meetingTitle').value || '');
     renderMeetingState(st);
-    if (!st.error) {
-      setStatus($('meetingStatus'), 'recording - audio is being saved locally to disk');
+    if (st.error) {
+      setMeetingBadge('failed', 'Failed');
+      setMeetingProgress(false);
     }
   } catch (e) {
+    setMeetingBadge('failed', 'Failed');
+    setMeetingProgress(false);
     setStatus($('meetingStatus'), 'start failed: ' + e, 'err');
     $('meetingStart').disabled = false;
   }
 }
 
 async function stopMeeting() {
-  $('meetingStop').disabled = true;
+  meetingSaving = true;
   meetingRecording = false;
+  $('meetingStop').disabled = true;
+  $('meetingStop').classList.add('hidden');
+  $('meetingTitle').disabled = true;
+  setMeetingsNavRecording(false);
   if (meetingTimer) {
     clearInterval(meetingTimer);
     meetingTimer = null;
   }
   clearMeetingMeters();
-  $('meetingState').textContent = 'saving';
-  setStatus($('meetingStatus'), 'stopping - finalizing audio and transcribing both channels...');
+  $('meetingCard').classList.remove('recording');
+  $('meetingCard').classList.add('saving');
+  setMeetingBadge('saving', 'Saving');
+  setMeetingProgress(true);
   try {
     const res = await window.go.main.App.StopMeeting();
+    meetingSaving = false;
+    setMeetingProgress(false);
+    $('meetingCard').classList.remove('saving');
     await refreshMeetingState();
     await refreshMeetingsList();
-    renderMeetingTimeline('meetingLiveTimeline', [], res.error ? 'Stopped - see saved meeting below.' : 'Meeting saved - transcript below.');
     if (res.error) {
+      renderMeetingTimeline('meetingLiveTimeline', [], 'See saved meeting below.');
+      setMeetingBadge('failed', 'Failed');
       setStatus($('meetingStatus'), res.error, 'err');
-      if (res.sessionId) await selectMeeting(res.sessionId);
+      if (res.sessionId) await selectMeeting(res.sessionId, true);
       return;
     }
-    setStatus($('meetingStatus'), 'saved - ' + res.segments + ' segment(s)', 'ok');
+    renderMeetingTimeline('meetingLiveTimeline', [], 'Saved below.');
+    setMeetingBadge('saved', 'Saved');
+    setStatus($('meetingStatus'), res.segments + ' segments', 'ok');
     $('meetingTitle').value = '';
-    if (res.sessionId) await selectMeeting(res.sessionId);
+    if (res.sessionId) await selectMeeting(res.sessionId, true);
+    if (meetingSavedTimer) clearTimeout(meetingSavedTimer);
+    meetingSavedTimer = setTimeout(() => {
+      if (!meetingRecording && !meetingSaving) setMeetingBadge('idle', 'Ready');
+    }, 4000);
   } catch (e) {
+    meetingSaving = false;
+    setMeetingProgress(false);
+    $('meetingCard').classList.remove('saving');
+    setMeetingBadge('failed', 'Failed');
     setStatus($('meetingStatus'), 'stop failed: ' + e, 'err');
     await refreshMeetingState();
     await refreshMeetingsList();
@@ -1020,7 +1083,7 @@ async function refreshMeetingsList() {
   }
 }
 
-async function selectMeeting(id) {
+async function selectMeeting(id, reveal) {
   if (!id) return;
   selectedMeetingID = id;
   resetDeleteArm();
@@ -1032,6 +1095,9 @@ async function selectMeeting(id) {
       return;
     }
     renderMeetingDetail(res.detail);
+    if (reveal) {
+      $('meetingDetailCard').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
   } catch (e) {
     setStatus($('meetingStatus'), 'open meeting failed: ' + e, 'err');
   }
@@ -1052,6 +1118,7 @@ function renderMeetingDetail(detail) {
   $('meetingDetailMeta').textContent = metaParts.filter(Boolean).join(' · ');
   $('meetingRetry').classList.toggle('hidden', detail.status !== 'failed');
   $('meetingRetry').disabled = false;
+  setDetailProgress(false);
   resetDeleteArm();
   const segs = detail.segments || [];
   const msg = detail.status === 'failed'
@@ -1063,9 +1130,11 @@ function renderMeetingDetail(detail) {
 }
 
 async function retryMeeting() {
-  if (!selectedMeetingID) return;
+  if (!selectedMeetingID || meetingRetrying) return;
+  meetingRetrying = true;
   $('meetingRetry').disabled = true;
-  setStatus($('meetingDetailStatus'), 'transcribing saved audio with Parakeet...');
+  setDetailProgress(true);
+  setStatus($('meetingDetailStatus'), '');
   try {
     const res = await window.go.main.App.RetryMeetingTranscribe(selectedMeetingID);
     await refreshMeetingsList();
@@ -1073,11 +1142,13 @@ async function retryMeeting() {
     if (res.error) {
       setStatus($('meetingDetailStatus'), res.error, 'err');
     } else {
-      setStatus($('meetingDetailStatus'), 'transcription complete - ' + res.segments + ' segment(s)', 'ok');
+      setStatus($('meetingDetailStatus'), res.segments + ' segments', 'ok');
     }
   } catch (e) {
     setStatus($('meetingDetailStatus'), 'retry failed: ' + e, 'err');
   } finally {
+    meetingRetrying = false;
+    setDetailProgress(false);
     if (!$('meetingRetry').classList.contains('hidden')) {
       $('meetingRetry').disabled = false;
     }
@@ -1127,10 +1198,23 @@ if (window.runtime && window.runtime.EventsOn) {
   window.runtime.EventsOn('meeting-live', (p) => {
     if (!meetingRecording || !p) return;
     if (p.error) {
-      setStatus($('meetingStatus'), 'live preview: ' + p.error, 'err');
+      setStatus($('meetingStatus'), 'live: ' + p.error, 'err');
       return;
     }
     renderMeetingTimeline('meetingLiveTimeline', p.segments || [], 'Listening...', true);
+  });
+  window.runtime.EventsOn('meeting-progress', (p) => {
+    if (!p) return;
+    const stage = p.stage || '';
+    if (meetingSaving) {
+      setMeetingProgress(true);
+      if (stage === 'stopping') setMeetingBadge('saving', 'Saving');
+      else if (stage === 'transcribing') setMeetingBadge('saving', 'Transcribing');
+      else if (stage === 'cleanup') setMeetingBadge('saving', 'Cleaning up');
+    } else if (meetingRetrying) {
+      setDetailProgress(true);
+      setStatus($('meetingDetailStatus'), stage === 'cleanup' ? 'Cleaning up...' : 'Transcribing...');
+    }
   });
 }
 
