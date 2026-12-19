@@ -338,7 +338,8 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   Fixtures in `meetingdetect/testdata/`.
 - `meetingprompt/` - pure prompt state machine (`Machine`, `Prompt`,
   `Update`, `Observe(at, result, busy)`, `Dismiss`, `Accept`, `Reset`):
-  2s stable candidate, 3s absence reset/close, 30s absent call end clears
+  default title `DefaultTitle(label, at)` = `<label> YYYY-MM-DD HH:MM`
+  (for example `Discord 2026-12-19 12:00`), 2s stable candidate, 3s absence reset/close, 30s absent call end clears
   dismissal, busy hides without dismissing, different app prompts
   independently, accept marks same call handled. Tests use fake time.
 - `notify/` - desktop notification facade with action buttons

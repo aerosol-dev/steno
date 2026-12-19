@@ -42,7 +42,7 @@ func TestPromptAppearsOnlyAfterStableDetection(t *testing.T) {
 	if u.Kind != ShowPrompt || u.Prompt == nil {
 		t.Fatalf("t=2 update = %+v, want ShowPrompt", u)
 	}
-	if u.Prompt.App != "discord" || u.Prompt.Title != "#project | Server - Discord" {
+	if u.Prompt.App != "discord" || u.Prompt.Title != "Discord 2026-12-19 12:00" {
 		t.Fatalf("prompt = %+v", u.Prompt)
 	}
 	// No duplicate prompt while one is open.
@@ -51,6 +51,18 @@ func TestPromptAppearsOnlyAfterStableDetection(t *testing.T) {
 	}
 	if m.Current() == nil {
 		t.Fatal("prompt not current")
+	}
+}
+
+func TestDefaultTitleFormat(t *testing.T) {
+	if got := DefaultTitle("Discord", at(2)); got != "Discord 2026-12-19 12:00" {
+		t.Fatalf("Discord title = %q", got)
+	}
+	if got := DefaultTitle("Google Meet", at(125)); got != "Google Meet 2026-12-19 12:02" {
+		t.Fatalf("Google Meet title = %q", got)
+	}
+	if got := DefaultTitle("", at(2)); got != "Meeting 2026-12-19 12:00" {
+		t.Fatalf("empty label title = %q", got)
 	}
 }
 

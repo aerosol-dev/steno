@@ -326,7 +326,10 @@ Offer to record meetings. While enabled, the dashboard polls
 - A prompt appears only after the call is detected steadily for 2 seconds.
   Window titles or an open call app alone never trigger it.
 - The prompt is a sticky card at the top of the dashboard with an editable
-  title prefilled from the detected call, `Start meeting` and `Dismiss`.
+  title prefilled as `<detected label> YYYY-MM-DD HH:MM` (for example
+  `Discord 2026-12-19 16:20` or `Google Meet 2026-12-19 16:20`), matching
+  the plain `Meeting YYYY-MM-DD HH:MM` default when no call was detected.
+  The card also has `Start meeting` and `Dismiss`.
 - `Start meeting` calls the normal `StartMeeting` path: configured
   microphone/system sources, default mute setting, live preview, final
   transcription, optional AI cleanup and notes. It marks that call handled

@@ -4,10 +4,13 @@
 package meetingprompt
 
 import (
+	"strings"
 	"time"
 
 	"steno/meetingdetect"
 )
+
+const titleTimeLayout = "2006-01-02 15:04"
 
 const (
 	// CandidateStable is how long detection must stay active before a
@@ -23,6 +26,7 @@ const (
 )
 
 // Prompt is the user-facing offer to start recording a detected call.
+// Title is the editable default meeting title ("Discord 2026-12-19 16:20").
 type Prompt struct {
 	App        string  `json:"app"`
 	Label      string  `json:"label"`
@@ -61,11 +65,21 @@ type Machine struct {
 // New returns an idle prompt state machine.
 func New() *Machine { return &Machine{} }
 
-func promptFromResult(r meetingdetect.Result) Prompt {
+// DefaultTitle is the prompt's editable default meeting title, matching
+// meetings.DefaultTitle's date-time format with the detected app label.
+func DefaultTitle(label string, at time.Time) string {
+	label = strings.TrimSpace(label)
+	if label == "" {
+		label = "Meeting"
+	}
+	return label + " " + at.Format(titleTimeLayout)
+}
+
+func promptFromResult(r meetingdetect.Result, at time.Time) Prompt {
 	return Prompt{
 		App:        r.App,
 		Label:      r.Label,
-		Title:      r.Title,
+		Title:      DefaultTitle(r.Label, at),
 		Confidence: r.Confidence,
 		Reason:     r.Reason,
 	}
@@ -114,18 +128,18 @@ func (m *Machine) Observe(at time.Time, res meetingdetect.Result, busy bool) Upd
 			// prompt without suppressing the new call, and start the
 			// new call's stability clock now.
 			m.prompt = nil
-			m.candidate = promptFromResult(res)
+			m.candidate = promptFromResult(res, at)
 			m.candidateSet = true
 			m.candidateAt = at
 			return Update{Kind: HidePrompt}
 		}
 		if !m.candidateSet || m.candidate.App != res.App {
-			m.candidate = promptFromResult(res)
+			m.candidate = promptFromResult(res, at)
 			m.candidateSet = true
 			m.candidateAt = at
 			return Update{}
 		}
-		m.candidate = promptFromResult(res)
+		m.candidate = promptFromResult(res, at)
 		if at.Sub(m.candidateAt) >= CandidateStable {
 			p := m.candidate
 			m.prompt = &p
