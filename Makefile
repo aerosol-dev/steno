@@ -94,7 +94,7 @@ flatpak-bundle:
 		build-flatpak packaging/flatpak/org.autoschool.Steno.yml
 	flatpak build-update-repo --title=steno \
 		--comment="Local speech-to-text for Linux" \
-		--homepage=https://github.com/autoschool-aerosol/steno \
+		--homepage=https://github.com/aerosol-dev/steno \
 		--default-branch=master "$(FLATPAK_REPO)"
 	flatpak build-bundle --arch=x86_64 \
 		--runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \

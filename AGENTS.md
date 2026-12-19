@@ -8,7 +8,7 @@
 > [DESIGN.md](DESIGN.md); read it before making architectural choices.
 
 Work tracking lives in GitHub issues and the org project board:
-https://github.com/orgs/autoschool-aerosol/projects/2 (Board + Table views,
+https://github.com/orgs/aerosol-dev/projects/2 (Board + Table views,
 Status + Priority). Keep this file as architecture and current-state handoff,
 not task status.
 

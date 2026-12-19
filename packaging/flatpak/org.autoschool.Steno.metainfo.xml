@@ -11,7 +11,7 @@
     <p>ASR runs in a separate worker process with Vulkan GPU when available and automatic CPU fallback. Optional dictation LLM cleanup uses an OpenAI-compatible endpoint and a key you provide.</p>
   </description>
   <launchable type="desktop-id">org.autoschool.Steno.desktop</launchable>
-  <url type="homepage">https://github.com/autoschool-aerosol/steno</url>
+  <url type="homepage">https://github.com/aerosol-dev/steno</url>
   <content_rating type="oars-1.1"/>
   <releases>
     <release version="0.0.3-beta.1" date="2026-12-19"/>
