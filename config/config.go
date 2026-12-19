@@ -121,9 +121,13 @@ type AsrConfig struct {
 	// ("cloud" for meetings arrives with phase 2).
 	Dictation string `json:"dictation"`
 	Meetings  string `json:"meetings"`
-	// Device selects the ASR worker inference backend: auto (GPU when
+	// Device is the global inference backend fallback: auto (GPU when
 	// available, otherwise CPU), gpu, or cpu. Default auto.
 	Device string `json:"device"`
+	// DictationDevice and MeetingsDevice override the per-module backend.
+	// Empty falls back to Device.
+	DictationDevice string `json:"dictation_device,omitempty"`
+	MeetingsDevice  string `json:"meetings_device,omitempty"`
 
 	// ParakeetModelPath: dictation model (ggml parakeet tdt bin) loaded by
 	// the resident overlay (steno-live). The whisper model stays in ModelPath.
@@ -272,10 +276,19 @@ func (c *Config) Validate() error {
 	if c.Asr.Device == "" {
 		c.Asr.Device = "auto"
 	}
-	switch c.Asr.Device {
-	case "auto", "gpu", "cpu":
-	default:
-		return fmt.Errorf("asr.device must be auto, gpu or cpu, got %q", c.Asr.Device)
+	for _, pair := range []struct{ label, value string }{
+		{"asr.device", c.Asr.Device},
+		{"asr.dictation_device", c.Asr.DictationDevice},
+		{"asr.meetings_device", c.Asr.MeetingsDevice},
+	} {
+		if pair.value == "" && pair.label != "asr.device" {
+			continue
+		}
+		switch pair.value {
+		case "auto", "gpu", "cpu":
+		default:
+			return fmt.Errorf("%s must be auto, gpu or cpu, got %q", pair.label, pair.value)
+		}
 	}
 	validEngines := map[string]bool{"parakeet": true, "whispercpp": true, "cloud": true}
 	for _, pair := range []struct{ label, name string }{
@@ -326,6 +339,29 @@ func (c *Config) Validate() error {
 		}
 	}
 	return nil
+}
+
+// DictationBackend resolves the effective dictation inference backend:
+// the per-module override, else the global asr.device, else auto.
+func (a AsrConfig) DictationBackend() string {
+	if a.DictationDevice != "" {
+		return a.DictationDevice
+	}
+	if a.Device != "" {
+		return a.Device
+	}
+	return "auto"
+}
+
+// MeetingsBackend resolves the effective meetings inference backend.
+func (a AsrConfig) MeetingsBackend() string {
+	if a.MeetingsDevice != "" {
+		return a.MeetingsDevice
+	}
+	if a.Device != "" {
+		return a.Device
+	}
+	return "auto"
 }
 
 // LLMByKey returns the profile with the given name, if configured.

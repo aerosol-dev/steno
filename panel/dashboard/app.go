@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"math"
 	"net"
 	"os"
@@ -260,6 +261,7 @@ type DictationView struct {
 	Hotkey           string   `json:"hotkey"`
 	Language         string   `json:"language"`
 	ModelPath        string   `json:"modelPath"`
+	Device           string   `json:"device"`
 	Models           []string `json:"models"`
 	ModelExists      bool     `json:"modelExists"`
 	FlatpakAutostart string   `json:"flatpakAutostart,omitempty"`
@@ -273,6 +275,7 @@ type MeetingsView struct {
 	SystemAudioDevice  string                   `json:"systemAudioDevice"`
 	SystemAudioDevices []audio.SystemSource     `json:"systemAudioDevices"`
 	MicMutedByDefault  bool                     `json:"micMutedByDefault"`
+	Device             string                   `json:"device"`
 	DevicesError       string                   `json:"devicesError,omitempty"`
 }
 
@@ -369,6 +372,7 @@ func (a *App) LoadSettings() SettingsView {
 	v.Dictation.Hotkey = platform.HotkeyDisplay(cfg.Hotkey)
 	v.Dictation.Language = cfg.Language
 	v.Dictation.ModelPath = cfg.Asr.ParakeetModelPath
+	v.Dictation.Device = cfg.Asr.DictationBackend()
 	v.Dictation.Models = localModels(cfg.Asr.ParakeetModelPath)
 	v.Dictation.ModelExists = model.Exists(model.Resolve(cfg.Asr.ParakeetModelPath))
 	if v.Env.Flatpak {
@@ -378,6 +382,7 @@ func (a *App) LoadSettings() SettingsView {
 	v.Meetings.MicrophoneDevice = cfg.Meetings.MicrophoneDevice
 	v.Meetings.SystemAudioDevice = cfg.Meetings.SystemAudioDevice
 	v.Meetings.MicMutedByDefault = cfg.Meetings.MicMutedByDefault
+	v.Meetings.Device = cfg.Asr.MeetingsBackend()
 	dctx, dcancel := context.WithTimeout(context.Background(), 1500*time.Millisecond)
 	devices, derr := audio.SystemSources(dctx)
 	mics, merr := audio.MicrophoneSources(dctx)
@@ -478,6 +483,20 @@ func (a *App) SaveCleanup(in CleanupInput) string {
 type DictationInput struct {
 	Language  string `json:"language"`
 	ModelPath string `json:"modelPath"`
+	Device    string `json:"device"`
+}
+
+func normalizeASRDevice(device string) (string, error) {
+	device = strings.TrimSpace(device)
+	if device == "" {
+		device = "auto"
+	}
+	switch device {
+	case "auto", "gpu", "cpu":
+		return device, nil
+	default:
+		return "", fmt.Errorf("device must be auto, gpu or cpu, got %q", device)
+	}
 }
 
 // SaveDictation persists language and dictation model path. Model or
@@ -489,6 +508,11 @@ func (a *App) SaveDictation(in DictationInput) string {
 	}
 	oldModel := cfg.Asr.ParakeetModelPath
 	oldLang := cfg.Language
+	oldDevice := cfg.Asr.DictationBackend()
+	device, derr := normalizeASRDevice(in.Device)
+	if derr != nil {
+		return derr.Error()
+	}
 	lang := strings.TrimSpace(in.Language)
 	if lang == "" {
 		lang = "en"
@@ -502,10 +526,11 @@ func (a *App) SaveDictation(in DictationInput) string {
 	}
 	cfg.Language = lang
 	cfg.Asr.ParakeetModelPath = model
+	cfg.Asr.DictationDevice = device
 	if err := config.Save("", cfg); err != nil {
 		return err.Error()
 	}
-	if (model != oldModel || lang != oldLang) && residentRunning() {
+	if (model != oldModel || lang != oldLang || device != oldDevice) && residentRunning() {
 		go restartResident()
 	}
 	return ""
@@ -516,6 +541,7 @@ type MeetingsInput struct {
 	MicrophoneDevice  string `json:"microphoneDevice"`
 	SystemAudioDevice string `json:"systemAudioDevice"`
 	MicMutedByDefault bool   `json:"micMutedByDefault"`
+	Device            string `json:"device"`
 }
 
 // SaveMeetings persists the selected system-audio monitor source ("" =
@@ -525,9 +551,14 @@ func (a *App) SaveMeetings(in MeetingsInput) string {
 	if err != nil {
 		return err.Error()
 	}
+	device, derr := normalizeASRDevice(in.Device)
+	if derr != nil {
+		return derr.Error()
+	}
 	cfg.Meetings.MicrophoneDevice = strings.TrimSpace(in.MicrophoneDevice)
 	cfg.Meetings.SystemAudioDevice = strings.TrimSpace(in.SystemAudioDevice)
 	cfg.Meetings.MicMutedByDefault = in.MicMutedByDefault
+	cfg.Asr.MeetingsDevice = device
 	if err := config.Save("", cfg); err != nil {
 		return err.Error()
 	}

@@ -103,8 +103,11 @@ not in the Wails/GTK UI process:
   the worker retries explicitly with CPU. If the worker binary is missing
   or fails to start, `engines.BuildMeetings` falls back to the in-process
   CPU engine.
-- Config key `asr.device` (`auto` default, `gpu`, `cpu`) controls the
-  worker request. `auto` uses GPU when available, otherwise CPU.
+- Config keys: `asr.dictation_device` and `asr.meetings_device` per module
+  (`auto`, `gpu`, `cpu`), exposed as Device selectors in Settings >
+  Dictation and Settings > Meetings. `auto` uses GPU when available,
+  otherwise CPU. `asr.device` remains the fallback when a per-module value
+  is empty.
 - The GUI process stays free of Vulkan (known GTK `gtk_main` segfault).
   Verified on host and Flatpak: GPU Vulkan device loaded, warm 3s clip
   ~17-42 ms; with Vulkan disabled the worker auto-falls back to CPU and
@@ -112,8 +115,10 @@ not in the Wails/GTK UI process:
 - Flatpak builds ggml with `-DGGML_VULKAN=ON`, adds the `spirv-headers`
   module, installs `/app/bin/steno-asr-worker`, and exposes
   `--device=dri`.
-- Dictation resident `steno-live` still uses in-process CPU; migrating it
-  to the same worker is a later step.
+- Resident dictation `steno-live` also uses the worker for `auto`/`gpu`
+  and in-process CPU for `cpu` (fallback CPU if the worker is missing).
+  The resident builds its engine through `engines.BuildDictationASR` and
+  runs `live.Start` over the returned transcriber.
 
 ## Final-pass chunked ASR
 

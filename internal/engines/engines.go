@@ -66,6 +66,30 @@ func WorkerPath() string {
 	return filepath.Join(filepath.Dir(exe), "steno-asr-worker")
 }
 
+// BuildDictationASR builds the resident dictation engine: per-module
+// dictation_device / global asr.device selects GPU auto through the ASR
+// worker with CPU fallback; cpu uses in-process CPU directly.
+func BuildDictationASR(cfg *config.Config) (steno.Engine, error) {
+	name := cfg.Asr.Dictation
+	if name == "" {
+		name = "parakeet"
+	}
+	fallback, err := Build(cfg, name)
+	if err != nil {
+		return nil, err
+	}
+	if name == "parakeet" && cfg.Asr.DictationBackend() != "cpu" {
+		if wp := WorkerPath(); wp != "" {
+			model := cfg.Asr.ParakeetModelPath
+			if model == "" {
+				model = config.DefaultParakeetModelPath()
+			}
+			return asrworker.NewEngine(wp, model, cfg.Asr.DictationBackend(), fallback), nil
+		}
+	}
+	return fallback, nil
+}
+
 func BuildMeetings(cfg *config.Config) (steno.Engine, error) {
 	if cfg.Asr.Meetings == "cloud" {
 		return nil, errors.New("meetings cloud ASR arrives with phase 2 (Ingest v2)")
@@ -74,17 +98,13 @@ func BuildMeetings(cfg *config.Config) (steno.Engine, error) {
 	if err != nil {
 		return nil, err
 	}
-	if cfg.Asr.Meetings == "parakeet" {
+	if cfg.Asr.Meetings == "parakeet" && cfg.Asr.MeetingsBackend() != "cpu" {
 		if wp := WorkerPath(); wp != "" {
 			model := cfg.Asr.ParakeetModelPath
 			if model == "" {
 				model = config.DefaultParakeetModelPath()
 			}
-			device := cfg.Asr.Device
-			if device == "" {
-				device = "auto"
-			}
-			return asrworker.NewEngine(wp, model, device, fallback), nil
+			return asrworker.NewEngine(wp, model, cfg.Asr.MeetingsBackend(), fallback), nil
 		}
 	}
 	return fallback, nil

@@ -32,9 +32,9 @@ import (
 	"steno"
 	"steno/audio"
 	"steno/config"
-	parakeet "steno/engine/parakeet"
 	"steno/hyprland"
 	"steno/internal/clipboard"
+	"steno/internal/engines"
 	"steno/internal/hotkey"
 	"steno/internal/record"
 	"steno/live"
@@ -101,7 +101,7 @@ type App struct {
 	mu    sync.Mutex // guards busy/phase/tx/eng + session handles below
 	busy  bool
 	phase phase
-	eng   *parakeet.Engine
+	eng   steno.Engine
 	tx    steno.Transcriber
 
 	stream *audio.Stream
@@ -236,10 +236,27 @@ func (a *App) Startup(ctx context.Context) {
 	}()
 }
 
+func (a *App) buildEngine() (steno.Engine, error) {
+	cfg, err := config.Load("")
+	if err != nil {
+		cfg = config.Defaults()
+	}
+	cfg.Asr.ParakeetModelPath = a.cfg.ModelPath
+	cfg.Language = a.cfg.Language
+	return engines.BuildDictationASR(cfg)
+}
+
 // preloadEngine loads the model once; sessions reuse it.
 func (a *App) preloadEngine() {
-	a.eng = parakeet.New(a.cfg.ModelPath, a.cfg.Language)
-	tx, err := a.eng.Load(context.Background())
+	eng, err := a.buildEngine()
+	if err != nil {
+		liveLog("engine build failed (sessions will retry): %v", err)
+		return
+	}
+	a.mu.Lock()
+	a.eng = eng
+	a.mu.Unlock()
+	tx, err := eng.Load(context.Background())
 	if err != nil {
 		liveLog("engine preload failed (sessions will retry): %v", err)
 		return
@@ -366,10 +383,21 @@ func (a *App) startSession(target, device string) {
 	if tx == nil {
 		liveLog("preloaded engine missing - loading inline")
 		a.setPhase(phaseLoading)
-		if a.eng == nil {
-			a.eng = parakeet.New(a.cfg.ModelPath, a.cfg.Language)
+		a.mu.Lock()
+		eng := a.eng
+		a.mu.Unlock()
+		if eng == nil {
+			built, berr := a.buildEngine()
+			if berr != nil {
+				a.fail("engine: " + berr.Error())
+				return
+			}
+			eng = built
+			a.mu.Lock()
+			a.eng = eng
+			a.mu.Unlock()
 		}
-		loaded, err := a.eng.Load(context.Background())
+		loaded, err := eng.Load(context.Background())
 		if err != nil {
 			a.fail("engine: " + err.Error())
 			return
@@ -377,6 +405,7 @@ func (a *App) startSession(target, device string) {
 		a.mu.Lock()
 		a.tx = loaded
 		a.mu.Unlock()
+		tx = loaded
 	}
 
 	// 1. CAPTURE FIRST - instant.
@@ -435,10 +464,10 @@ func (a *App) startSession(target, device string) {
 			}
 		}
 	}()
-	// Build the live session directly (engine is warm).
+	// Build the live session directly over the warm transcriber.
 	var firstTick atomic.Bool // log the first preview latency once
 	tickLog := os.Getenv("STENO_TICK_LOG") != "0"
-	liveSess, err := a.eng.StartLive(live.Callbacks{
+	liveSess, err := live.Start(tx, 16000, live.Callbacks{
 		FloorMult: vadSensitivity(),
 		OnUpdate: func(snapshot string) {
 			if firstTick.CompareAndSwap(false, true) {

@@ -82,6 +82,9 @@ honored on the next load).
     "mode": "local",
     "dictation": "parakeet",
     "meetings": "parakeet",
+    "device": "auto",
+    "dictation_device": "auto",
+    "meetings_device": "auto",
     "parakeet_model_path": "/home/lochis/.local/share/steno/models/ggml-parakeet-tdt-0.6b-v3-q8_0.bin",
     "vad_sensitivity": 2.2
   },
@@ -96,6 +99,10 @@ honored on the next load).
   resident bar runs the in-process parakeet engine using
   `asr.parakeet_model_path`.
 - `asr.mode` - `local` today. `cloud` is a stub in the UI (coming soon).
+- `asr.dictation_device` / `asr.meetings_device` - per-module inference
+  backend (`auto`, `gpu` or `cpu`), selectable in **Settings > Dictation**
+  and **Settings > Meetings**. `auto` uses GPU when available and falls back
+  to CPU. `asr.device` is the fallback when a per-module value is empty.
 - `asr.vad_sensitivity` - adaptive VAD threshold multiplier (1 to 6, default
   2.2).
 - `meetings.microphone_device` - input source captured as `me` (empty =
@@ -123,9 +130,9 @@ stores a SQLite session row in `<data dir>/steno.db`, then runs final-pass
 Parakeet ASR (VAD spans, 10s windows with 1s overlap) into channel-labelled
 `segments`. Pick a specific output device in **Settings > Meetings**
 (`meetings.system_audio_device` in config, empty = follow system default).
-Meeting ASR runs in a separate `steno-asr-worker` process (GPU via Vulkan
-when available, CPU fallback otherwise), keeping the GUI process off
-Vulkan. Set `asr.device` to `auto`, `gpu`, or `cpu` in config.
+Meeting and dictation ASR run in a separate `steno-asr-worker` process
+(GPU via Vulkan when available, CPU fallback otherwise), keeping the GUI
+process off Vulkan. Choose `auto`, `gpu`, or `cpu` per module in Settings.
 
 The sidebar **Meetings** page records and saves meetings locally: Start
 meeting streams mic/system WAVs to disk while showing per-channel meters

@@ -211,7 +211,9 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   no shell), `asr.{mode,dictation,meetings,device,parakeet_model_path,
   vad_sensitivity}` (asr.mode shown as disabled stub "Cloud (coming
   soon)"; dictation/meetings both default parakeet, whispercpp valid for
-  comparison, asr.device auto|gpu|cpu default auto),
+  comparison, asr.device auto|gpu|cpu default auto as fallback,
+  asr.dictation_device + asr.meetings_device overrides; Settings >
+  Dictation / Meetings Device selects),
   `meetings.{microphone_device,system_audio_device}` (both
   empty = system defaults; Settings > Meetings pickers from `pactl -f json
   list sources` / `list sinks`, host + Flatpak),
@@ -355,7 +357,10 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   the model once, uses GPU when available with automatic CPU fallback,
   client `asrworker.Engine` falls back to in-process CPU `engine/parakeet`
   if the worker is missing or fails its handshake. `engines.BuildMeetings`
-  wraps the meetings engine with it; `asr.device` selects auto/gpu/cpu.
+  and `engines.BuildDictationASR` wrap their engines with it; per-module
+  `asr.dictation_device` / `asr.meetings_device` (fallback `asr.device`)
+  select auto/gpu/cpu. Resident panel uses generic steno.Engine +
+  live.Start; CPU setting stays in-process CPU.
 - `audio/sources*` - `DefaultSystemSource` (default sink `.monitor` via
   `pactl`, `pactl info` fallback), `SystemSources` (output sink list from
   `pactl -f json list sinks`), `MicrophoneSources` (input source list from
@@ -441,7 +446,9 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   signal - firing crashes GTK); fallback finish signal = 36 (RTMIN+2);
   `gtk_layer_init_for_window` on a realized window silently breaks mapping.
 - Vulkan parakeet inside the GTK/WebKit process segfaults `gtk_main` →
-  panel runs parakeet CPU-only; the parakeet-cli bridge keeps GPU.
+  GUI processes never load Vulkan: dictation/meetings run through
+  `steno-asr-worker` (GPU auto or CPU fallback) or in-process CPU; the
+  parakeet-cli bridge also stays out of process.
 - The user's `rg` config omits line numbers - always pass explicit flags.
 
 ## Build / run

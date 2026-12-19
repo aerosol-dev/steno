@@ -310,7 +310,9 @@ $('openBar').addEventListener('click', async () => {
 
 // ---------------- settings controls ----------------
 const dictModelSelect = makeSelect($('dictModelSelect'));
+const dictationDeviceSelect = makeSelect($('dictationDeviceSelect'));
 const microphoneSelect = makeSelect($('microphoneSelect'));
+const meetingsDeviceSelect = makeSelect($('meetingsDeviceSelect'));
 const systemAudioSelect = makeSelect($('systemAudioSelect'));
 const asrModeSelectRoot = $('asrModeSelect');
 // ASR mode is a stub control: Local works, Cloud shows as coming soon.
@@ -467,6 +469,11 @@ async function loadSettings() {
       (v.dictation.models || []).map((p) => ({ value: p, label: basename(p) })),
       currentModel
     );
+    dictationDeviceSelect.setOptions([
+      { value: 'auto', label: 'Auto' },
+      { value: 'gpu', label: 'GPU' },
+      { value: 'cpu', label: 'CPU' },
+    ], v.dictation.device || 'auto');
     const modelExists = !!v.dictation.modelExists;
     $('modelMissing').classList.toggle('hidden', modelExists);
     $('modelPresent').classList.toggle('hidden', !modelExists);
@@ -503,6 +510,11 @@ async function loadSettings() {
       audioOpts.push({ value: currentAudio, label: currentAudio + ' (unavailable)' });
     }
     systemAudioSelect.setOptions(audioOpts, currentAudio);
+    meetingsDeviceSelect.setOptions([
+      { value: 'auto', label: 'Auto' },
+      { value: 'gpu', label: 'GPU' },
+      { value: 'cpu', label: 'CPU' },
+    ], meetings.device || 'auto');
     $('micMutedByDefault').checked = !!meetings.micMutedByDefault;
     $('systemAudioHint').textContent = meetings.devicesError
       ? 'Could not list output devices (' + meetings.devicesError + '). Default follows the current output monitor.'
@@ -683,11 +695,12 @@ async function saveDictation() {
     const err = await window.go.main.App.SaveDictation({
       language: $('language').value.trim(),
       modelPath: dictModelSelect.getValue(),
+      device: dictationDeviceSelect.getValue(),
     });
     if (err) {
       setStatus($('dictationStatus'), err, 'err');
     } else {
-      setStatus($('dictationStatus'), 'saved (bar restarts on model or language change)', 'ok');
+      setStatus($('dictationStatus'), 'saved', 'ok');
     }
   } catch (e) {
     setStatus($('dictationStatus'), 'save failed: ' + e, 'err');
@@ -723,6 +736,7 @@ async function saveMeetings() {
       microphoneDevice: microphoneSelect.getValue(),
       systemAudioDevice: systemAudioSelect.getValue(),
       micMutedByDefault: $('micMutedByDefault').checked,
+      device: meetingsDeviceSelect.getValue(),
     });
     if (err) {
       setStatus($('meetingsStatus'), err, 'err');

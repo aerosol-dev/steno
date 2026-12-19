@@ -195,3 +195,31 @@ func TestAsrDeviceDefaultAndValidation(t *testing.T) {
 		t.Fatal("want error for invalid asr.device")
 	}
 }
+
+func TestAsrPerModuleDeviceOverrides(t *testing.T) {
+	cfg := Defaults()
+	if cfg.Asr.DictationBackend() != "auto" || cfg.Asr.MeetingsBackend() != "auto" {
+		t.Fatalf("defaults = %q/%q", cfg.Asr.DictationBackend(), cfg.Asr.MeetingsBackend())
+	}
+	cfg.Asr.Device = "cpu"
+	if cfg.Asr.DictationBackend() != "cpu" || cfg.Asr.MeetingsBackend() != "cpu" {
+		t.Fatalf("global fallback = %q/%q", cfg.Asr.DictationBackend(), cfg.Asr.MeetingsBackend())
+	}
+	cfg.Asr.DictationDevice = "gpu"
+	cfg.Asr.MeetingsDevice = "auto"
+	if err := cfg.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Asr.DictationBackend() != "gpu" || cfg.Asr.MeetingsBackend() != "auto" {
+		t.Fatalf("overrides = %q/%q", cfg.Asr.DictationBackend(), cfg.Asr.MeetingsBackend())
+	}
+	cfg.Asr.DictationDevice = "bad"
+	if err := cfg.Validate(); err == nil {
+		t.Fatal("want error for bad dictation_device")
+	}
+	cfg.Asr.DictationDevice = ""
+	cfg.Asr.MeetingsDevice = "bad"
+	if err := cfg.Validate(); err == nil {
+		t.Fatal("want error for bad meetings_device")
+	}
+}
