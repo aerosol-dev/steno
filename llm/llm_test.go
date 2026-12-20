@@ -3,10 +3,12 @@ package llm
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestClean(t *testing.T) {
@@ -97,5 +99,19 @@ func TestCompleteCustomPrompt(t *testing.T) {
 	got, err := Complete(context.Background(), srv.URL+"/v1", "m", "k", "sys prompt", "user prompt")
 	if err != nil || got != "custom answer" {
 		t.Fatalf("complete = %q err=%v", got, err)
+	}
+}
+
+func TestCompleteRespectsContextTimeout(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		time.Sleep(200 * time.Millisecond)
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"late"}}]}`))
+	}))
+	defer srv.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Millisecond)
+	defer cancel()
+	_, err := Complete(ctx, srv.URL+"/v1", "m", "k", "sys", "hello")
+	if err == nil || !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("want context deadline exceeded, got %v", err)
 	}
 }

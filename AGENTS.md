@@ -64,6 +64,16 @@ Work tracking rules:
 
 ## Status (2026-12-17, late)
 
+**Acceptance failure paths verified (2026-12-19)**: missing model and
+meeting retry keep failed status + audio, ASR worker failure falls back to
+CPU, LLM timeout and cleanup/notes failures preserve raw transcripts, stale
+completed-meeting WAVs are removed, and restart recovery marks leftover
+recording sessions failed with audio kept (tests in
+`panel/dashboard/meeting_failure_test.go`, `llm/llm_test.go`,
+`asrworker/engine_test.go`, `meetings/persist_test.go`). Meeting trial and
+saved detail/retry confirmed live. Full-day dictation and prompt tuning
+remain in `#13`.
+
 **Phase 2 (meetings) - capture, final-pass chunked Parakeet ASR, and
 dashboard persistence working.**
 `steno meet capture -duration 5s -title "Test"` records the mic (`me`) and

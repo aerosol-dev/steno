@@ -403,6 +403,32 @@ configured in Settings > Cleanup (URL, model, keyring key or `key_env`):
   `meetings/notes.go` with unit tests, generic chat completion in
   `llm.Complete`.
 
+## Failure-path acceptance checks (2026-12-19)
+
+Tested without touching live config, keyring or network providers:
+
+- **ASR worker failure**: missing worker path falls back to the in-process
+  CPU engine (`asrworker/engine_test.go`).
+- **Missing model**: `steno asr-check -model <missing>` exits 1 with
+  `model file missing`; `RetryMeetingTranscribe` leaves the meeting failed,
+  keeps its audio path and keeps the WAV file for retry.
+- **LLM failure / timeout**: `llm.Complete` honors the caller context
+  deadline; a failing cleanup/notes endpoint leaves the raw transcript
+  unchanged, saves no notes and returns `cleanup skipped, notes skipped`.
+- **Stale WAV cleanup**: completed meetings with leftover WAVs have the
+  files removed and audio paths cleared on startup recovery; successful
+  transcription removes session audio; failed sessions keep audio.
+- **Restart during recording**: startup recovery changes leftover
+  `recording` meetings to `failed`, derives duration from the WAV size and
+  leaves the audio available for retry.
+- **Meeting trial**: latest completed local meetings have notes saved and
+  audio paths cleared; retry transcription and saved detail were confirmed
+  live by the user.
+
+Regression tests: `panel/dashboard/meeting_failure_test.go`,
+`llm/llm_test.go`, `asrworker/engine_test.go`, `meetings/persist_test.go`.
+Full-day dictation trial and prompt tuning remain open in `#13`.
+
 ## Next in Phase 2
 
 1. **Ingest v2 client** + resumable queue and auto-school auth seam.
