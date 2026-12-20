@@ -144,6 +144,12 @@ result.
 | Sway/COSMIC Wayland | Global Shortcuts portal | Remote Desktop portal, then `wtype` if installed | Pending live run |
 | Unsupported session | Manual shortcut note | Portal/wtype fallback error | Expected clear error |
 
+Gated fake-portal tests exercise the D-Bus protocol flow without a desktop:
+`dbus-run-session -- env STENO_PORTAL_TEST=1 go test -p 1 ./internal/hotkey ./internal/portalinput`.
+They cover GlobalShortcuts request/session/Activated/Close flow, empty binding
+rejection, RemoteDesktop persistence token and permission denial, and
+NotifyKeyboardKeysym chord order.
+
 Checklist for each row:
 
 1. Open steno, Settings > Dictation. Confirm the environment/backend label.

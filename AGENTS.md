@@ -626,6 +626,7 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   `internal/clipboard`, `internal/x11`, `internal/portalinput`.
 - Tests use fake engines; never touch user config/network/keyring.
   `live/live_test.go` pins first-word latency, silence gate, overlap strip.
+  Gated portal protocol tests: `dbus-run-session -- env STENO_PORTAL_TEST=1 go test -p 1 ./internal/hotkey ./internal/portalinput`; backend and chord selection tests use fake binders/senders.
 
 ## Runtime deps & environment facts (Linux/Hyprland first-class)
 

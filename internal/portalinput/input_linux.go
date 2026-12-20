@@ -49,9 +49,15 @@ type remoteSession struct {
 	session dbus.ObjectPath
 }
 
-// ErrUnavailable means the Remote Desktop portal could not provide
-// keyboard input.
-var ErrUnavailable = errors.New("portalinput: unavailable")
+var (
+	// ErrUnavailable means the Remote Desktop portal could not provide
+	// keyboard input.
+	ErrUnavailable = errors.New("portalinput: unavailable")
+	// ErrPermDenied means the user denied or cancelled the portal permission
+	// dialog. Callers should not bypass it with a less restricted fallback.
+	ErrPermDenied = errors.New("portalinput: permission denied")
+	errCancelled  = errors.New("cancelled")
+)
 
 // SendPasteChord injects Ctrl+V (or Ctrl+Shift+V) through an approved
 // RemoteDesktop portal session. The first call may show the desktop's
@@ -181,6 +187,9 @@ func startSession() (*remoteSession, error) {
 	if _, err := portalRequest(ctx, conn, signals, rdIface+".SelectDevices", session, requestOptions(selectOpts)); err != nil {
 		closeSession(conn, session)
 		_ = conn.Close()
+		if errors.Is(err, errCancelled) {
+			return nil, fmt.Errorf("%w: SelectDevices cancelled", ErrPermDenied)
+		}
 		return nil, fmt.Errorf("%w: SelectDevices: %v", ErrUnavailable, err)
 	}
 	startRes, err := portalRequest(ctx, conn, signals, rdIface+".Start", session, "", map[string]dbus.Variant{
@@ -189,6 +198,9 @@ func startSession() (*remoteSession, error) {
 	if err != nil {
 		closeSession(conn, session)
 		_ = conn.Close()
+		if errors.Is(err, errCancelled) {
+			return nil, fmt.Errorf("%w: Start cancelled", ErrPermDenied)
+		}
 		return nil, fmt.Errorf("%w: Start: %v", ErrUnavailable, err)
 	}
 	devVar, hasDevices := startRes["devices"]
@@ -199,7 +211,7 @@ func startSession() (*remoteSession, error) {
 	if !hasDevices || !ok || dev&rdKeyboard == 0 {
 		closeSession(conn, session)
 		_ = conn.Close()
-		return nil, fmt.Errorf("%w: keyboard input permission was not granted", ErrUnavailable)
+		return nil, fmt.Errorf("%w: keyboard input permission was not granted", ErrPermDenied)
 	}
 	if tokVar, ok := startRes["restore_token"]; ok {
 		if tok, ok := tokVar.Value().(string); ok && tok != "" {
@@ -249,7 +261,7 @@ func decodeResponse(body []any) (map[string]dbus.Variant, error) {
 	switch code {
 	case 0:
 	case 1:
-		return nil, errors.New("cancelled")
+		return nil, errCancelled
 	default:
 		return nil, fmt.Errorf("portal response %d", code)
 	}

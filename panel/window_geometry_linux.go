@@ -43,6 +43,11 @@ static gboolean locate_bar_window_c(void)
         const gchar *title = gtk_window_get_title(win);
         if (title != NULL && strstr(title, "steno-live") != NULL) {
             g_steno_window = win;
+            // Ask the desktop not to focus the bar when it maps. Hyprland
+            // uses its no_focus rule; this covers X11 and other Wayland
+            // compositors that honor GTK focus hints.
+            gtk_window_set_accept_focus(win, FALSE);
+            gtk_window_set_focus_on_map(win, FALSE);
             g_list_free(list);
             return TRUE;
         }

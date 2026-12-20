@@ -14,7 +14,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/jezek/xgb"
 	"github.com/jezek/xgb/xproto"
@@ -207,28 +206,39 @@ func GrabShortcut(modTokens []string, key string, onTrigger func()) (func() erro
 
 	done := make(chan struct{})
 	var closeOnce sync.Once
-	var fired atomicBool
 	go func() {
+		var pressed bool
+		var haveRelease bool
+		var lastRelease uint32
 		for {
 			ev, err := c.WaitForEvent()
 			if err != nil || ev == nil {
 				return
 			}
-			if kp, ok := ev.(xproto.KeyPressEvent); ok {
-				if kp.Detail != keycode {
+			switch e := ev.(type) {
+			case xproto.KeyReleaseEvent:
+				if e.Detail == keycode {
+					pressed = false
+					haveRelease = true
+					lastRelease = uint32(e.Time)
+				}
+			case xproto.KeyPressEvent:
+				if e.Detail != keycode {
 					continue
 				}
-				state := kp.State &^ (xproto.ModMaskLock | xproto.ModMask2)
-				if state&mods != mods || fired.get() {
+				// X11 auto-repeat arrives as KeyRelease+KeyPress with the
+				// same timestamp. Ignore that repeat and a still-held key.
+				if pressed || (haveRelease && uint32(e.Time) == lastRelease) {
 					continue
 				}
+				state := e.State &^ (xproto.ModMaskLock | xproto.ModMask2)
+				if state&mods != mods {
+					continue
+				}
+				pressed = true
+				haveRelease = false
 				if onTrigger != nil {
-					fired.set(true)
-					go func() {
-						onTrigger()
-						time.Sleep(120 * time.Millisecond)
-						fired.set(false)
-					}()
+					go onTrigger()
 				}
 			}
 		}
@@ -245,23 +255,6 @@ func GrabShortcut(modTokens []string, key string, onTrigger func()) (func() erro
 		return nil
 	}
 	return closeFn, nil
-}
-
-type atomicBool struct {
-	mu sync.Mutex
-	v  bool
-}
-
-func (a *atomicBool) get() bool {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	return a.v
-}
-
-func (a *atomicBool) set(v bool) {
-	a.mu.Lock()
-	a.v = v
-	a.mu.Unlock()
 }
 
 func formatCombo(mods []string, key string) string {
@@ -399,10 +392,24 @@ func FocusWindow(addr string) error {
 	if err != nil || id == 0 {
 		return fmt.Errorf("x11: invalid window address %q", addr)
 	}
-	c, _, err := open()
+	c, root, err := open()
 	if err != nil {
 		return err
 	}
 	defer c.Close()
+	// Ask an EWMH window manager to activate the destination, then set
+	// input focus directly as the bare-X11/no-WM fallback.
+	activeAtom, err := internAtom(c, "_NET_ACTIVE_WINDOW")
+	if err == nil {
+		msg := xproto.ClientMessageEvent{
+			Format: 32,
+			Window: xproto.Window(id),
+			Type:   activeAtom,
+			Data:   xproto.ClientMessageDataUnionData32New([]uint32{1, 0, 0, 0, 0}),
+		}
+		_ = xproto.SendEvent(c, false, root,
+			xproto.EventMaskSubstructureRedirect|xproto.EventMaskSubstructureNotify,
+			string(msg.Bytes())).Check()
+	}
 	return xproto.SetInputFocusChecked(c, xproto.InputFocusPointerRoot, xproto.Window(id), 0).Check()
 }

@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"steno/internal/portalinput"
 )
 
 func TestChordTransport(t *testing.T) {
@@ -107,5 +109,19 @@ func TestRunChordSendersReportsAllFailures(t *testing.T) {
 		if !strings.Contains(err.Error(), want) {
 			t.Fatalf("error %q missing %q", err, want)
 		}
+	}
+}
+
+func TestRunChordSendersStopsOnPermissionDenied(t *testing.T) {
+	var called []string
+	err := runChordSenders(false, []chordSender{
+		fakeChordSender{name: "portal-remote-desktop", err: fatalChordError{err: portalinput.ErrPermDenied}, got: &called},
+		fakeChordSender{name: "wtype", got: &called},
+	})
+	if err == nil {
+		t.Fatal("expected permission error")
+	}
+	if len(called) != 1 || called[0] != "portal-remote-desktop" {
+		t.Fatalf("called = %v, want only portal", called)
 	}
 }

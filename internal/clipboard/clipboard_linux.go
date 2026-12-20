@@ -16,6 +16,7 @@ package clipboard
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -152,6 +153,13 @@ type chordFunc struct {
 	send func(bool) error
 }
 
+// fatalChordError stops transport fallback (for example when the user
+// explicitly denied the RemoteDesktop portal permission).
+type fatalChordError struct{ err error }
+
+func (e fatalChordError) Error() string { return e.err.Error() }
+func (e fatalChordError) Unwrap() error { return e.err }
+
 func (c chordFunc) Name() string             { return c.name }
 func (c chordFunc) Send(terminal bool) error { return c.send(terminal) }
 
@@ -164,6 +172,10 @@ func runChordSenders(terminal bool, senders []chordSender) error {
 		err := s.Send(terminal)
 		if err == nil {
 			return nil
+		}
+		var fatal fatalChordError
+		if errors.As(err, &fatal) {
+			return err
 		}
 		failures = append(failures, s.Name()+": "+err.Error())
 	}
@@ -181,7 +193,13 @@ func realChordSender(name string) chordSender {
 	case "x11-xtest":
 		return chordFunc{name: name, send: func(terminal bool) error { return x11.SendPasteChord(terminal) }}
 	case "portal-remote-desktop":
-		return chordFunc{name: name, send: func(terminal bool) error { return portalinput.SendPasteChord(terminal) }}
+		return chordFunc{name: name, send: func(terminal bool) error {
+			err := portalinput.SendPasteChord(terminal)
+			if errors.Is(err, portalinput.ErrPermDenied) {
+				return fatalChordError{err: err}
+			}
+			return err
+		}}
 	default:
 		return chordFunc{name: name, send: func(bool) error { return fmt.Errorf("unknown transport %q", name) }}
 	}

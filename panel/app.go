@@ -579,6 +579,16 @@ func (a *App) finalText(text string, startedAt time.Time, duration time.Duration
 		return
 	}
 
+	// On non-Hyprland desktops the bar may take focus when it maps. Hide it
+	// before the paste chord so the compositor restores focus to the
+	// destination first. Hyprland uses its no_focus window rule instead and
+	// keeps the bar visible through delivery.
+	if env := platform.Detect(); env.Desktop != "Hyprland" && a.ctx != nil {
+		runtime.WindowHide(a.ctx)
+		liveLog("bar hidden before paste (non-Hyprland focus handback)")
+		time.Sleep(120 * time.Millisecond)
+	}
+
 	// GRACE - non-negotiable: the finish hotkey may still be physically
 	// held, and a synthetic chord under held SUPER+SHIFT fires compositor
 	// binds per keystroke (that logged the user out once). 700ms lets the

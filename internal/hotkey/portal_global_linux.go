@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"reflect"
 	"strings"
 	"sync"
 
@@ -67,6 +68,9 @@ func (b *portalBinding) listen(onTrigger func()) {
 				return
 			}
 			if sig.Name != portalGsIface+".Activated" || len(sig.Body) < 2 {
+				continue
+			}
+			if !sameSession(sig.Body[0], b.session) {
 				continue
 			}
 			id, _ := sig.Body[1].(string)
@@ -197,6 +201,63 @@ func decodePortalResponse(body []any) (map[string]dbus.Variant, error) {
 	return results, nil
 }
 
+func sameSession(v any, want dbus.ObjectPath) bool {
+	switch x := v.(type) {
+	case dbus.ObjectPath:
+		return x == want
+	case string:
+		return dbus.ObjectPath(x) == want
+	default:
+		return false
+	}
+}
+
+func portalShortcutBound(results map[string]dbus.Variant, id string) bool {
+	v, ok := results["shortcuts"]
+	if !ok {
+		return false
+	}
+	return hasShortcutID(reflect.ValueOf(v.Value()), id)
+}
+
+func hasShortcutID(rv reflect.Value, id string) bool {
+	if !rv.IsValid() {
+		return false
+	}
+	if rv.Kind() == reflect.Interface {
+		if rv.IsNil() {
+			return false
+		}
+		return hasShortcutID(rv.Elem(), id)
+	}
+	if rv.Kind() != reflect.Slice && rv.Kind() != reflect.Array {
+		return false
+	}
+	for i := 0; i < rv.Len(); i++ {
+		item := rv.Index(i)
+		if item.Kind() == reflect.Interface && !item.IsNil() {
+			item = item.Elem()
+		}
+		switch item.Kind() {
+		case reflect.Struct:
+			if item.NumField() > 0 && item.Field(0).Kind() == reflect.String && item.Field(0).String() == id {
+				return true
+			}
+		case reflect.Slice, reflect.Array:
+			if item.Len() > 0 {
+				first := item.Index(0)
+				if first.Kind() == reflect.Interface && !first.IsNil() {
+					first = first.Elem()
+				}
+				if first.Kind() == reflect.String && first.String() == id {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
 func bindPortalGlobalShortcut(ctx context.Context, p Parsed, onTrigger func()) (Binding, error) {
 	if ctx == nil {
 		ctx = context.Background()
@@ -261,11 +322,17 @@ func bindPortalGlobalShortcut(ctx context.Context, p Parsed, onTrigger func()) (
 	bindOpts := map[string]dbus.Variant{
 		"handle_token": dbus.MakeVariant(newPortalToken("req")),
 	}
-	if _, err := portalRequest(ctx, conn, signals, portalGsIface+".BindShortcuts",
-		session, shortcuts, "", bindOpts); err != nil {
+	bindRes, err := portalRequest(ctx, conn, signals, portalGsIface+".BindShortcuts",
+		session, shortcuts, "", bindOpts)
+	if err != nil {
 		_ = conn.Object(portalDest, session).Call(portalSessIface+".Close", 0).Err
 		_ = conn.Close()
 		return nil, fmt.Errorf("GlobalShortcuts BindShortcuts: %w", err)
+	}
+	if !portalShortcutBound(bindRes, shortcutID) {
+		_ = conn.Object(portalDest, session).Call(portalSessIface+".Close", 0).Err
+		_ = conn.Close()
+		return nil, errors.New("GlobalShortcuts BindShortcuts bound no shortcut")
 	}
 
 	b := &portalBinding{
