@@ -176,6 +176,13 @@ So silence gaps never reach the model in the final pass either.
 | `STENO_GRACE_MS=<int>` | panel env | delivery grace before the paste chord (default 200 ms) |
 | `STENO_PORTAL_HOTKEY=1` | panel env | try the dormant GlobalShortcuts portal hotkey (needs Hyprland-Lua `global` dispatcher - not on 0.57.2) |
 
+Focus diagnostics are always logged: `focus before show`, `focus after show`,
+`focus after show +50ms`/`+150ms` (fallback restore check), `focus before
+paste`, `focus after hide` and `focus after hide +80ms`, with `class` and
+`addr`. `no_focus = true` on the `steno-live` Hyprland window rule keeps the
+destination focused; `focus restore -> <addr>` appears only if a compositor
+ignored the rule and the fallback handback ran.
+
 `live.log` (`$XDG_RUNTIME_DIR/steno/live.log`) lines to know:
 
 ```
@@ -186,6 +193,7 @@ tick +Xms: "..."                            - every subsequent snapshot (STENO_T
 finish signal, recording lasted Xs, N bytes fed
 saved diagnostic audio: ...                 - when STENO_SAVE_AUDIO=1
 final transcript: N chars: "..."
+focus before paste: class="kitty" addr=0x...
 delivered ok (chord terminal=false)
 ```
 

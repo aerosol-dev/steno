@@ -22,6 +22,11 @@ const (
 	beginMarker = "-- [steno:begin] managed by `steno hotkey --install`"
 	endMarker   = "-- [steno:end]"
 
+	// dictationBarRule maps the resident bar above other windows without
+	// taking keyboard focus. Hiding a focused bar makes Hyprland restore
+	// focus, which showed up as a destination border flicker around paste.
+	dictationBarRule = `hl.window_rule({ match = { class = "steno-live" }, float = true, pin = true, no_focus = true })`
+
 	autoBeginMarker = "-- [steno:autostart:begin] managed by `steno hotkey --install`"
 	autoEndMarker   = "-- [steno:autostart:end]"
 )
@@ -113,10 +118,12 @@ func Install(bindsPath, autostartPath, exe string, p Parsed) (string, error) {
 	// any legacy static steno bind from older installs.
 	_ = p
 	block := beginMarker + "\n" +
+		// no_focus keeps the destination window focused while the resident
+		// bar maps and hides, avoiding a focus-border flicker on dictation.
 		// no size rule: Hyprland re-enforces size rules on every client
 		// resize request - it would pin the bar and block expand/collapse.
-		// Initial geometry comes from the app (440x54).
-		"hl.window_rule({ match = { class = \"steno-live\" }, float = true, pin = true })\n" +
+		// Initial geometry comes from the app (460x54).
+		dictationBarRule + "\n" +
 		// No size rule: Hyprland re-enforces size rules on client resize
 		// requests, which would pin the app and block maximize/fullscreen.
 		"hl.window_rule({ match = { class = \"steno-dashboard\" }, float = true })\n" +

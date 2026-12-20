@@ -118,7 +118,7 @@ app is running: `steno record` sends `livecontrol.SendToggle` over
 `$XDG_RUNTIME_DIR/steno/live.sock`, and does nothing when the app is not
 running. The Hyprland autostart block is retired (installer strips legacy
 copies). steno-live.desktop is hidden as a portal helper inside Flatpak,
-steno.svg is the icon, bar window rule float+pin.
+steno.svg is the icon, bar window rule float+pin+no_focus.
 
 - **Live preview** (shared `live/`): ticks 200ms, min-new 0.15s, stable-2
   commit, word-by-word UI reveal. VAD is ADAPTIVE: threshold =
@@ -370,9 +370,14 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   `Listen`/`Call`, commands `status`, `set-mic-muted`, `stop`,
   `show-dashboard`; pure state/socket tests.
 - `panel/` - Wails (v2, webkit2gtk-4.1 `webkit2_41` tag) overlay app:
-  `app.go` state machine + socket command handler, `layershell_linux.go`
-  (dormant), `frontend/dist/` (vanilla HTML/CSS/JS: word-by-word reveal,
-  scrollable transcript, real RMS waveform via `level` events).
+  `app.go` state machine + socket command handler, `focus.go` active-window
+  diagnostics around show/hide/paste and fallback target handback,
+  `layershell_linux.go` (dormant), `frontend/dist/` (vanilla HTML/CSS/JS:
+  word-by-word reveal, scrollable transcript, real RMS waveform via `level`
+  events). Hyprland `steno-live` rule adds `no_focus = true` so the resident
+  bar never steals destination focus when it maps or hides; if focus still
+  lands on `steno-live`, the app restores the pre-show target address once
+  (never overriding a user focus change to another app).
 - `panel/meetbar/` - the `steno-meetbar` Wails window: compact 620x96
   floating bar, frontend `frontend/dist/` (recording timer, meters, mute,
   Stop & save, Open dashboard, close), thin Wails methods over

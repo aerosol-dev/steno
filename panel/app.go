@@ -42,7 +42,6 @@ import (
 	"steno/livecontrol"
 	"steno/llm"
 	"steno/model"
-	"steno/paste"
 	"steno/secrets"
 	"steno/store"
 )
@@ -423,13 +422,19 @@ func (a *App) startSession(target, device string) {
 	}
 
 	// Show the bar now that capture is live. The window was already
-	// positioned at startup; hide again in endSession when idle.
+	// positioned at startup; hide again in endSession when idle. The
+	// Hyprland no_focus rule keeps the destination focused; the snapshot
+	// and delayed restore are a fallback for compositors that ignore it.
 	if a.ctx != nil {
+		active := a.logFocusedWindow("before show")
+		showTarget := captureFocusTarget(target, active)
 		runtime.WindowShow(a.ctx)
+		a.logFocusedWindow("after show")
+		if showTarget.Address != "" {
+			go a.restoreStolenFocus(showTarget)
+		}
 	}
 	liveLog("capture started, target=%q (+%v)", target, time.Since(t0).Round(time.Millisecond))
-
-	_ = target
 	// 3. Live session over the warm transcriber; feed loop buffers chunks
 	// until the session exists so not a byte is lost.
 	var pendingMu sync.Mutex
@@ -615,8 +620,8 @@ func (a *App) finalText(text string, startedAt time.Time, duration time.Duration
 	// chord release; TUNING: revisit after real use - likely can lower.
 	time.Sleep(graceDuration())
 
-	class, _, _ := paste.FocusedWindow()
-	term := clipboard.IsTerminalClass(class)
+	focus := a.logFocusedWindow("before paste")
+	term := clipboard.IsTerminalClass(focus.Class)
 	if err := clipboard.SendPasteChord(term); err != nil {
 		a.fail("paste: " + err.Error() + " - transcript is on your clipboard")
 		return
@@ -641,6 +646,11 @@ func (a *App) endSession() {
 	a.mu.Unlock()
 	if a.ctx != nil {
 		runtime.WindowHide(a.ctx)
+		a.logFocusedWindow("after hide")
+		go func() {
+			time.Sleep(80 * time.Millisecond)
+			a.logFocusedWindow("after hide +80ms")
+		}()
 	}
 	a.setPhase(phaseIdle)
 	liveLog("session ended, idle (bar hidden)")

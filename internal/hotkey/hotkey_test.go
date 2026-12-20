@@ -1,6 +1,9 @@
 package hotkey
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestParse(t *testing.T) {
 	tests := []struct {
@@ -45,5 +48,16 @@ func TestBindLine(t *testing.T) {
 	want := `hl.bind("SUPER + SHIFT + D", hl.dsp.exec_cmd("/mnt/dev/Repos/steno/bin/steno record"), { description = "steno dictation" })`
 	if line != want {
 		t.Errorf("BindLine =\n%s\nwant\n%s", line, want)
+	}
+}
+
+func TestDictationBarRuleSuppressesFocus(t *testing.T) {
+	if !strings.Contains(dictationBarRule, `match = { class = "steno-live" }`) {
+		t.Fatalf("rule does not match steno-live: %s", dictationBarRule)
+	}
+	for _, want := range []string{"float = true", "pin = true", "no_focus = true"} {
+		if !strings.Contains(dictationBarRule, want) {
+			t.Fatalf("rule missing %q: %s", want, dictationBarRule)
+		}
 	}
 }
