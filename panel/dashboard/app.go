@@ -31,6 +31,7 @@ import (
 	"steno/meetings"
 	"steno/model"
 	"steno/notify"
+	"steno/panel/bar"
 	"steno/platform"
 	"steno/secrets"
 	"steno/store"
@@ -314,6 +315,24 @@ func restartResident() {
 		}
 	}
 	_ = startResident()
+}
+
+// ResetBarPosition returns the dictation bar to the top center of its
+// monitor. The resident handles the move when running; otherwise the saved
+// position is cleared so the next bar start uses the default.
+func (a *App) ResetBarPosition() string {
+	if residentRunning() {
+		if err := livecontrol.SendResetPosition(); err == nil {
+			return ""
+		}
+	}
+	if err := bar.ResetPositionFile(); err != nil {
+		return err.Error()
+	}
+	if residentRunning() {
+		go restartResident()
+	}
+	return ""
 }
 
 // OpenDictationBar starts a dictation session from the dashboard (same

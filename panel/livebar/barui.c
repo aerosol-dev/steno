@@ -3,11 +3,18 @@
 #include <gtk/gtk.h>
 #include <gtk-layer-shell.h>
 #include <math.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 extern void goBarUIQuit(void);
+extern long long goBarUICursorPos(void);
+extern int goBarUIMovePlain(int x, int y);
+extern void goBarUISavePosition(int x, int y);
+extern void goBarUIHover(void);
+extern void goBarUIDragStart(void);
+extern void goBarUIDragEnd(void);
 
 enum {
     BAR_WIDTH = 460,
@@ -15,6 +22,7 @@ enum {
     BAR_MAX_HEIGHT = 280,
     BAR_TOP_ROW = 52,
     BAR_TEXT_WIDTH = 428,
+    BAR_TOP_MARGIN = 10,
 };
 
 enum {
@@ -47,6 +55,7 @@ typedef struct {
 static GtkWidget *g_window = NULL;
 static GtkWidget *g_root = NULL;
 static GtkWidget *g_toprow = NULL;
+static GtkWidget *g_drag_handle = NULL;
 static GtkWidget *g_dot = NULL;
 static GtkWidget *g_phase_label = NULL;
 static GtkWidget *g_wave = NULL;
@@ -63,6 +72,14 @@ static GtkTextTag *g_tag_error = NULL;
 static int g_phase = PHASE_IDLE;
 static int g_use_layer = 0;
 static int g_height = BAR_MIN_HEIGHT;
+static int g_bar_x = 0;
+static int g_bar_y = BAR_TOP_MARGIN;
+static int g_monitor_index = 0;
+static int g_layer_monitor_index = -1;
+static int g_dragging = 0;
+static int g_drag_offset_x = 0;
+static int g_drag_offset_y = 0;
+static int g_allocated_height = 0;
 static int g_elapsed = 0;
 static double g_level = 0.0;
 static double g_bars[8];
@@ -79,6 +96,204 @@ static const char *PHASE_LABELS[] = {
 
 static void update_placeholder(void);
 static void update_height(void);
+static void apply_bar_position(void);
+
+#define CURSOR_UNAVAILABLE (-9223372036854775807LL - 1)
+
+static int cursor_packed(double *x, double *y) {
+    long long packed = goBarUICursorPos();
+    if (packed == CURSOR_UNAVAILABLE) return 0;
+    uint64_t u = (uint64_t)packed;
+    int32_t ix = (int32_t)(u >> 32);
+    int32_t iy = (int32_t)(u & 0xffffffffULL);
+    *x = (double)ix;
+    *y = (double)iy;
+    return 1;
+}
+
+static int event_pointer_global(GdkEvent *event, double *x, double *y) {
+    if (cursor_packed(x, y)) return 1;
+    if (event && gdk_event_get_root_coords(event, x, y) && isfinite(*x) && isfinite(*y)) return 1;
+    return 0;
+}
+
+static int monitor_count(void) {
+    GdkDisplay *display = gdk_display_get_default();
+    if (!display) return 1;
+    int n = gdk_display_get_n_monitors(display);
+    return n > 0 ? n : 1;
+}
+
+static void monitor_geometry(int idx, GdkRectangle *out) {
+    memset(out, 0, sizeof(*out));
+    out->width = 1920;
+    out->height = 1080;
+    GdkDisplay *display = gdk_display_get_default();
+    if (!display) return;
+    int n = gdk_display_get_n_monitors(display);
+    if (n <= 0) return;
+    if (idx < 0 || idx >= n) idx = 0;
+    GdkMonitor *mon = gdk_display_get_monitor(display, idx);
+    if (!mon) return;
+    gdk_monitor_get_geometry(mon, out);
+    if (out->width <= 0 || out->height <= 0) {
+        out->width = 1920;
+        out->height = 1080;
+    }
+}
+
+static int monitor_containing(int x, int y) {
+    int n = monitor_count();
+    for (int i = 0; i < n; i++) {
+        GdkRectangle r;
+        monitor_geometry(i, &r);
+        if (x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height) return i;
+    }
+    return -1;
+}
+
+static int monitor_nearest(int x, int y) {
+    int n = monitor_count();
+    int best = 0;
+    long long best_d = -1;
+    for (int i = 0; i < n; i++) {
+        GdkRectangle r;
+        monitor_geometry(i, &r);
+        long long dx = 0, dy = 0;
+        if (x < r.x) dx = r.x - x;
+        else if (x >= r.x + r.width) dx = x - (r.x + r.width - 1);
+        if (y < r.y) dy = r.y - y;
+        else if (y >= r.y + r.height) dy = y - (r.y + r.height - 1);
+        long long d = dx * dx + dy * dy;
+        if (best_d < 0 || d < best_d) {
+            best_d = d;
+            best = i;
+        }
+    }
+    return best;
+}
+
+static int default_monitor_index(void) {
+    double px = 0, py = 0;
+    if (cursor_packed(&px, &py)) {
+        int idx = monitor_containing((int)llround(px), (int)llround(py));
+        if (idx >= 0) return idx;
+    }
+    GdkDisplay *display = gdk_display_get_default();
+    if (display) {
+        GdkSeat *seat = gdk_display_get_default_seat(display);
+        GdkDevice *pointer = seat ? gdk_seat_get_pointer(seat) : NULL;
+        if (pointer) {
+            int gx = 0, gy = 0;
+            gdk_device_get_position(pointer, NULL, &gx, &gy);
+            int idx = monitor_containing(gx, gy);
+            if (idx >= 0) return idx;
+        }
+        GdkMonitor *primary = gdk_display_get_primary_monitor(display);
+        if (primary) {
+            int n = gdk_display_get_n_monitors(display);
+            for (int i = 0; i < n; i++) {
+                if (gdk_display_get_monitor(display, i) == primary) return i;
+            }
+        }
+    }
+    return 0;
+}
+
+static void ensure_monitor_index(void) {
+    int n = monitor_count();
+    if (g_monitor_index < 0 || g_monitor_index >= n) g_monitor_index = default_monitor_index();
+}
+
+static int bar_height_for_clamp(void) {
+    int h = g_height;
+    if (g_allocated_height > h) h = g_allocated_height;
+    if (h < BAR_MIN_HEIGHT) h = BAR_MIN_HEIGHT;
+    return h;
+}
+
+static void clamp_bar_position(void) {
+    ensure_monitor_index();
+    GdkRectangle r;
+    monitor_geometry(g_monitor_index, &r);
+    int max_x = r.x + r.width - BAR_WIDTH;
+    int max_y = r.y + r.height - bar_height_for_clamp();
+    if (max_x < r.x) max_x = r.x;
+    if (max_y < r.y) max_y = r.y;
+    if (g_bar_x < r.x) g_bar_x = r.x;
+    if (g_bar_x > max_x) g_bar_x = max_x;
+    if (g_bar_y < r.y) g_bar_y = r.y;
+    if (g_bar_y > max_y) g_bar_y = max_y;
+}
+
+static void default_bar_position(int idx) {
+    int n = monitor_count();
+    if (idx < 0 || idx >= n) idx = default_monitor_index();
+    g_monitor_index = idx;
+    GdkRectangle r;
+    monitor_geometry(idx, &r);
+    g_bar_x = r.x + (r.width - BAR_WIDTH) / 2;
+    if (g_bar_x < r.x) g_bar_x = r.x;
+    g_bar_y = r.y + BAR_TOP_MARGIN;
+    clamp_bar_position();
+}
+
+static void init_bar_position(int has_pos, int sx, int sy) {
+    g_height = BAR_MIN_HEIGHT;
+    int def = default_monitor_index();
+    if (!has_pos) {
+        default_bar_position(def);
+        return;
+    }
+    int idx = monitor_containing(sx, sy);
+    if (idx < 0) {
+        /* Monitor layout changed or the saved monitor is gone. */
+        default_bar_position(def);
+        return;
+    }
+    g_monitor_index = idx;
+    g_bar_x = sx;
+    g_bar_y = sy;
+    clamp_bar_position();
+}
+
+static void apply_bar_position(void) {
+    if (!g_window) return;
+    clamp_bar_position();
+    if (g_use_layer) {
+        GdkDisplay *display = gdk_display_get_default();
+        GdkMonitor *mon = display ? gdk_display_get_monitor(display, g_monitor_index) : NULL;
+        if (mon && g_layer_monitor_index != g_monitor_index) {
+            gtk_layer_set_monitor(GTK_WINDOW(g_window), mon);
+            g_layer_monitor_index = g_monitor_index;
+        }
+        GdkRectangle r;
+        monitor_geometry(g_monitor_index, &r);
+        gtk_layer_set_anchor(GTK_WINDOW(g_window), GTK_LAYER_SHELL_EDGE_TOP, TRUE);
+        gtk_layer_set_anchor(GTK_WINDOW(g_window), GTK_LAYER_SHELL_EDGE_LEFT, TRUE);
+        gtk_layer_set_anchor(GTK_WINDOW(g_window), GTK_LAYER_SHELL_EDGE_RIGHT, FALSE);
+        gtk_layer_set_anchor(GTK_WINDOW(g_window), GTK_LAYER_SHELL_EDGE_BOTTOM, FALSE);
+        int left = g_bar_x - r.x;
+        int top = g_bar_y - r.y;
+        if (left < 0) left = 0;
+        if (top < 0) top = 0;
+        gtk_layer_set_margin(GTK_WINDOW(g_window), GTK_LAYER_SHELL_EDGE_LEFT, left);
+        gtk_layer_set_margin(GTK_WINDOW(g_window), GTK_LAYER_SHELL_EDGE_TOP, top);
+        return;
+    }
+    if (goBarUIMovePlain(g_bar_x, g_bar_y)) return;
+    gtk_window_move(GTK_WINDOW(g_window), g_bar_x, g_bar_y);
+}
+
+static void set_widget_cursor(GtkWidget *w, const char *name) {
+    if (!w) return;
+    GdkWindow *win = gtk_widget_get_window(w);
+    if (!win) return;
+    GdkCursor *cursor = gdk_cursor_new_from_name(gdk_window_get_display(win), name);
+    if (!cursor) return;
+    gdk_window_set_cursor(win, cursor);
+    g_object_unref(cursor);
+}
 
 static void css_add_class(GtkWidget *w, const char *cls, gboolean on) {
     if (!w) return;
@@ -141,6 +356,7 @@ static void update_height(void) {
     g_height = desired;
     gtk_widget_set_size_request(GTK_WIDGET(g_window), BAR_WIDTH, g_height);
     gtk_window_resize(GTK_WINDOW(g_window), BAR_WIDTH, g_height);
+    apply_bar_position();
 }
 
 static gboolean scroll_to_bottom_idle(gpointer data) {
@@ -398,12 +614,75 @@ static gboolean tick_cb(gpointer data) {
     return G_SOURCE_CONTINUE;
 }
 
+static gboolean apply_position_idle(gpointer data) {
+    (void)data;
+    apply_bar_position();
+    return G_SOURCE_REMOVE;
+}
+
+static gboolean apply_position_timeout_cb(gpointer data) {
+    (void)data;
+    apply_bar_position();
+    return G_SOURCE_REMOVE;
+}
+
+static gboolean clamp_idle_cb(gpointer data) {
+    (void)data;
+    if (!g_window) return G_SOURCE_REMOVE;
+    int ox = g_bar_x, oy = g_bar_y;
+    clamp_bar_position();
+    if (g_bar_x != ox || g_bar_y != oy) apply_bar_position();
+    return G_SOURCE_REMOVE;
+}
+
+static void window_size_allocate_cb(GtkWidget *widget, GdkRectangle *alloc, gpointer data) {
+    (void)widget;
+    (void)data;
+    if (!alloc || alloc->height <= 0) return;
+    if (alloc->height == g_allocated_height) return;
+    g_allocated_height = alloc->height;
+    g_idle_add(clamp_idle_cb, NULL);
+}
+
+static gboolean reclamp_idle(gpointer data) {
+    (void)data;
+    if (!g_window) return G_SOURCE_REMOVE;
+    int n = monitor_count();
+    if (g_monitor_index < 0 || g_monitor_index >= n) {
+        default_bar_position(default_monitor_index());
+    } else {
+        clamp_bar_position();
+    }
+    apply_bar_position();
+    return G_SOURCE_REMOVE;
+}
+
+static void monitor_changed_cb(GdkDisplay *display, GdkMonitor *monitor, gpointer data) {
+    (void)display;
+    (void)monitor;
+    (void)data;
+    g_idle_add(reclamp_idle, NULL);
+}
+
+static gboolean map_event_cb(GtkWidget *widget, GdkEvent *event, gpointer data) {
+    (void)widget;
+    (void)event;
+    (void)data;
+    g_idle_add(apply_position_idle, NULL);
+    g_timeout_add(60, apply_position_timeout_cb, NULL);
+    g_timeout_add(220, apply_position_timeout_cb, NULL);
+    return FALSE;
+}
+
 static gboolean show_idle(gpointer data) {
     (void)data;
     if (!g_window) return G_SOURCE_REMOVE;
     gtk_widget_show_all(g_window);
     update_placeholder();
     update_height();
+    apply_bar_position();
+    g_timeout_add(60, apply_position_timeout_cb, NULL);
+    g_timeout_add(220, apply_position_timeout_cb, NULL);
     return G_SOURCE_REMOVE;
 }
 
@@ -423,6 +702,101 @@ static void close_clicked(GtkButton *button, gpointer data) {
     (void)button;
     (void)data;
     goBarUIQuit();
+}
+
+static gboolean drag_handle_draw_cb(GtkWidget *widget, cairo_t *cr, gpointer data) {
+    (void)data;
+    int w = gtk_widget_get_allocated_width(widget);
+    int h = gtk_widget_get_allocated_height(widget);
+    double cx = w / 2.0;
+    double cy = h / 2.0;
+    double alpha = g_dragging ? 0.75 : 0.38;
+    cairo_set_source_rgba(cr, 0.745, 0.780, 0.824, alpha);
+    for (int col = -1; col <= 1; col += 2) {
+        for (int row = -1; row <= 1; row++) {
+            cairo_arc(cr, cx + col * 2.2, cy + row * 5.0, 1.25, 0, 2 * G_PI);
+            cairo_fill(cr);
+        }
+    }
+    return TRUE;
+}
+
+static void drag_handle_realize_cb(GtkWidget *widget, gpointer data) {
+    (void)data;
+    set_widget_cursor(widget, "grab");
+}
+
+static gboolean drag_button_press_cb(GtkWidget *widget, GdkEventButton *event, gpointer data) {
+    (void)widget;
+    (void)data;
+    if (event->button != 1 || g_dragging) return FALSE;
+    double px = 0, py = 0;
+    if (!event_pointer_global((GdkEvent *)event, &px, &py)) {
+        px = g_bar_x + event->x;
+        py = g_bar_y + event->y;
+    }
+    g_drag_offset_x = (int)llround(px) - g_bar_x;
+    g_drag_offset_y = (int)llround(py) - g_bar_y;
+    g_dragging = 1;
+    goBarUIDragStart();
+    set_widget_cursor(g_drag_handle, "grabbing");
+    set_widget_cursor(g_window, "grabbing");
+    if (g_drag_handle) gtk_widget_queue_draw(g_drag_handle);
+    return TRUE;
+}
+
+static gboolean drag_motion_cb(GtkWidget *widget, GdkEventMotion *event, gpointer data) {
+    (void)widget;
+    (void)data;
+    if (!g_dragging) return FALSE;
+    double px = 0, py = 0;
+    if (!event_pointer_global((GdkEvent *)event, &px, &py)) return FALSE;
+    int cx = (int)llround(px);
+    int cy = (int)llround(py);
+    int x = cx - g_drag_offset_x;
+    int y = cy - g_drag_offset_y;
+    int mon = monitor_containing(cx, cy);
+    if (mon < 0) mon = monitor_nearest(cx, cy);
+    g_monitor_index = mon;
+    g_bar_x = x;
+    g_bar_y = y;
+    clamp_bar_position();
+    apply_bar_position();
+    return TRUE;
+}
+
+static gboolean drag_button_release_cb(GtkWidget *widget, GdkEventButton *event, gpointer data) {
+    (void)widget;
+    (void)data;
+    if (!g_dragging || event->button != 1) return FALSE;
+    g_dragging = 0;
+    clamp_bar_position();
+    apply_bar_position();
+    goBarUISavePosition(g_bar_x, g_bar_y);
+    goBarUIDragEnd();
+    set_widget_cursor(g_drag_handle, "grab");
+    set_widget_cursor(g_window, "default");
+    if (g_drag_handle) gtk_widget_queue_draw(g_drag_handle);
+    return TRUE;
+}
+
+static gboolean drag_enter_cb(GtkWidget *widget, GdkEventCrossing *event, gpointer data) {
+    (void)widget;
+    (void)event;
+    (void)data;
+    goBarUIHover();
+    return FALSE;
+}
+
+static gboolean reset_position_idle(gpointer data) {
+    (void)data;
+    if (!g_window) return G_SOURCE_REMOVE;
+    int idx = g_monitor_index;
+    if (idx < 0 || idx >= monitor_count()) idx = default_monitor_index();
+    default_bar_position(idx);
+    apply_bar_position();
+    goBarUISavePosition(g_bar_x, g_bar_y);
+    return G_SOURCE_REMOVE;
 }
 
 static void add_css(void) {
@@ -451,7 +825,7 @@ static void add_css(void) {
     g_object_unref(css);
 }
 
-int barui_init(int mode) {
+int barui_init(int mode, int initial_x, int initial_y, int has_position) {
     if (!gtk_init_check(NULL, NULL)) {
         fprintf(stderr, "barui: gtk_init_check failed (no display?)\n");
         return 2;
@@ -480,6 +854,7 @@ int barui_init(int mode) {
         supported ? gtk_layer_get_protocol_version() : 0);
     fflush(stdout);
 
+    init_bar_position(has_position, initial_x, initial_y);
     add_css();
     g_window = gtk_window_new(GTK_WINDOW_TOPLEVEL);
     gtk_window_set_title(GTK_WINDOW(g_window), "steno-live");
@@ -488,27 +863,24 @@ int barui_init(int mode) {
     gtk_window_set_accept_focus(GTK_WINDOW(g_window), FALSE);
     gtk_window_set_focus_on_map(GTK_WINDOW(g_window), FALSE);
     gtk_window_set_keep_above(GTK_WINDOW(g_window), TRUE);
+    gtk_widget_add_events(g_window,
+        GDK_ENTER_NOTIFY_MASK | GDK_LEAVE_NOTIFY_MASK |
+        GDK_POINTER_MOTION_MASK | GDK_BUTTON_PRESS_MASK | GDK_BUTTON_RELEASE_MASK);
 
     if (g_use_layer) {
         gtk_layer_init_for_window(GTK_WINDOW(g_window));
         gtk_layer_set_namespace(GTK_WINDOW(g_window), "steno");
         gtk_layer_set_layer(GTK_WINDOW(g_window), GTK_LAYER_SHELL_LAYER_OVERLAY);
-        gtk_layer_set_anchor(GTK_WINDOW(g_window), GTK_LAYER_SHELL_EDGE_TOP, TRUE);
-        gtk_layer_set_margin(GTK_WINDOW(g_window), GTK_LAYER_SHELL_EDGE_TOP, 10);
         gtk_layer_set_keyboard_mode(GTK_WINDOW(g_window), GTK_LAYER_SHELL_KEYBOARD_MODE_NONE);
-        gtk_layer_set_exclusive_zone(GTK_WINDOW(g_window), 0);
-    } else {
-        int w = 1920;
-        GdkDisplay *display = gdk_display_get_default();
-        if (display) {
-            GdkMonitor *mon = gdk_display_get_primary_monitor(display);
-            if (mon) {
-                GdkRectangle geom;
-                gdk_monitor_get_geometry(mon, &geom);
-                if (geom.width > 0) w = geom.width;
-            }
-        }
-        gtk_window_move(GTK_WINDOW(g_window), (w - BAR_WIDTH) / 2, 10);
+        gtk_layer_set_exclusive_zone(GTK_WINDOW(g_window), -1);
+    }
+    g_signal_connect(g_window, "map-event", G_CALLBACK(map_event_cb), NULL);
+    g_signal_connect(g_window, "size-allocate", G_CALLBACK(window_size_allocate_cb), NULL);
+    g_signal_connect(g_window, "enter-notify-event", G_CALLBACK(drag_enter_cb), NULL);
+    GdkDisplay *display = gdk_display_get_default();
+    if (display) {
+        g_signal_connect(display, "monitor-added", G_CALLBACK(monitor_changed_cb), NULL);
+        g_signal_connect(display, "monitor-removed", G_CALLBACK(monitor_changed_cb), NULL);
     }
 
     g_root = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
@@ -518,6 +890,20 @@ int barui_init(int mode) {
     g_toprow = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 11);
     css_add_class(g_toprow, "toprow", TRUE);
     gtk_box_pack_start(GTK_BOX(g_root), g_toprow, FALSE, FALSE, 0);
+
+    g_drag_handle = gtk_drawing_area_new();
+    gtk_widget_set_size_request(g_drag_handle, 12, 26);
+    gtk_widget_set_valign(g_drag_handle, GTK_ALIGN_CENTER);
+    gtk_widget_add_events(g_drag_handle,
+        GDK_BUTTON_PRESS_MASK | GDK_BUTTON_RELEASE_MASK | GDK_POINTER_MOTION_MASK |
+        GDK_BUTTON1_MOTION_MASK | GDK_ENTER_NOTIFY_MASK);
+    g_signal_connect(g_drag_handle, "draw", G_CALLBACK(drag_handle_draw_cb), NULL);
+    g_signal_connect(g_drag_handle, "realize", G_CALLBACK(drag_handle_realize_cb), NULL);
+    g_signal_connect(g_drag_handle, "button-press-event", G_CALLBACK(drag_button_press_cb), NULL);
+    g_signal_connect(g_drag_handle, "motion-notify-event", G_CALLBACK(drag_motion_cb), NULL);
+    g_signal_connect(g_drag_handle, "button-release-event", G_CALLBACK(drag_button_release_cb), NULL);
+    g_signal_connect(g_drag_handle, "enter-notify-event", G_CALLBACK(drag_enter_cb), NULL);
+    gtk_box_pack_start(GTK_BOX(g_toprow), g_drag_handle, FALSE, FALSE, 0);
 
     g_dot = gtk_drawing_area_new();
     gtk_widget_set_size_request(g_dot, 10, 10);
@@ -590,6 +976,7 @@ int barui_init(int mode) {
     for (int i = 0; i < 8; i++) { g_bars[i] = 0.12; g_targets[i] = 0.12; }
     set_phase_state(PHASE_IDLE);
     gtk_widget_set_size_request(GTK_WIDGET(g_window), BAR_WIDTH, BAR_MIN_HEIGHT);
+    apply_bar_position();
     g_tick_id = g_timeout_add(30, tick_cb, NULL);
     return 0;
 }
@@ -605,6 +992,7 @@ void barui_run(void) {
 void barui_show(void) { g_idle_add(show_idle, NULL); }
 void barui_hide(void) { g_idle_add(hide_idle, NULL); }
 void barui_exit(void) { g_idle_add(quit_idle, NULL); }
+void barui_reset_position(void) { g_idle_add(reset_position_idle, NULL); }
 
 void barui_post_phase(const char *phase) { post_new(POST_PHASE, phase, NULL, 0, 0); }
 void barui_post_snapshot(const char *text) { post_new(POST_SNAPSHOT, text, NULL, 0, 0); }

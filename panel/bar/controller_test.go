@@ -89,6 +89,7 @@ type fakeUI struct {
 	shows      int
 	hides      int
 	resizes    []int
+	resets     int
 	exits      int
 	notifies   []string
 	focusClass string
@@ -134,7 +135,8 @@ func (u *fakeUI) NotifyError(msg string) {
 	u.notifies = append(u.notifies, msg)
 	u.mu.Unlock()
 }
-func (u *fakeUI) Exit() { u.mu.Lock(); u.exits++; u.mu.Unlock() }
+func (u *fakeUI) ResetBarPosition() { u.mu.Lock(); u.resets++; u.mu.Unlock() }
+func (u *fakeUI) Exit()             { u.mu.Lock(); u.exits++; u.mu.Unlock() }
 
 func (u *fakeUI) snapshot() (events []uiEvent, shows, hides int, clipSets []string, notifies []string, exits int) {
 	u.mu.Lock()
@@ -295,9 +297,15 @@ func TestControllerCommandsAndQuit(t *testing.T) {
 		t.Fatalf("bogus reply = %#v", got)
 	}
 	c.HandleCommand(livecontrol.Cmd{Cmd: "resize", H: 20})
+	if got := c.HandleCommand(livecontrol.Cmd{Cmd: "reset-position"}); got != nil {
+		t.Fatalf("reset-position reply = %#v, want nil", got)
+	}
 	ui.mu.Lock()
 	if len(ui.resizes) != 1 || ui.resizes[0] != 54 {
 		t.Fatalf("resize clamp = %#v, want 54", ui.resizes)
+	}
+	if ui.resets != 1 {
+		t.Fatalf("ResetBarPosition calls = %d, want 1", ui.resets)
 	}
 	ui.mu.Unlock()
 

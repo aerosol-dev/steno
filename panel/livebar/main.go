@@ -132,7 +132,8 @@ func (u *gtkUI) NotifyError(msg string) {
 		_ = n.Close()
 	}()
 }
-func (u *gtkUI) Exit() { C.barui_exit() }
+func (u *gtkUI) ResetBarPosition() { C.barui_reset_position() }
+func (u *gtkUI) Exit()             { C.barui_exit() }
 
 func main() {
 	modeName := flag.String("mode", "auto", "auto, layer or plain")
@@ -154,7 +155,11 @@ func main() {
 		fmt.Fprintf(os.Stderr, "unknown mode %q (want auto, layer or plain)\n", *modeName)
 		os.Exit(2)
 	}
-	if code := int(C.barui_init(C.int(mode))); code != 0 {
+	posX, posY, hasPos := 0, 0, 0
+	if pos, ok := bar.LoadPosition(); ok {
+		posX, posY, hasPos = pos.X, pos.Y, 1
+	}
+	if code := int(C.barui_init(C.int(mode), C.int(posX), C.int(posY), C.int(hasPos))); code != 0 {
 		os.Exit(code)
 	}
 
@@ -178,6 +183,7 @@ func main() {
 		ctl.Start()
 	}
 
+	startFocusTracker()
 	C.barui_run()
 	ctl.Shutdown()
 }

@@ -1,6 +1,6 @@
 // steno dashboard - modules as pages.
 // Bindings (window.go.main.App.*):
-//   State() / SetDictation(on) / OpenDictationBar()
+//   State() / SetDictation(on) / OpenDictationBar() / ResetBarPosition()
 //   LoadSettings()
 //   SaveCleanup(input) / SetCleanupEnabled(enabled) / SaveDictation(input) / SaveHistory(input) / SaveMeetings(input) / SaveAdvanced(input) / SaveDanger(input)
 //   ApplyHotkey(hotkey) / FetchModels(url, apiKey) / TestCleanup(sample, url, model, apiKey, style)
@@ -319,6 +319,21 @@ $('dictOn').addEventListener('change', async (e) => {
   } catch (err) {
     setStatus($('dictStatus'), 'toggle failed: ' + err, 'err');
     refreshState();
+  }
+});
+
+$('resetBarPosition').addEventListener('click', async () => {
+  const btn = $('resetBarPosition');
+  btn.disabled = true;
+  setStatus($('resetBarPositionStatus'), 'resetting...');
+  try {
+    const err = await window.go.main.App.ResetBarPosition();
+    if (err) setStatus($('resetBarPositionStatus'), err, 'err');
+    else setStatus($('resetBarPositionStatus'), 'reset', 'ok');
+  } catch (e) {
+    setStatus($('resetBarPositionStatus'), 'reset failed: ' + e, 'err');
+  } finally {
+    btn.disabled = false;
   }
 });
 

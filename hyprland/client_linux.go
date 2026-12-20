@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -386,6 +387,44 @@ func (c *Client) FocusWindow(ctx context.Context, address string) error {
 	lua := fmt.Sprintf(`hl.dsp.focus({ window = %q })`, "address:"+address)
 	classic := "focuswindow address:" + address
 	return c.dispatch(ctx, lua, classic)
+}
+
+// MoveWindow moves the window with this address to the absolute layout
+// coordinates (x, y). Hyprland expects top-left screen coordinates and
+// validates the address before interpolation.
+func (c *Client) MoveWindow(ctx context.Context, address string, x, y int) error {
+	if !addrRe.MatchString(address) {
+		return fmt.Errorf("hyprland: invalid window address %q", address)
+	}
+	lua := fmt.Sprintf(
+		`hl.dsp.window.move({ x = %d, y = %d, window = %q })`,
+		x, y, "address:"+address,
+	)
+	classic := fmt.Sprintf("movewindowpixel exact %d %d,address:%s", x, y, address)
+	return c.dispatch(ctx, lua, classic)
+}
+
+// CursorPos returns the global layout coordinates of the pointer
+// (`cursorpos` reply "x, y").
+func (c *Client) CursorPos(ctx context.Context) (int, int, error) {
+	raw, err := c.request(ctx, "cursorpos")
+	if err != nil {
+		return 0, 0, err
+	}
+	trimmed := strings.TrimSpace(raw)
+	left, right, ok := strings.Cut(trimmed, ",")
+	if !ok {
+		return 0, 0, fmt.Errorf("hyprland: parse cursorpos %q", trimmed)
+	}
+	x, err := strconv.Atoi(strings.TrimSpace(left))
+	if err != nil {
+		return 0, 0, fmt.Errorf("hyprland: parse cursorpos %q: %w", trimmed, err)
+	}
+	y, err := strconv.Atoi(strings.TrimSpace(right))
+	if err != nil {
+		return 0, 0, fmt.Errorf("hyprland: parse cursorpos %q: %w", trimmed, err)
+	}
+	return x, y, nil
 }
 
 // SendShortcut injects one chord into `window` ("activewindow" or

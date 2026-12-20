@@ -135,6 +135,16 @@ running. The Hyprland autostart block is retired (installer strips legacy
 copies). steno-live.desktop is hidden as a portal helper inside Flatpak,
 steno.svg is the icon, bar window rule float+pin without no_focus
 (no_focus makes Hyprland click-through; uses no_initial_focus, no_follow_mouse, focus_on_activate=false, suppress_event).
+The bar is movable from its six-dot grip on the top row. Dragging uses
+global pointer coordinates (Hyprland `cursorpos`, X11 root coords), clamps
+to the visible monitor, supports multi-monitor layer transitions and
+persists the top-left position in `$XDG_DATA_HOME/steno/bar-position.ini`.
+Layer-shell uses top/left anchors with margins and exclusive zone -1 so
+coordinates map directly to the monitor. Plain fallback moves the window
+through Hyprland `MoveWindow` on Hyprland or `gtk_window_move` on X11.
+Settings > Dictation has Reset position or `livecontrol.SendResetPosition`
+which returns to top center of the current monitor. On the plain Hyprland
+fallback a drag click can focus the bar, then hands focus back on release.
 
 - **Live preview** (shared `live/`): ticks 200ms, min-new 0.15s, stable-2
   commit, word-by-word UI reveal. VAD is ADAPTIVE: threshold =
@@ -369,7 +379,8 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   overlap strip, stable commits, final VAD-segmented decode). Imported by
   panel and engines.
 - `livecontrol/` - the overlay control socket protocol (public, used by
-  both `cmd/steno` and `panel`).
+  both `cmd/steno` and `panel`; commands start/finish/toggle/cancel,
+  reset-position, quit, status).
 - `tray/` - StatusNotifierItem + DBusMenu system tray item (`Start`,
   `Options`, icon pixmap): left-click Activate restores dashboard, context
   menu Open steno/Quit steno. Flatpak needs `--talk-name=org.kde.StatusNotifierWatcher`.
@@ -415,9 +426,14 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
 - `panel/livebar/` - standalone GTK3 layer-shell dictation bar (shipped as
   `bin/steno-live` by `make panel`): `barui.c`/`barui.h` native widgets
   (dark card, dot, phase, waveform, timer, square X, transcript tags with
-  word reveal, compact-to-capped expansion and auto-scroll), layer-shell
-  on Hyprland/wlroots with plain GTK fallback, GTK clipboard helper and
-  `-preview` mode. `livebar/README.md` has build/run/smoke steps. Inside
+  word reveal, compact-to-capped expansion and auto-scroll, six-dot drag
+  handle), layer-shell on Hyprland/wlroots with plain GTK fallback, GTK
+  clipboard helper and `-preview` mode. Drag clamps to monitors and saves
+  `bar-position.ini` via Go exports in `export.go` (`goBarUISavePosition`,
+  `goBarUIDragStart/End`, `goBarUICursorPos`, `goBarUIMovePlain`).
+  `barui_reset_position` handles `reset-position`. Plain fallback on
+  Hyprland uses `hyprland.MoveWindow`; X11 uses `gtk_window_move`.
+  `livebar/README.md` has build/run/smoke steps. Inside
   Flatpak, Hyprland's Wayland security-context hides
   `zwlr_layer_shell_v1`, so auto mode deliberately uses the plain GTK
   fallback and keeps the `steno-live` float/pin rule (without `no_focus`, which
@@ -426,9 +442,11 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
 - `panel/bar/` - Wails-free resident dictation controller (`Controller`,
   `UI`, `Options`): init/config/model resolve, `livecontrol` socket, capture
   via `audio.StartStream`, shared `live/` session, cleanup, history,
-  clipboard delivery, focus handback helpers and preview. Used by the
-  standalone GTK bar; tests cover fake engine, fake audio stream and fake UI
-  via `controller_test.go`; `focus_test.go` moved here.
+  clipboard delivery, focus handback helpers and preview. Position file
+  helpers in `position.go` (`PositionFile`, `LoadPosition`, `SavePosition`,
+  `ResetPositionFile`). Used by the standalone GTK bar; tests cover fake
+  engine, fake audio stream, position persistence and fake UI via
+  `controller_test.go`; `focus_test.go` moved here.
 - `panel/livebar/barui.c` also embeds the GLib/Cairo UI; `panel/dashboard/`
   and `panel/meetbar/` remain Wails apps. Old Wails bar shell/frontend were
   removed in `#40`.
@@ -449,7 +467,9 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   Settings (anchor sub-nav + Cleanup, Dictation, History, Meetings,
   Advanced, Danger zone cards) / Soon placeholder Agents. Startup warms the resident
   bar hidden and Shutdown stops it (and finalizes active meeting capture);
-  `State()` / `SetDictation(on)` / `OpenDictationBar()` manage the bar.
+  `State()` / `SetDictation(on)` / `OpenDictationBar()` /
+  `ResetBarPosition()` (Settings > Dictation reset, sends reset-position
+  when running or clears the saved position) manage the bar.
   Settings bindings: `LoadSettings()` (never returns secrets, only
   `keyStored` + env), `SaveCleanup`, `SaveDictation` (restarts bar on
   model/language change), `SaveHistory` (off/local/cloud mode),
@@ -503,8 +523,8 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   to `restoreDashboard`. Frontend: `panel/dashboard/frontend/dist/` (vanilla HTML/CSS/JS).
 - `hyprland/` - Hyprland IPC client over `.socket.sock` (no hyprctl
   spawning): `ActiveWindow`, `Monitors`, `Clients`, `Version`,
-  `FocusWindow`, `SendShortcut`, `Reload`, `Binds`, `Eval`, `Bind`,
-  `Unbind`. `ClientWindow` includes pid, hidden and visible for detection.
+  `CursorPos`, `FocusWindow`, `MoveWindow`, `SendShortcut`, `Reload`,
+  `Binds`, `Eval`, `Bind`, `Unbind`. `ClientWindow` includes pid, hidden and visible for detection.
   Lua/classic dispatch dialect cached; `Eval`/`Bind`/`Unbind`
   use Lua `hl.bind`/`hl.unbind` long-bracket strings and only exact `ok`
   succeeds. Runtime binds are session-scoped (a config reload clears

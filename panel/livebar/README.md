@@ -32,8 +32,19 @@ Use `-device`, `-model` and `-language` to override resident options.
 - Confirm the bar never takes keyboard focus from the focused app.
 - Press the close button: during a session it cancels and hides, when idle
   it exits only the bar process.
-- Run `-preview -mode plain` on X11 and confirm the same dark styling and
-  plain-window fallback render correctly.
+- Drag the six-dot grip on the top row. Confirm the bar moves, stays
+  clamped to the monitor and saves `bar-position.ini` under the data dir.
+- Restart the bar with the same data dir and confirm the saved position is
+  restored. Move monitors or drag across monitors and confirm clamping and
+  monitor selection stay sane.
+- Trigger `reset-position` (Settings > Dictation Reset position or
+  `livecontrol.SendResetPosition`) and confirm the bar returns to top
+  center of its monitor.
+- Confirm the bar does not take keyboard focus during drag. On the plain
+  Hyprland fallback, focus returns to the destination app when the drag
+  ends.
+- Run `-preview -mode plain` on X11 and confirm the same dark styling,
+  drag, persistence, reset and plain-window fallback render correctly.
 - With a real resident session, confirm live word reveal, level bars,
   elapsed timer, auto-scroll at the capped height, manual scroll respected,
   finish delivery and error/notification states.

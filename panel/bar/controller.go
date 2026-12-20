@@ -52,6 +52,7 @@ type UI interface {
 	FocusedWindow() (class, addr string, err error)
 	FocusWindow(addr string) error
 	NotifyError(msg string)
+	ResetBarPosition()
 	Exit()
 }
 
@@ -254,6 +255,9 @@ func (c *Controller) HandleCommand(cmd livecontrol.Cmd) map[string]any {
 			h = 54
 		}
 		c.ui.ResizeBar(h)
+		return nil
+	case "reset-position":
+		c.ui.ResetBarPosition()
 		return nil
 	case "status":
 		c.mu.Lock()

@@ -16,6 +16,7 @@
 //	{"cmd":"finish"}                               stop, transcribe, deliver
 //	{"cmd":"toggle"}                               resident decides start/finish
 //	{"cmd":"cancel"}                               discard the recording
+//	{"cmd":"reset-position"}                       return the bar to top center
 //	{"cmd":"quit"}                                 exit the overlay process
 //	{"cmd":"status"}
 //
@@ -180,6 +181,12 @@ func SendToggle() error {
 // SendResize probes the bar-resize path (diagnostics for growth issues).
 func SendResize(h int) error {
 	return sendCommand(Cmd{Cmd: "resize", H: h})
+}
+
+// SendResetPosition returns the dictation bar to the top center of its
+// current monitor and persists that default.
+func SendResetPosition() error {
+	return sendCommand(Cmd{Cmd: "reset-position"})
 }
 
 // SendQuit exits the overlay process entirely.

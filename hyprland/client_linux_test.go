@@ -144,6 +144,62 @@ func TestFocusWindowLua(t *testing.T) {
 	}
 }
 
+func TestMoveWindowLua(t *testing.T) {
+	f := startFake(t, func(string) string { return "ok" })
+	c, err := New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.MoveWindow(context.Background(), "0xabc", 123, 45); err != nil {
+		t.Fatal(err)
+	}
+	want := `dispatch hl.dsp.window.move({ x = 123, y = 45, window = "address:0xabc" })`
+	got := f.requests()
+	if len(got) != 1 || got[0] != want {
+		t.Fatalf("requests = %q, want [%q]", got, want)
+	}
+}
+
+func TestMoveWindowClassic(t *testing.T) {
+	f := startFake(t, func(req string) string {
+		if strings.Contains(req, "hl.dsp") {
+			return "error: unexpected symbol near 'hl'"
+		}
+		return "ok"
+	})
+	c, err := New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.MoveWindow(context.Background(), "0xabc", -10, 45); err != nil {
+		t.Fatal(err)
+	}
+	reqs := f.requests()
+	if len(reqs) != 2 || reqs[1] != "dispatch movewindowpixel exact -10 45,address:0xabc" {
+		t.Fatalf("requests = %q", reqs)
+	}
+}
+
+func TestCursorPos(t *testing.T) {
+	_ = startFake(t, func(req string) string {
+		if req != "cursorpos" {
+			return "error: unexpected " + req
+		}
+		return "1234, 567\n"
+	})
+	c, err := New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	x, y, err := c.CursorPos(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if x != 1234 || y != 567 {
+		t.Fatalf("CursorPos = %d, %d", x, y)
+	}
+}
+
 func TestSendShortcutLua(t *testing.T) {
 	f := startFake(t, func(string) string { return "ok" })
 	c, err := New()
