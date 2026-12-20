@@ -424,6 +424,7 @@ static void close_clicked(GtkButton *button, gpointer data) {
 static void add_css(void) {
     GtkCssProvider *css = gtk_css_provider_new();
     const char *style =
+        "* { outline-style: none; outline-width: 0; outline-color: transparent; }\n"
         "window { background-color: #0d0f13; color: #e8e9ee; font-family: Inter, system-ui, sans-serif; }\n"
         ".bar { background-color: #0d0f13; border: 1px solid rgba(255,255,255,0.09); border-radius: 14px; }\n"
         ".bar.recording { background-color: #101412; border-color: rgba(78,222,163,0.40); }\n"
@@ -530,6 +531,7 @@ int barui_init(int mode) {
     gtk_widget_set_size_request(quit, 26, 26);
     gtk_widget_set_halign(quit, GTK_ALIGN_CENTER);
     gtk_widget_set_valign(quit, GTK_ALIGN_CENTER);
+    gtk_widget_set_can_focus(quit, FALSE);
     gtk_button_set_relief(GTK_BUTTON(quit), GTK_RELIEF_NONE);
     g_signal_connect(quit, "clicked", G_CALLBACK(close_clicked), NULL);
     gtk_box_pack_start(GTK_BOX(g_toprow), quit, FALSE, FALSE, 0);
