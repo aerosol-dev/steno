@@ -4,21 +4,14 @@ import "testing"
 
 func TestCaptureFocusTarget(t *testing.T) {
 	tests := []struct {
-		name       string
-		targetAddr string
-		active     focusedWindow
-		want       focusedWindow
+		name   string
+		active focusedWindow
+		want   focusedWindow
 	}{
 		{
 			name:   "uses active destination",
 			active: focusedWindow{Class: "firefox", Address: "0xabc"},
 			want:   focusedWindow{Class: "firefox", Address: "0xabc"},
-		},
-		{
-			name:       "explicit target wins",
-			targetAddr: "0xdef",
-			active:     focusedWindow{Class: "firefox", Address: "0xabc"},
-			want:       focusedWindow{Address: "0xdef"},
 		},
 		{
 			name:   "active bar is not a target",
@@ -32,7 +25,7 @@ func TestCaptureFocusTarget(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			got := captureFocusTarget(tc.targetAddr, tc.active)
+			got := captureFocusTarget(tc.active)
 			if got != tc.want {
 				t.Fatalf("captureFocusTarget = %+v, want %+v", got, tc.want)
 			}

@@ -57,13 +57,3 @@ func Parse(h string) (Parsed, error) {
 
 // String renders the normalized form, e.g. "SUPER + SHIFT + D".
 func (p Parsed) String() string { return strings.Join(p, " + ") }
-
-// BindLine renders the Hyprland Lua bind that execs the steno binary.
-// luaEscape handles the one character that could break a Lua string.
-func BindLine(p Parsed, exe string) string {
-	exe = strings.ReplaceAll(exe, `"`, `\"`)
-	return fmt.Sprintf(
-		`hl.bind(%q, hl.dsp.exec_cmd(%q), { description = "steno dictation" })`,
-		p.String(), exe+" record",
-	)
-}

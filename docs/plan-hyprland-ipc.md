@@ -222,8 +222,9 @@ access.
 
 Implementation notes (verified):
 - Makefile override knobs `CGO_INC`, `CGO_LIB`, `RPATH`, `WAILS_TAGS`.
-  Flatpak builds with `/app` paths and `nolayershell` (the dormant
-  gtk-layer-shell cgo binding is excluded; the plain-window stub is used).
+  Flatpak builds with `/app` paths and `WAILS_TAGS=desktop,production,webkit2_41`
+  (plain Wails window plus runtime `no_focus` rule; no gtk-layer-shell
+  dependency).
 - New `steno/model` package: `Resolve` (configured path, data dir, bundled
   `/app/share/steno/models`, ../share, /usr/share), `Artifact.Download`
   with SHA-256 verify, atomic rename and progress callback, `Exists`.

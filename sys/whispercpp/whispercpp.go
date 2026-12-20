@@ -43,7 +43,7 @@ import (
 )
 
 // Model is a loaded whisper.cpp model plus one ready context.
-// Not safe for concurrent use (whisper contexts are stateful) - the daemon
+// Not safe for concurrent use (whisper contexts are stateful) - callers
 // serializes transcription jobs.
 type Model struct {
 	model bindings.Model

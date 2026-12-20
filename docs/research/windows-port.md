@@ -32,10 +32,10 @@ right, but on Windows most files are stubs:
 | Platform detection | `platform/platform_other.go` | returns `windows` / `win32`, maps `SUPER` to `WIN`, hotkey note says coming soon. Works. |
 | Data/config dirs | `config/config.go` | `DefaultDataDir` uses `os.UserConfigDir` (`%AppData%\steno`), `DefaultConfigDir` likewise. Ready. |
 | Audio capture | `audio/capture_other.go` | stub `ErrUnsupportedOS`, also has a compile bug on Windows (`undefined: os` in `sigInt`). Needs a real capture backend. |
-| Hotkey | `internal/hotkey/hotkey_other.go`, `shortcuts_other.go` | installer is Hyprland-only and `cmd/steno` is Linux-oriented. On Windows the app itself should register a system hotkey while it is running. |
+| Hotkey | `internal/hotkey/hotkey_other.go` | installer is Hyprland-only and `cmd/steno` is Linux-oriented. On Windows the app itself should register a system hotkey while it is running. |
 | Clipboard + delivery | `internal/clipboard/clipboard_other.go`, `paste/paste_other.go`, `uinput/uinput_other.go` | all stubs (`ErrUnsupportedOS`). Needs Win32 clipboard, focus/class lookup, SendInput paste, and clipboard history exclusion. |
 | Secrets | `secrets/secrets_other.go` | stub. Needs Windows Credential Manager (`CredWriteW` / `CredReadW` / `CredDeleteW`). |
-| Overlay UI | `panel/main.go`, `panel/app.go` | Wails v2 Windows works, but `panel/app.go` has Linux-only calls (`syscall.Kill`, signal 36, `hyprctl`, `isWayland`, layer shell, XDG runtime log path). Needs OS facades. `panel/main.go` always sets `Linux: &linux.Options`, harmless field but should be build-tagged. |
+| Overlay UI | `panel/main.go`, `panel/app.go` | Wails v2 Windows works, but `panel/app.go` still has Linux-only calls (`syscall.Kill`, Hyprland focus/rule calls, XDG runtime log path). Needs OS facades. `panel/main.go` always sets `Linux: &linux.Options`, harmless field but should be build-tagged. |
 | Dashboard app | `panel/dashboard/*` | Wails app is mostly portable. `detach_other.go` is a no-op (need CREATE_NEW_PROCESS_GROUP / DETACHED_PROCESS), spawn logic uses `os/exec` sibling binaries (works if named `.exe`). |
 | Resident control | `livecontrol` (`net.Listen("unix", ...)`) | Go on Windows 10+ supports AF_UNIX, but `XDG_RUNTIME_DIR` falls back to `os.TempDir()`. Better: named pipe `\\.\pipe\steno-live` or loopback TCP with a token file. |
 | Engine cgo | `sys/parakeet/parakeet.go`, `sys/whispercpp/whispercpp.go` | link `-lparakeet` / `-lwhisper` with Linux `.so` files from `third_party/toolchain`. Needs Windows builds of whisper.cpp v1.9.5 Parakeet + ggml (MinGW import libs and DLLs, or static `.a`), plus CGO flags for Windows. |
@@ -96,7 +96,7 @@ Create `_windows.go` files behind `//go:build windows` for each package:
   plus `GetMonitorInfo`/`GetCursorPos` or Wails screen API), monitor for a
   target window, log path (`%LOCALAPPDATA%\steno\run\live.log`), graceful
   exit (Wails `runtime.Quit` on Windows is safe, unlike GTK Linux), finish
-  fallback signal (drop signal 36, control socket only).
+  control socket only (signal 36 fallback removed in `#14`).
 - **Detach helper**: Windows `SysProcAttr{CreationFlags:
   CREATE_NEW_PROCESS_GROUP | DETACHED_PROCESS}` so the resident bar survives
   the dashboard restart and is not tied to the launcher console.

@@ -175,7 +175,6 @@ So silence gaps never reach the model in the final pass either.
 | `STENO_TICK_LOG=0` | panel env | disables `tick +Xms: "<snapshot>"` lines in `live.log` (default ON, `STENO_TICK_LOG` != "0") |
 | `STENO_SAVE_AUDIO=1` | panel env | on session finish writes the recording to `$XDG_RUNTIME_DIR/steno/last-<HHMMSS>.wav` (16 kHz mono s16) and logs `saved diagnostic audio: <path> (<n> bytes)` |
 | `STENO_GRACE_MS=<int>` | panel env | delivery grace before the paste chord (default 200 ms) |
-| `STENO_PORTAL_HOTKEY=1` | panel env | try the dormant GlobalShortcuts portal hotkey (needs Hyprland-Lua `global` dispatcher - not on 0.57.2) |
 
 Focus diagnostics are always logged: `focus before show`, `focus after show`,
 `focus after show +50ms`/`+150ms` (fallback restore check), `focus before

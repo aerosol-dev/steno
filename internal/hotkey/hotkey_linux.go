@@ -73,9 +73,8 @@ func removeHostLaunchers(home string) {
 }
 
 // Uninstall removes managed launcher entries, the login autostart entry
-// and legacy managed blocks (bind/rule + old Hyprland autostart). Portal
-// shortcut registrations are session-scoped: killing the resident drops
-// them.
+// and legacy managed blocks (bind/rule + old Hyprland autostart). Runtime
+// hotkey binds are session-scoped: killing the resident drops them.
 func Uninstall(bindsPath, autostartPath string) error {
 	home, _ := os.UserHomeDir()
 	removeHostLaunchers(home)

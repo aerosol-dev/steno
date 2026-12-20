@@ -1,15 +1,10 @@
-// steno is the control CLI for the steno daemon.
+// steno is the CLI for steno's resident app and dev workflows.
 //
-// Phase 0: it only reports version and prints resolved config - enough to
-// learn the CLI skeleton. Subcommands arrive as the daemon grows:
-//
-//	steno record    (invoked by the compositor hotkey bind)
-//	steno meet start|stop
-//	steno scope <path>
-//
-// Go lessons in this file: the flag package's FlagSet-per-subcommand
-// pattern, exit-code conventions, and why main() stays tiny (parse args,
-// dispatch, handle fatal errors - logic lives in functions you can test).
+//	steno record              (invoked by the compositor hotkey bind)
+//	steno meet capture|transcribe
+//	steno hotkey --install    (update Hyprland window rules)
+//	steno model download
+//	steno asr-check / capture / say / live-demo
 package main
 
 import (
@@ -33,14 +28,12 @@ import (
 	"steno/hyprland"
 	"steno/internal/engines"
 	"steno/internal/hotkey"
-	"steno/internal/record"
 	"steno/live"
 	"steno/livecontrol"
 	"steno/meetings"
 	"steno/model"
 	"steno/platform"
 	"steno/store"
-	"steno/uinput"
 )
 
 // version is set at build time via ldflags:
@@ -117,14 +110,11 @@ func run(args []string) int {
 		return runMeet(args[1:])
 
 	case "record":
-		fs := flag.NewFlagSet("record", flag.ExitOnError)
-		device := fs.String("device", "", "capture target (empty = default mic)")
-		child := fs.Bool("child", false, "internal: run as the detached recording child")
-		fs.Parse(args[1:]) //nolint:errcheck
-		if *child {
-			return runRecordChild(*device)
+		if len(args) > 1 {
+			fmt.Fprintln(os.Stderr, "usage: steno record")
+			return 2
 		}
-		return runRecordToggle(*device)
+		return runRecordToggle()
 
 	case "hotkey":
 		fs := flag.NewFlagSet("hotkey", flag.ExitOnError)
@@ -256,37 +246,7 @@ func runCapture(device, out string, duration time.Duration) error {
 // entries, autostart, legacy static-bind removal), reloads and binds the
 // hotkey at runtime over Hyprland IPC; --uninstall removes everything
 // steno owns and kills the resident.
-func fileExists(p string) bool {
-	_, err := os.Stat(p)
-	return err == nil
-}
-
-// isWaylandSession: WAYLAND_DISPLAY set, or session identifiers claim
-// wayland (X11 returns false - plain-window path).
-func isWaylandSession() bool {
-	if os.Getenv("WAYLAND_DISPLAY") != "" {
-		return true
-	}
-	for _, k := range []string{"XDG_SESSION_TYPE", "XDG_CURRENT_DESKTOP", "XDG_SESSION_DESKTOP"} {
-		if strings.Contains(strings.ToLower(os.Getenv(k)), "wayland") {
-			return true
-		}
-	}
-	return false
-}
-
 func runHotkey(install, uninstall bool) error {
-	// Session-kind dependency check (Wayland): the overlay's dynamic
-	// height / anchoring / no-focus-steal need gtk-layer-shell - Wayland
-	// forbids client-side geometry on plain windows. X11 keeps the plain
-	// window path (client geometry works there).
-	if runtime.GOOS == "linux" && os.Getenv("FLATPAK_ID") == "" && isWaylandSession() &&
-		!fileExists("/usr/lib/libgtk-layer-shell.so") &&
-		!fileExists("/usr/lib/libgtk-layer-shell.so.0") {
-		fmt.Println("⚠  Wayland session: install gtk-layer-shell for the overlay")
-		fmt.Println("   (dynamic height, top-center anchor, no focus steal):")
-		fmt.Println("      sudo pacman -S gtk-layer-shell")
-	}
 	// Flatpak sandbox: the host Hyprland config is not writable. The app
 	// binds the hotkey over Hyprland IPC while it runs; bind/clear it here
 	// for the current session and print the optional login autostart line.
@@ -485,101 +445,11 @@ func runModel(args []string) int {
 // the steno app (dashboard) owns and warms up. The bar never runs
 // standalone: when the app is not running the socket is absent and the
 // press does nothing.
-func runRecordToggle(device string) int {
+func runRecordToggle() int {
 	if err := livecontrol.SendToggle(); err != nil {
 		fmt.Fprintln(os.Stderr, "steno: app not running - open steno first")
 		return 1
 	}
-	return 0
-}
-
-// runRecordChild IS the recording session (detached by the toggle parent).
-// SIGINT (from StopChild or Ctrl+C) ends capture; a hard cap prevents a
-// forgotten recording from running forever.
-func runRecordChild(device string) int {
-	if err := record.WriteLock(os.Getpid()); err != nil {
-		fmt.Fprintln(os.Stderr, "steno:", err)
-		return 1
-	}
-	defer record.RemoveLock()
-
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
-	defer stop()
-	// Hard cap: a recording abandoned for 5 minutes stops itself and still
-	// delivers the transcript - losing it entirely would be worse.
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
-	defer cancel()
-
-	cfg, err := config.Load("")
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "steno:", err)
-		return 1
-	}
-	eng, err := buildEngine(cfg)
-	if err != nil {
-		record.NotifyError(err)
-		fmt.Fprintln(os.Stderr, "steno:", err)
-		return 1
-	}
-	tx, err := eng.Load(ctx)
-	if err != nil {
-		record.NotifyError(err)
-		fmt.Fprintln(os.Stderr, "steno: engine load:", err)
-		return 1
-	}
-
-	rec, err := audio.Start(ctx, audio.Options{Device: device})
-	if err != nil {
-		record.NotifyError(err)
-		fmt.Fprintln(os.Stderr, "steno:", err)
-		return 1
-	}
-	<-ctx.Done() // SIGINT or hard cap
-
-	pcm, err := rec.Stop()
-	if err != nil {
-		record.NotifyError(err)
-		fmt.Fprintln(os.Stderr, "steno:", err)
-		return 1
-	}
-
-	txCtx, txCancel := context.WithTimeout(context.Background(), 120*time.Second)
-	defer txCancel()
-	result, err := tx.Transcribe(txCtx, pcm, steno.AudioFormat{
-		SampleRate: rec.Options().SampleRate,
-		Channels:   rec.Options().Channels,
-	})
-	if err != nil {
-		record.NotifyError(err)
-		fmt.Fprintln(os.Stderr, "steno:", err)
-		return 1
-	}
-
-	if strings.TrimSpace(result.Text) == "" {
-		record.NotifyError(errors.New("nothing heard - recording discarded"))
-		return 0
-	}
-
-	// Clipboard backup first - the transcript is never lost even if
-	// delivery fails.
-	_ = copyText(result.Text)
-
-	// Headless batch fallback delivery: uinput letter typing into the
-	// focused window. The resident bar (steno-live) does clipboard + paste
-	// chord instead; this path is CLI-only.
-	var deliverErr error
-	typer, deliverErr := uinput.Open()
-	if deliverErr == nil {
-		deliverErr = typer.Type(result.Text, 0)
-		_ = typer.Close()
-	}
-	if deliverErr != nil {
-		record.NotifyError(deliverErr)
-		fmt.Fprintln(os.Stderr, "steno: deliver:", deliverErr, "| transcript was:", result.Text)
-		return 1
-	}
-	fmt.Fprintln(os.Stderr, "steno: delivered:", result.Text)
-	fmt.Fprintln(os.Stderr, "steno: pasted:", result.Text)
 	return 0
 }
 
@@ -1017,7 +887,7 @@ Commands:
                    record with LIVE streaming preview printed in the terminal
   say [-device d] [-duration 5s] [-copy=false]
                    record → transcribe → print + copy (the dictation core)
-  record [--child] [-device d]
+  record
                    hotkey toggle: press = start, press again = transcribe+paste.
                    Exec this from a compositor bind.
   meet capture [-duration 5s] [-title t] [-mic d] [-system s] [-transcribe=false]

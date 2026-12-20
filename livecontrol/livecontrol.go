@@ -7,13 +7,12 @@
 // owns SIGUSR1 (its GC signal; firing it crashes GTK), glibc reserves
 // SIGRTMIN/SIGRTMIN+1 (NPTL cancellation + setxid; os/signal cannot catch
 // them), and delivery behavior varied with the spawn environment's signal
-// masks. A socket is what every other dictation daemon uses - including
-// our own stenod - and it is Windows-portable. The direct-signal path
-// (StopOverlayChild, signal 36) remains as a fallback only.
+// masks. A socket is what every other dictation daemon uses and it is
+// Windows-portable.
 //
 // Commands (client → overlay), one JSON object per line:
 //
-//	{"cmd":"start","target":"0x...","device":""}   begin a dictation session
+//	{"cmd":"start","device":""}                   begin a dictation session
 //	{"cmd":"finish"}                               stop, transcribe, deliver
 //	{"cmd":"toggle"}                               resident decides start/finish
 //	{"cmd":"cancel"}                               discard the recording
@@ -53,7 +52,6 @@ func LiveSocketPath() string {
 // Cmd is one client request.
 type Cmd struct {
 	Cmd    string `json:"cmd"`
-	Target string `json:"target,omitempty"` // start: destination window address
 	Device string `json:"device,omitempty"` // start: capture device override
 	H      int    `json:"h,omitempty"`      // resize: bar height probe
 }
@@ -160,12 +158,6 @@ func sendCommand(c Cmd) error {
 		return errors.New(rep.Error)
 	}
 	return nil
-}
-
-// SendStart tells a resident overlay to begin a dictation session against
-// the given destination window address.
-func SendStart(target, device string) error {
-	return sendCommand(Cmd{Cmd: "start", Target: target, Device: device})
 }
 
 // SendFinish tells a running overlay to finalize and deliver, waiting

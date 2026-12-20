@@ -18,17 +18,17 @@ import (
 
 // Segment is one timed piece of transcribed speech.
 type Segment struct {
-	Text   string        `json:"text"`
-	Start  time.Duration `json:"start"`
-	End    time.Duration `json:"end"`
-	Speaker string       `json:"speaker,omitempty"` // channel labels: "Me", "system"; empty for dictation
+	Text    string        `json:"text"`
+	Start   time.Duration `json:"start"`
+	End     time.Duration `json:"end"`
+	Speaker string        `json:"speaker,omitempty"` // channel labels: "Me", "system"; empty for dictation
 }
 
 // Transcript is the result of transcribing one stretch of audio.
 type Transcript struct {
-	Text     string    `json:"text"`              // full text, segments joined
-	Language string    `json:"language,omitempty"`
-	Segments []Segment `json:"segments,omitempty"`
+	Text     string        `json:"text"` // full text, segments joined
+	Language string        `json:"language,omitempty"`
+	Segments []Segment     `json:"segments,omitempty"`
 	Duration time.Duration `json:"duration"`
 }
 

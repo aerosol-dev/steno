@@ -44,7 +44,7 @@ func (e *Engine) Name() string { return "whispercpp" }
 
 // Load brings the model into GPU memory and returns the Transcriber.
 // Sequential-safe: concurrent Loads no-op (the mutex makes double-load
-// harmless - the daemon calls Load defensively).
+// harmless - callers call Load defensively).
 func (e *Engine) Load(ctx context.Context) (steno.Transcriber, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err

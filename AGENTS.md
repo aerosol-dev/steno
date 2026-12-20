@@ -212,14 +212,12 @@ steno.svg is the icon, bar window rule float+pin+no_focus.
   names map per OS via `HotkeyDisplay` (SUPER / WIN / CMD).
 - **Panel diagnostics**: `$XDG_RUNTIME_DIR/steno/live.log` - every stage
   incl. `first live update at +Xms`, `delivered ok`, `FAIL:`.
-- **Dormant**: portal hotkey (internal/hotkey, godbus - registers fine on
-  Hyprland portal, but Hyprland-Lua 0.57.2 has no `global` dispatcher so
-  keypresses can't reach the session; `STENO_PORTAL_HOTKEY=1`),
-  gtk-layer-shell binding (panel/layershell_linux.go - Wails realizes the
-  window before OnStartup so layer init silently breaks mapping; needs a
-  phase-2 standalone GTK overlay), `stenod` daemon (checkpoint/daemon-wip,
-  empty-transcript bug unresolved) and headless batch child
-  (`steno record --child`) as fallback.
+- **Removed dormant paths** (`#14`): `cmd/stenod`, `internal/daemon`,
+  `daemonclient`, `deploy/stenod.service`, `internal/record` lockfile/child
+  flow, `steno record --child`, direct signal 36 finish fallback,
+  `STENO_PORTAL_HOTKEY`/portal hotkey client, and the Wails gtk-layer-shell
+  binding were deleted. The bar uses a plain Wails window with the runtime
+  `no_focus` rule and `panel/window_geometry_*` for X11/plain geometry.
 
 **Known rough edges**: filler words ("um", "uh") survive in transcripts
 (LLM cleanup optional), one-word preview hallucinations can still flash
@@ -308,7 +306,7 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   account=llm:<profile>`). The dashboard writes it to the keyring only,
   never into config/logs.
 - **Runtime knobs**: diagnostics stay env-only: `STENO_TICK_LOG`,
-  `STENO_SAVE_AUDIO`, `STENO_PORTAL_HOTKEY=1`. `STENO_GRACE_MS` env still
+  `STENO_SAVE_AUDIO`. `STENO_GRACE_MS` env still
   overrides `delivery.grace_ms`. `STENO_CHORD=auto|uinput|compositor`
   selects the paste chord transport.
 - **Module seam**: `panel/` is its own Go module (`go.work` workspace,
@@ -342,7 +340,7 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   (`_linux.go`, `_other.go`): `audio/` (capture: pw-record/parec),
   `paste/` (focused-window queries + focus dispatch), `uinput/` (virtual
   keyboard + paste chord), `internal/clipboard/` (cliphist,
-  chord injection), `internal/hotkey/` (Hyprland binds + portal client).
+  chord injection), `internal/hotkey/` (Hyprland runtime binds + window rules).
 - `live/` - shared streaming loop (ticks, adaptive VAD, silence gate,
   overlap strip, stable commits, final VAD-segmented decode). Imported by
   panel and engines.
@@ -393,9 +391,9 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
 - `panel/` - Wails (v2, webkit2gtk-4.1 `webkit2_41` tag) overlay app:
   `app.go` state machine + socket command handler, `focus.go` active-window
   diagnostics around show/hide/paste and fallback target handback,
-  `layershell_linux.go` (dormant), `frontend/dist/` (vanilla HTML/CSS/JS:
-  word-by-word reveal, scrollable transcript, real RMS waveform via `level`
-  events). Hyprland `steno-live` rule adds `no_focus = true` so the resident
+  `window_geometry_linux.go` / `window_geometry_other.go`, `frontend/dist/`
+  (vanilla HTML/CSS/JS: word-by-word reveal, scrollable transcript, real RMS
+  waveform via `level` events). Hyprland `steno-live` rule adds `no_focus = true` so the resident
   bar never steals destination focus when it maps or hides. The bar applies
   this rule at Startup over Hyprland IPC (`hotkey.EnsureDictationBarRule`,
   works in Flatpak without host config writes) and clears it on Shutdown;
@@ -554,9 +552,9 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   `steno-asr-worker`;
   finish-args share network, xdg-run/hypr, xdg-run/pipewire-0, pulseaudio
   socket, org.freedesktop.secrets, org.kde.StatusNotifierWatcher and
-  org.freedesktop.Notifications talk-names, device=dri for worker GPU. `WAILS_TAGS`
-  includes `nolayershell` so the dormant gtk-layer-shell cgo binding is
-  skipped. Worker GPU verified inside Flatpak; CPU fallback when Vulkan
+  org.freedesktop.Notifications talk-names, device=dri for worker GPU.
+  `WAILS_TAGS` is `desktop,production,webkit2_41`; no gtk-layer-shell
+  dependency. Worker GPU verified inside Flatpak; CPU fallback when Vulkan
   is unavailable.
 - `platform/` - environment detection facade: `Info{OS, Session, Desktop,
   CanAutoHotkey, HotkeyNote}`, `Detect()`, `HotkeyDisplay()` (SUPER maps to
@@ -580,9 +578,7 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   `version`, `config`, `say`,
   `capture`, `asr-check`, `model download`, `live-demo`.
   `cmd/steno-asr-worker` - standalone Vulkan/CPU Parakeet worker process.
-  `cmd/stenod` - daemon (gated WIP).
-- `internal/record` - lockfile + SpawnChild + StopOverlayChild (signal 36
-  fallback); `internal/hotkey` (installer window rules + legacy host
+- `internal/hotkey` (installer window rules + legacy host
   launcher/autostart cleanup; Flatpak owns the app entry + `runtime_linux.go`:
   `EnsureRuntimeBind` / `ClearRuntimeBind`
   over Hyprland IPC, skips a combo already owned by a legacy static or
@@ -602,7 +598,7 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   fields; valid: float/pin/size/opacity/immediate. Live binds →
   `~/.config/hypr/dms/binds-user.lua` (`conf/custom.lua` not in require
   chain). The compositor `sendshortcut` dispatcher exists only in legacy
-  form; there is NO `global` dispatcher (portal hotkey dead-end).
+  form; there is NO `global` dispatcher (portal hotkey path was removed in `#14`).
 - **Hyprland IPC** (`steno/hyprland`): runtime code talks to
   `$XDG_RUNTIME_DIR/hypr/<instance>/.socket.sock` directly, no `hyprctl`
   spawns. Instance discovery prefers `HYPRLAND_INSTANCE_SIGNATURE` if its
@@ -707,16 +703,9 @@ and [docs/research/overlay-dictation-architecture.md](docs/research/overlay-dict
   Parakeet 0.6b quality limits remain (proper nouns "Steno" → "staying
   out") - see [docs/live-preview.md](docs/live-preview.md) failure-modes
   table.
-- Layer-shell overlay: implement a **phase-2 standalone GTK overlay** (no
-  Wails): gtk-layer-shell, layer OVERLAY, keyboard NONE, anchors TOP,
-  namespace `steno` - client-sized so expand-down works, never steals
-  focus. (gtk-layer-shell installed; binding in
-  `panel/layershell_linux.go` is dormant.)
-- `stenod` daemon empty-transcript bug (checkpoint/daemon-wip); phase-2
-  meetings can reuse the socket/livecontrol patterns.
+- Layer-shell overlay remains a future roadmap idea (`#9`, standalone GTK
+  overlay, no Wails); the unused Wails binding was removed in `#14`.
 - Config JSON Schema + sync test (DESIGN.md requirement, not built yet).
   `STENO__SECTION__KEY` env overrides not wired.
 - Meetings (phase 2): dual capture, channel labels, SQLite store, Ingest
   v2 queue; recorder v1 untouched until acceptance.
-- Clean up old gated tags/branches when phase 2 lands
-  (`checkpoint/live-overlay-wip`, `checkpoint/daemon-wip`).

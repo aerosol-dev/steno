@@ -34,12 +34,15 @@ defined implementation path, not a "someday":
 
 ## Architecture
 
-One daemon, one CLI, one thin panel. The panel is a client of the daemon's
-local API - the core builds and runs with no GUI dependencies.
+One resident dictation bar, one dashboard app, one CLI and one ASR worker.
+The Wails dashboard owns the resident bar (model warm, control socket up) and
+the compact meeting bar; the bar owns dictation capture, live preview and
+paste. There is no top-level steno daemon; control flows over
+`livecontrol`/socket IPC.
 
 ```
 steno/
-├── cmd/{stenod,steno}/        # daemon + CLI (single binary can serve both, go-whisper pattern)
+├── cmd/{steno,steno-asr-worker}/ # CLI + Vulkan/CPU ASR worker
 ├── steno.go                   # root package: interfaces ONLY (Transcriber, Engine, Notifier)
 ├── engine/{parakeet,whispercpp}/   # ASR engines; call sys/ only
 ├── sys/whispercpp/            # THE ONLY CGO in the repo (whisper.cpp / ggml bindings)

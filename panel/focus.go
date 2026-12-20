@@ -19,12 +19,9 @@ func (w focusedWindow) isDictationBar() bool {
 }
 
 // captureFocusTarget remembers the destination that must stay focused when
-// the resident bar appears. An explicit target (older start command) wins.
-// An active bar or another own-window snapshot is ignored.
-func captureFocusTarget(targetAddr string, active focusedWindow) focusedWindow {
-	if addr := strings.TrimSpace(targetAddr); addr != "" {
-		return focusedWindow{Address: addr}
-	}
+// the resident bar appears. An active bar or another own-window snapshot is
+// ignored.
+func captureFocusTarget(active focusedWindow) focusedWindow {
 	if active.Address == "" || active.isDictationBar() {
 		return focusedWindow{}
 	}

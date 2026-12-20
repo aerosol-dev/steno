@@ -6,19 +6,18 @@ from [README](../README.md#dev-loop-rebuild-guarantees).
 ## The rule
 
 **You never test stale binaries.** `make dev` (one terminal, leave running)
-rebuilds all four binaries ~1 s after any `.go` save. The compositor hotkey
+rebuilds all binaries ~1 s after any `.go` save. The compositor hotkey
 execs `bin/steno` fresh on every press, so rebuilds are live immediately.
 
 ## Targets
 
 | Target | Produces | Notes |
 | --- | --- | --- |
-| `make build` | `bin/steno` | CLI + hotkey batch dictation child |
-| `make daemon` | `bin/stenod` | resident daemon (gated: config `daemon=true`) |
+| `make build` | `bin/steno` + `bin/steno-asr-worker` | CLI + ASR worker |
 | `make panel` | `bin/steno-live` | resident dictation bar (warmed by the app) |
 | `make dashboard` | `bin/steno-dashboard` + `bin/steno-meetbar` | the steno app and compact meeting bar |
 | `make vet` / `make test` | - | checks; run inside the cgo env |
-| `make dev` | - | watcher: rebuilds build+daemon+panel+dashboard on save |
+| `make dev` | - | watcher: rebuilds build+panel+dashboard on save |
 | `make lint` | - | golangci-lint on root + panel modules |
 | `make hooks` | - | installs prek hooks (golangci-lint + tests per commit) |
 
@@ -31,24 +30,23 @@ Every binary embeds `git describe --tags --always --dirty` + UTC build time
 (via ldflags). Verify what you're running:
 
 ```bash
-./bin/steno version        # → steno checkpoint/phase1-stable-2-gdb3b6a1-dirty (built …)
+./bin/steno version        # → steno v0.0.5-beta.1 (built …)
 ```
 
-Every recording child also logs its version into
-`/run/user/1000/steno/record.log` at start - "which binary produced this
-transcript" is always answerable from the log.
+The resident bar logs session stages to `/run/user/1000/steno/live.log`
+(or the Flatpak runtime path) - `./bin/steno version` identifies the binary.
 
 ## Churn checklist (after code changes)
 
 1. `make dev` is running (or run the three build targets manually).
 2. **Kill stale processes** - in-flight children keep running old code:
    ```bash
-   pkill -x steno steno-live stenod
+   pkill -x steno steno-live
    ```
 3. Config changes (`~/.config/steno/config.json`) are read fresh at every
    child spawn and every toggle press - no rebuild needed for config.
-4. Test. Every child run appends its version + outcome to
-   `/run/user/1000/steno/record.log`.
+4. Test and inspect `/run/user/1000/steno/live.log` for delivery and
+   cleanup outcomes.
 
 ## Pre-commit hook
 

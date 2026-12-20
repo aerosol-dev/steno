@@ -45,10 +45,11 @@ speak
 Super+Shift+D    → stop → transcribe (parakeet) → cleanup (optional) → paste
 ```
 
-Delivery is clipboard plus a single paste chord (virtual keyboard,
-`internal/uinput`), then the previous clipboard is restored and the
-transcript removed from cliphist. Settings > LLM cleanup can run the final
-transcript through an OpenAI-compatible model (BYOK, key in the OS keyring).
+Delivery uses the in-process GTK clipboard plus a single paste chord
+(virtual keyboard, `internal/uinput`), then the previous clipboard is
+restored and the transcript removed from cliphist. Settings > LLM cleanup can
+run the final transcript through an OpenAI-compatible model (BYOK, key in the
+OS keyring).
 
 The **History** page lists completed dictations newest first with search,
 detail, raw versus cleaned toggle when they differ, copy and delete. Save
@@ -64,18 +65,15 @@ sensitivity).
 ## Churning versions (after code changes)
 
 ```bash
-make build daemon panel dashboard   # rebuild all binaries into bin/
+make build panel dashboard   # rebuild all binaries into bin/
 ```
 
 - The compositor bind execs `bin/steno` directly → **the next hotkey press
   automatically runs the new binary**. No install step.
 - ⚠ Stale processes: any recording child or overlay still running when you
   rebuild keeps executing OLD code until it finishes. If behavior looks
-  stale: `pkill -x steno; pkill -x steno-live; pkill -x stenod; pkill -x steno-dashboard`
+  stale: `pkill -x steno; pkill -x steno-live; pkill -x steno-dashboard`
   (kills any in-flight recording too).
-- If `stenod` is ever enabled (systemd unit in `deploy/`):
-  `systemctl --user restart stenod` after rebuilds - daemons don't pick up
-  new binaries on their own.
 
 ## Config - `~/.config/steno/config.json`
 
@@ -235,18 +233,11 @@ current portability gaps are in
 | --- | --- |
 | "could not focus target in time" | something stole focus (game running? click the destination again and retry) |
 | "nothing heard" | mic captured silence - speak after the FIRST press, check default source (`pactl get-default-source`) |
-| stale behavior after rebuild | stale processes: `pkill -x steno; pkill -x steno-live; pkill -x stenod` |
+| stale behavior after rebuild | stale processes: `pkill -x steno; pkill -x steno-live; pkill -x steno-dashboard` |
 | transcript lost | `answers.log` + clipboard always hold the last one |
 
-Source of truth for every child run: `/run/user/1000/steno/record.log`
-(engine logs, errors, delivered transcripts).
-
-## Checkpoints (git tags)
-
-- `checkpoint/live-overlay-wip` - Wails live-preview overlay + focus-return
-  fix (paste delivery had a focus war; root cause documented in the tag).
-- `checkpoint/daemon-wip` - resident daemon (empty transcripts in session
-  context - root cause not yet found).
+Source of truth for resident sessions: `/run/user/1000/steno/live.log`
+(or the Flatpak runtime path).
 
 ## For agents / contributors
 
@@ -267,8 +258,6 @@ troubleshooting): [docs/dev-loop.md](docs/dev-loop.md).
 - The watcher means you never test stale binaries - save, wait for the
   "rebuilding" line, test. Install `entr` (`sudo pacman -S entr`) and the
   watcher upgrades to instant rebuilds automatically.
-- Every recording child stamps its version into `record.log`, and
-  `./bin/steno version` prints the build stamp - "which binary produced
-  this" is always one command away.
+- `./bin/steno version` prints the build stamp for the binary you are running.
 - Pre-commit runs vet + tests only (fast). Rebuilds live in `make dev`,
   not in hooks. Release packaging (goreleaser + CI) comes with phase 2.

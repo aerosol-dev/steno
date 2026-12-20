@@ -80,7 +80,7 @@ var (
 	ignoreAudioBinaries = map[string]bool{
 		"pw-record": true, "parec": true, "pacat": true, "pw-cat": true,
 		"steno": true, "steno-live": true, "steno-dashboard": true, "steno-meetbar": true,
-		"steno-asr-worker": true, "stenod": true,
+		"steno-asr-worker": true,
 	}
 	genericAudioNames = map[string]bool{
 		"webrtc voiceengine": true, "pipewire": true, "wireplumber": true,

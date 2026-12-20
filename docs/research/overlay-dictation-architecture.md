@@ -173,7 +173,7 @@ release ([hyprwhspr #288](https://github.com/goodroot/hyprwhspr/blob/main/docs/u
   needs no daemon-side input grab, no `input` group, no client library.
 - **Unix socket** - hyprwhspr's `hyprwhspr.sock` for capture clients (single
   subscriber, JSON, [paths.py](https://github.com/goodroot/hyprwhspr/blob/main/lib/src/paths.py), [RecordingControlServer](https://github.com/goodroot/hyprwhspr/blob/main/lib/src/recording_control_server.py)); ydotoold's socket
-  (above); SwayOSD's DBus is the same shape for toolkits with a bus ([client/main.rs](https://github.com/ErikReider/SwayOSD/blob/main/src/client/main.rs)). This is what stenod's socket already matches.
+  (above); SwayOSD's DBus is the same shape for toolkits with a bus ([client/main.rs](https://github.com/ErikReider/SwayOSD/blob/main/src/client/main.rs)). This is the shape steno's livecontrol socket matches.
 - **State files + polling** - hyprwhspr feeds the OSD through runtime-dir
   files: `visualizer_state` (`recording|paused|processing|error|success`),
   `transcript_preview` (written at 50 ms interval), `mic_osd_level_feed` at

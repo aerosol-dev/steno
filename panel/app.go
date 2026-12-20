@@ -4,10 +4,9 @@ package main
 // any other app (exec-once / systemd user service). Between dictations it
 // is hidden and idle - model warm, control socket up, zero window. The
 // hotkey toggle talks to it over $XDG_RUNTIME_DIR/steno/live.sock:
-//   start(target) → show window, hand focus back, capture-first, live ticks
-//   finish        → stop capture, one full decode, type into destination
-//   cancel        → discard, hide
-// Signals (36) stay registered as a fallback finish path only.
+//   start    → show window, capture-first, live ticks
+//   finish   → stop capture, one full decode, paste into destination
+//   cancel   → discard, hide
 
 import (
 	"bytes"
@@ -18,7 +17,6 @@ import (
 	"math/rand"
 	"os"
 	"os/exec"
-	"os/signal"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -37,7 +35,6 @@ import (
 	"steno/internal/clipboard"
 	"steno/internal/engines"
 	"steno/internal/hotkey"
-	"steno/internal/record"
 	"steno/live"
 	"steno/livecontrol"
 	"steno/llm"
@@ -168,69 +165,26 @@ func (a *App) Startup(ctx context.Context) {
 		return
 	}
 
-	// Finish-gesture fallback: direct signal 36 (see livecontrol for why
-	// the socket is primary and this is belt-and-braces).
-	sigCtx, stopSig := signal.NotifyContext(context.Background(), syscall.Signal(36))
-	defer stopSig()
-	go func() {
-		<-sigCtx.Done()
-		liveLog("finish via direct signal")
-		a.signalFinish()
-	}()
-
 	// Warm the model NOW - session start latency drops to the engine's
 	// init cost (~0.2s cold), not a 670MB model load.
 	go a.preloadEngine()
 
-	// HOTKEY ROUTING (grill amendment): the compositor bind execs
-	// `steno record` → SendToggle → this socket. The GlobalShortcuts
-	// portal client (internal/hotkey) registers fine on Hyprland, but
-	// Hyprland-Lua 0.57.2 exposes NO `global` dispatcher, so a keypress
-	// can never reach the session - the portal path is dormant until the
-	// fork grows dsp.global. Flip STENO_PORTAL_HOTKEY=1 to try it.
-	if os.Getenv("STENO_PORTAL_HOTKEY") == "1" {
-		go func() {
-			_, err := hotkey.RegisterToggle("steno-dictation",
-				"Toggle steno dictation", "SUPER+SHIFT+D", a.toggle)
-			if err != nil {
-				liveLog("portal hotkey unavailable: %v", err)
-				return
-			}
-			liveLog("portal hotkey registered (SUPER+SHIFT+D)")
-		}()
-	}
+	// HOTKEY ROUTING: the compositor bind execs `steno record`, which sends
+	// the toggle over the live control socket. The resident bar owns focus
+	// suppression with a runtime no_focus window rule over Hyprland IPC.
 
-	// PERSISTENT BAR: visible whenever steno runs (grill decision) - the
-	// pill sits on screen idle, unfolds during dictation, collapses back.
-	// Sequence: convert the (created, unmapped) window to a Wayland layer
-	// surface FIRST (layer-shell is client-sized → growth works; plain
-	// windows can neither move nor resize on Wayland), then show.
+	// Locate the bar window once for plain-window geometry (X11 fallback;
+	// Wayland toplevels cannot be positioned client-side). Hidden and warm:
+	// the bar only appears when a dictation session starts.
 	go func() {
-		if !isWayland() {
-			liveLog("X11 session - plain window (geometry works there)")
-			layerActive = false
-		} else if initLayerShell() {
-			// Single attempt: wails has already realized the window by
-			// OnStartup, so layer-shell init can't apply - retrying was a
-			// 5s boot delay before the bar first appeared. (Layer shell
-			// needs pre-realize init: phase-2 standalone GTK overlay.)
-			layerActive = true
-			liveLog("layer shell active (overlay, keyboard none)")
+		if locateBarWindow() {
+			liveLog("bar window located for geometry")
 		} else {
-			liveLog("layer shell unavailable - plain window")
+			liveLog("bar window not located - geometry fallback unavailable")
 		}
-		a.positionTopCenter("") // plain-window fallback; layer surfaces self-anchor
-		// Hidden and warm: the bar window only appears when a dictation
-		// session starts (the steno app opens and warms this resident, the
-		// hotkey then shows the bar).
+		a.positionTopCenter("")
 		liveLog("resident ready (hidden, warm)")
 	}()
-
-	// Register as THE recording child (press 2 looks this pid up to
-	// signal the fallback finish path).
-	if err := record.WriteLock(os.Getpid()); err != nil {
-		liveLog("lock write failed: %v", err)
-	}
 
 	// Control socket: serves until process exit. Losing the socket race
 	// means another resident overlay is already running - this duplicate
@@ -291,7 +245,7 @@ func (a *App) handleCommand(c livecontrol.Cmd) map[string]any {
 		if busy {
 			return map[string]any{"ok": false, "error": "already recording"}
 		}
-		go a.startSession(c.Target, c.Device)
+		go a.startSession(c.Device)
 		return nil
 	case "finish":
 		a.mu.Lock()
@@ -309,7 +263,7 @@ func (a *App) handleCommand(c livecontrol.Cmd) map[string]any {
 		if busy {
 			a.signalFinish()
 		} else {
-			go a.startSession("", "")
+			go a.startSession("")
 		}
 		return nil
 	case "cancel":
@@ -324,7 +278,7 @@ func (a *App) handleCommand(c livecontrol.Cmd) map[string]any {
 		if h < 54 {
 			h = 54
 		}
-		layerResize(460, h, barX, barY)
+		resizeBarWindow(460, h, barX, barY)
 		return nil
 	case "status":
 		a.mu.Lock()
@@ -335,18 +289,6 @@ func (a *App) handleCommand(c livecontrol.Cmd) map[string]any {
 		return nil
 	}
 	return map[string]any{"ok": false, "error": "unknown command " + c.Cmd}
-}
-
-// toggle: the ONE hotkey semantic - idle starts, recording finishes.
-func (a *App) toggle() {
-	a.mu.Lock()
-	busy := a.busy
-	a.mu.Unlock()
-	if busy {
-		a.signalFinish()
-		return
-	}
-	go a.startSession("", "")
 }
 
 func (a *App) signalFinish() {
@@ -367,7 +309,7 @@ func (a *App) setPhase(p phase) {
 // startSession runs one full dictation lifecycle on its own goroutine.
 // ORDER MATTERS inside: capture starts IMMEDIATELY (the first words after
 // the hotkey must be captured); the model is already warm from preload.
-func (a *App) startSession(target, device string) {
+func (a *App) startSession(device string) {
 	t0 := time.Now() // latency instrumentation (live.log timings below)
 	a.mu.Lock()
 	if a.busy {
@@ -438,14 +380,14 @@ func (a *App) startSession(target, device string) {
 	// and delayed restore are a fallback for compositors that ignore it.
 	if a.ctx != nil {
 		active := a.logFocusedWindow("before show")
-		showTarget := captureFocusTarget(target, active)
+		showTarget := captureFocusTarget(active)
 		runtime.WindowShow(a.ctx)
 		a.logFocusedWindow("after show")
 		if showTarget.Address != "" {
 			go a.restoreStolenFocus(showTarget)
 		}
 	}
-	liveLog("capture started, target=%q (+%v)", target, time.Since(t0).Round(time.Millisecond))
+	liveLog("capture started (+%v)", time.Since(t0).Round(time.Millisecond))
 	// 3. Live session over the warm transcriber; feed loop buffers chunks
 	// until the session exists so not a byte is lost.
 	var pendingMu sync.Mutex
@@ -697,7 +639,8 @@ func (a *App) fail(msg string) {
 // positionTopCenter sizes the bar and centers it near the top of the
 // monitor the DESTINATION window lives on (the bar follows your work).
 // targetAddr "" falls back to the monitor Hyprland considers current.
-// Geometry comes from Hyprland IPC queries (steno/hyprland).
+// Geometry comes from Hyprland IPC queries (steno/hyprland); resize is a
+// no-op on Wayland toplevels. Layers are no longer used.
 var barX, barY int = 100, 10 // remembered top-left; ResizeBar reuses it
 
 func (a *App) positionTopCenter(targetAddr string) {
@@ -709,16 +652,16 @@ func (a *App) positionTopCenter(targetAddr string) {
 		for _, s := range screens {
 			if s.IsCurrent {
 				barX, barY = (s.Size.Width-barW)/2, margin
-				layerResize(barW, barH, barX, barY)
+				resizeBarWindow(barW, barH, barX, barY)
 				return
 			}
 		}
-		layerResize(barW, barH, barX, barY)
+		resizeBarWindow(barW, barH, barX, barY)
 		return
 	}
 	barX = mon.X + (mon.Width-barW)/2
 	barY = mon.Y + margin
-	layerResize(barW, barH, barX, barY)
+	resizeBarWindow(barW, barH, barX, barY)
 }
 
 type hyprMonitor struct {
@@ -779,12 +722,6 @@ func (a *App) Probe(msg string) {
 // "open" the window downward). Wayland allows client-side SIZE (only
 // position is compositor-owned). Clamped to the pill height and a
 // readable maximum; the compositor rule only pins the initial map size.
-// isWayland: the layer shell is Wayland-only - on X11 the plain window
-// path is correct (client geometry works there).
-func isWayland() bool {
-	return os.Getenv("WAYLAND_DISPLAY") != ""
-}
-
 // Quit binding (✕ button): busy → cancel the session; idle → exit.
 func (a *App) Quit() {
 	a.mu.Lock()

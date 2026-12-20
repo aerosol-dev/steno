@@ -84,7 +84,7 @@ modules:
       build-args:
         - --share=network
     build-commands:
-      - make build panel dashboard CGO_INC=/app/include CGO_LIB=/app/lib RPATH=/app/lib WAILS_TAGS=desktop,production,webkit2_41,nolayershell
+      - make build panel dashboard CGO_INC=/app/include CGO_LIB=/app/lib RPATH=/app/lib WAILS_TAGS=desktop,production,webkit2_41
       - install -Dm755 bin/steno /app/bin/steno
       - install -Dm755 bin/steno-live /app/bin/steno-live
       - install -Dm755 bin/steno-dashboard /app/bin/steno-dashboard
