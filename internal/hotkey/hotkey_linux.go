@@ -27,6 +27,11 @@ const (
 	// focus, which showed up as a destination border flicker around paste.
 	dictationBarRule = `hl.window_rule({ match = { class = "steno-live" }, float = true, pin = true, no_focus = true })`
 
+	// meetbarRule floats and pins the compact meeting bar while the
+	// dashboard is hidden or recording. The dashboard itself is a normal
+	// tiled window with no rule here.
+	meetbarRule = `hl.window_rule({ match = { class = "steno-meetbar" }, float = true, pin = true })`
+
 	autoBeginMarker = "-- [steno:autostart:begin] managed by `steno hotkey --install`"
 	autoEndMarker   = "-- [steno:autostart:end]"
 )
@@ -116,19 +121,7 @@ func Install(bindsPath, autostartPath, exe string, p Parsed) (string, error) {
 	// writes (including inside Flatpak). Replacing this block also strips
 	// any legacy static steno bind from older installs.
 	_ = p
-	block := beginMarker + "\n" +
-		// no_focus keeps the destination window focused while the resident
-		// bar maps and hides, avoiding a focus-border flicker on dictation.
-		// no size rule: Hyprland re-enforces size rules on every client
-		// resize request - it would pin the bar and block expand/collapse.
-		// Initial geometry comes from the app (460x54).
-		dictationBarRule + "\n" +
-		// No size rule: Hyprland re-enforces size rules on client resize
-		// requests, which would pin the app and block maximize/fullscreen.
-		"hl.window_rule({ match = { class = \"steno-dashboard\" }, float = true })\n" +
-		"hl.window_rule({ match = { class = \"dev.aerosol.Steno\" }, float = true })\n" +
-		"hl.window_rule({ match = { class = \"steno-meetbar\" }, float = true, pin = true })\n" +
-		endMarker + "\n"
+	block := managedRuleBlock()
 
 	// Keep the Flatpak as the single app entry: drop any host launcher,
 	// icon and host autostart left by older dev installs.
@@ -163,6 +156,19 @@ func Install(bindsPath, autostartPath, exe string, p Parsed) (string, error) {
 	}
 
 	return block, nil
+}
+
+// managedRuleBlock is the managed Hyprland block. Only the resident
+// dictation bar and the compact meeting bar are floating/pinned overlays.
+// The dashboard intentionally has no window rule so Hyprland tiles it by
+// default and normal compositor shortcuts can float or fullscreen it.
+// Legacy installs that still carry dashboard float rules are fixed by
+// re-running `steno hotkey --install`, which replaces the whole block.
+func managedRuleBlock() string {
+	return beginMarker + "\n" +
+		dictationBarRule + "\n" +
+		meetbarRule + "\n" +
+		endMarker + "\n"
 }
 
 // replaceBlock swaps the managed block (markers included) or appends it.

@@ -25,6 +25,11 @@ import (
 //go:embed all:frontend/dist
 var assets embed.FS
 
+const (
+	dashboardDefaultWidth  = 1280
+	dashboardDefaultHeight = 720
+)
+
 func main() {
 	owner, existing, err := dashboardinstance.Claim()
 	if err != nil {
@@ -37,13 +42,10 @@ func main() {
 	defer owner.Close()
 	app := NewApp()
 	app.instance = owner
-	width, height := initialDashboardSize()
 	err = wails.Run(&options.App{
 		Title:            "steno",
-		Width:            width,
-		Height:           height,
-		MinWidth:         dashboardMinWidth,
-		MinHeight:        dashboardMinHeight,
+		Width:            dashboardDefaultWidth,
+		Height:           dashboardDefaultHeight,
 		AssetServer:      &assetserver.Options{Assets: assets},
 		BackgroundColour: &options.RGBA{R: 13, G: 15, B: 19, A: 255},
 		Linux:            &linux.Options{ProgramName: "dev.aerosol.Steno"},

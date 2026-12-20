@@ -36,9 +36,13 @@ Automatic. While the steno app is open it binds the hotkey over Hyprland
 IPC (`hl.bind`, removed on close), including inside Flatpak, so no host
 config edit is needed. Set the hotkey in Settings > Dictation and click
 Apply: this saves `config.hotkey` and re-binds at runtime. Host dev
-`steno hotkey --install` writes only the managed window-rule block into
+`steno hotkey --install` writes only the managed overlay window-rule
+block (dictation bar and meeting bar) into
 `~/.config/hypr/dms/binds-user.lua`, removes legacy host launcher/icon/
-autostart files, reloads Hyprland, then binds the hotkey.
+autostart files, reloads Hyprland, then binds the hotkey. The dashboard
+is intentionally absent from that block so Hyprland tiles it and floats
+it by default; re-run the command after upgrading to drop old dashboard
+float rules.
 
 ### Cinnamon (Linux Mint)
 
@@ -136,8 +140,9 @@ ported:
   Flatpak is the only app entry and binds the hotkey automatically over
   Hyprland IPC while the app is open; Settings Dictation shows only an
   optional copyable login autostart line because the sandbox cannot write
-  host config. Host `steno hotkey --install` writes window rules only and
-  strips legacy host entries. See
+  host config. Host `steno hotkey --install` writes overlay window rules
+  only (the dashboard is a normal tiled window) and strips legacy host
+  entries. See
   [research/flatpak-packaging.md](research/flatpak-packaging.md) and
   [plan-hyprland-ipc.md](plan-hyprland-ipc.md). Flathub publication and
   X11 backends remain future work; AppImage is an alternate.

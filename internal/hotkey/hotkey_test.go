@@ -49,3 +49,38 @@ func TestDictationBarRuleSuppressesFocus(t *testing.T) {
 		}
 	}
 }
+
+func TestManagedRuleBlockOnlyOverlays(t *testing.T) {
+	block := managedRuleBlock()
+	for _, want := range []string{
+		`class = "steno-live"`, `float = true, pin = true, no_focus = true`,
+		`class = "steno-meetbar"`, `float = true, pin = true`,
+	} {
+		if !strings.Contains(block, want) {
+			t.Fatalf("managed block missing %q: %s", want, block)
+		}
+	}
+	for _, unwanted := range []string{"steno-dashboard", "dev.aerosol.Steno"} {
+		if strings.Contains(block, unwanted) {
+			t.Fatalf("managed block must not rule dashboard %q: %s", unwanted, block)
+		}
+	}
+}
+
+func TestReplaceBlockDropsLegacyDashboardFloatRules(t *testing.T) {
+	legacy := "before\n" + beginMarker + "\n" +
+		dictationBarRule + "\n" +
+		`hl.window_rule({ match = { class = "steno-dashboard" }, float = true })` + "\n" +
+		`hl.window_rule({ match = { class = "dev.aerosol.Steno" }, float = true })` + "\n" +
+		meetbarRule + "\n" + endMarker + "\nafter\n"
+	updated := replaceBlock(legacy, managedRuleBlock(), beginMarker, endMarker)
+	if !strings.Contains(updated, "before\n") || !strings.Contains(updated, "\nafter\n") {
+		t.Fatalf("surrounding content changed: %q", updated)
+	}
+	if strings.Contains(updated, "steno-dashboard") || strings.Contains(updated, "dev.aerosol.Steno") {
+		t.Fatalf("legacy dashboard rules remain: %q", updated)
+	}
+	if !strings.Contains(updated, "steno-live") || !strings.Contains(updated, "steno-meetbar") {
+		t.Fatalf("overlay rules missing: %q", updated)
+	}
+}

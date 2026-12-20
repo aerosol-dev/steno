@@ -114,9 +114,11 @@ network or login; auto-school auth/ingest is an optional outbound seam later
 **Phase 1 (dictation) WORKING - the steno app owns the resident bar.**
 Daily install is **Flatpak only** (`dev.aerosol.Steno`, the only
 launcher entry). Host `steno-dashboard` binaries are dev-only now; host
-`steno hotkey --install` writes only the Hyprland window-rule block and
-removes legacy host launcher/icon/autostart files. Login autostart is the
-Flatpak: `~/.config/autostart/dev.aerosol.Steno.desktop` runs
+`steno hotkey --install` writes only the Hyprland overlay window-rule
+block (dictation bar + meeting bar; the dashboard is a normal tiled
+window) and removes legacy host launcher/icon/autostart files. Re-running
+it removes old managed dashboard float rules from existing installs.
+Login autostart is the Flatpak: `~/.config/autostart/dev.aerosol.Steno.desktop` runs
 `flatpak run dev.aerosol.Steno` (or the optional Hyprland autostart
 line copied from Settings). The Flatpak id migrated from
 `org.autoschool.Steno` to `dev.aerosol.Steno`; `packaging/flatpak/migrate-app-id.sh`
@@ -409,7 +411,10 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   Stop & save, Open dashboard, close), thin Wails methods over
   `steno/meetbar` socket.
 - `panel/dashboard/` - the **steno desktop app** (`steno-dashboard`,
-  window title "steno", floating window rule, no fixed size so maximize/fullscreen works; initial size targets 1280x720 clamped to 80% of the focused Hyprland monitor logical size, min 760x520, fallback 960x660 via `window_size.go`): sidebar
+  window title "steno", normal tiled window with default 1280x720 size
+  and no custom Hyprland window rule, minimum size or monitor-aware
+  sizing; Hyprland can float/pin/fullscreen it like any other window):
+  sidebar
   modules = Home (Dictation: resident toggle, hotkey keycaps, "Open
   dictation bar") / History (completed dictations list/search/detail/raw
   toggle/copy/delete, Copy last) / Meetings (saved local meetings:
@@ -582,10 +587,11 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   system WAVs + SQLite session row + final ASR via the ASR worker),
   `meet transcribe`,
   `hotkey --install|--uninstall`
-  (host: managed window-rule block in `dms/binds-user.lua`, legacy static
-  bind strip, removes legacy host desktop/icon/autostart files, reload,
-  then runtime bind; Flatpak: runtime bind for this session + prints
-  optional autostart line, uninstall clears + prints instructions),
+  (host: managed overlay window-rule block in `dms/binds-user.lua`,
+  legacy static bind strip, removes legacy host desktop/icon/autostart
+  files, reload, then runtime bind; Flatpak: runtime bind for this session
+  + prints optional autostart line, uninstall clears + prints
+  instructions),
   `version`, `config`, `say`,
   `capture`, `asr-check`, `model download`, `live-demo`.
   `cmd/steno-asr-worker` - standalone Vulkan/CPU Parakeet worker process.

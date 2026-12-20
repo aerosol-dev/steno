@@ -23,7 +23,7 @@ cd /mnt/dev/Repos/steno
 make build      # bin/steno + bin/steno-asr-worker
 make panel      # bin/steno-live (resident dictation bar)
 make dashboard  # bin/steno-dashboard + bin/steno-meetbar (Home + History + Meetings + Settings)
-./bin/steno hotkey --install    # Hyprland window rules only (Flatpak is the app entry)
+./bin/steno hotkey --install    # Hyprland overlay window rules only (Flatpak is the app entry)
 ```
 
 Requires `third_party/toolchain/` (built whisper.cpp - see
@@ -218,8 +218,11 @@ and binds the hotkey automatically over Hyprland IPC while the app is open
 line or autostart file `~/.config/autostart/dev.aerosol.Steno.desktop`
 running `flatpak run dev.aerosol.Steno`). The Flatpak is the only
 installed app entry: host `steno hotkey --install` writes only Hyprland
-window rules and removes legacy host launcher/autostart files. Model
-download from the CLI:
+overlay window rules (dictation bar and meeting bar) and removes legacy
+host launcher/autostart files. The dashboard is a normal tiled window. If
+upgrading from an older install, re-run `./bin/steno hotkey --install`
+once to replace the old managed block that forced the dashboard to float.
+Model download from the CLI:
 `flatpak run --command=steno dev.aerosol.Steno model download`.
 
 `org.gnome.Platform//50` is the runtime dependency and Flatpak installs it
