@@ -1,0 +1,51 @@
+# Changelog
+
+## v0.0.6-beta.1 - Native bar, history, summaries, Linux portability (2026-12-20)
+
+### Native dictation bar
+
+- Replaced the Wails/WebKit dictation bar with a standalone GTK3 `steno-live` bar on the Wails-free `panel/bar` controller.
+- Host Hyprland uses a layer-shell surface with keyboard mode `NONE`. Flatpak on Hyprland and X11 use the plain GTK window fallback because Hyprland hides layer-shell from Wayland security-context clients.
+- Added the native dark bar UI with status dot, waveform, timer, square close button, live transcript word reveal, compact-to-capped expansion and auto-scroll that respects manual scrolling.
+- Removed scripted preview overlap and duplicate words.
+- Fixed a long-transcript crash caused by a non-terminated word array once dictation passed the 64-word allocation boundary.
+- Fixed the bottom row click-through bug on Hyprland: the static rule no longer uses `no_focus`, which excluded the bar from input hit testing. It now uses `no_initial_focus`, `no_follow_mouse`, `focus_on_activate = false` and `suppress_event`, so the close button and bar controls receive clicks.
+- Bundled `gtk-layer-shell` in the Flatpak manifest and updated the Flatpak bar fallback.
+
+### Dictation History
+
+- Added Dictation History with `off`, `local` and `cloud` modes. Completed dictations save after cleanup and before delivery.
+- Default is local SQLite history with search, detail view, copy, delete, raw/cleaned toggle when texts differ and a pending state for cloud fallback rows.
+- Cloud mode tries the cloud sink first and falls back to a local pending row when unavailable.
+
+### Meeting summaries and cleanup
+
+- Added on-demand meeting summaries saved in SQLite, either from the start or since the last saved summary, with multiple summaries per meeting.
+- Saved meeting notes are highlighted on the completed meeting detail.
+- Added Professional and Natural cleanup styles. Prompts avoid em dashes, preserve wording in Natural mode and omit empty note/action sections.
+- Added failure-path tests for meeting transcription and cleanup.
+
+### Dashboard and exports
+
+- Dashboard now behaves as a normal tiled window on Hyprland. Only the dictation bar and compact meeting bar retain float/pin rules.
+- Meeting exports use the XDG desktop portal file chooser, removing the need for broad home directory access in Flatpak.
+- Settings anchor navigation stays highlighted after clicks, and the AI cleanup toggle applies immediately.
+- Meeting export supports Markdown and plain text.
+
+### Linux portability
+
+- Added runtime hotkey backends: Hyprland IPC first, X11 `XGrabKey` on X11, and the Global Shortcuts portal on non-Hyprland Wayland.
+- Added paste backends: X11 XTEST via `xgb`, Remote Desktop portal keyboard injection on non-Hyprland Wayland, Hyprland IPC and uinput on Hyprland, plus `wtype` fallback.
+- Settings > Dictation shows the active hotkey backend, and Apply reports the backend or error detail.
+- Platform detection reports the hotkey backend and desktop session details.
+- Added fake D-Bus portal tests and X11 tests. Real X11 and non-Hyprland Wayland desktop verification is still pending before the portability issue is closed.
+
+### Config and cleanup
+
+- Added `config/config.schema.json` with a reflection sync test, `STENO__SECTION__KEY` environment overrides and validation for the new settings.
+- Removed dormant daemon, portal hotkey, record child flow and Wails layer-shell code.
+- Deferred auto-school Ingest v2 and auth to the dedicated later milestone. Core dictation, meetings, history, cleanup and notes do not depend on auto-school.
+
+## v0.0.5-beta.1 - Tray, meet bar and call detection (2026-12-19)
+
+See the GitHub release notes for the previous beta.
