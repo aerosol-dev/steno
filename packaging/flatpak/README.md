@@ -1,9 +1,9 @@
 # Flatpak packaging (Linux)
 
 Builds steno as a self-contained Flatpak: the app, the resident dictation
-bar, Vulkan-enabled Parakeet/whisper libraries, the separate
-`steno-asr-worker` process, wl-clipboard, and the GNOME runtime's
-GTK/WebKitGTK and secret-tool. The model downloads on first run from the
+bar (native GTK3 + gtk-layer-shell, no WebKit), Vulkan-enabled
+Parakeet/whisper libraries, the separate `steno-asr-worker` process,
+wl-clipboard, and the GNOME runtime's GTK/WebKitGTK and secret-tool. The model downloads on first run from the
 app's Settings > Dictation card. Meetings run ASR in the worker process
 (GPU via Vulkan when available, automatic CPU fallback otherwise) with
 `--device=dri`; the GUI process itself never loads Vulkan.
@@ -79,7 +79,7 @@ flatpak run dev.aerosol.Steno
 No bind config edit is needed. While the steno app is open it binds the
 hotkey at runtime and removes it when the app closes:
 
-- **Hyprland**: Hyprland IPC runtime bind. `flatpak run --command=steno dev.aerosol.Steno hotkey --install` binds the hotkey for the current session and prints the optional Hyprland login autostart line.
+- **Hyprland**: Hyprland IPC runtime bind for the hotkey and a native GTK layer-shell dictation bar (`gtk-layer-shell` is bundled; no Wails/WebKit). `flatpak run --command=steno dev.aerosol.Steno hotkey --install` binds the hotkey for the current session and prints the optional Hyprland login autostart line.
 - **X11**: X11 `XGrabKey` hotkey and XTEST paste chord. The Flatpak exposes X11 through `--socket=fallback-x11`.
 - **Non-Hyprland Wayland** (GNOME, KDE, Sway, COSMIC): Global Shortcuts portal for the hotkey and Remote Desktop portal for the paste chord. The desktop may ask for shortcut and remote-control permission on first use.
 - If a portal is unavailable, Settings > Dictation shows the error and manual fallback uses `flatpak run --command=steno dev.aerosol.Steno record`.
