@@ -43,6 +43,13 @@ type EngineConfig struct {
 	Command string `json:"command"`
 }
 
+// HistoryConfig controls where completed dictations are saved. Off keeps
+// no history, local saves to SQLite on this device, cloud tries the cloud
+// sink first and falls back to local when unavailable.
+type HistoryConfig struct {
+	Mode string `json:"mode"` // "off" | "local" | "cloud"
+}
+
 // DeliveryConfig tunes transcript delivery.
 type DeliveryConfig struct {
 	// GraceMS is the pause between the finish signal and the paste chord.
@@ -78,6 +85,7 @@ type Config struct {
 	Engine   EngineConfig   `json:"engine"`
 	Asr      AsrConfig      `json:"asr"`
 	Meetings MeetingsConfig `json:"meetings"`
+	History  HistoryConfig  `json:"history"`
 	Delivery DeliveryConfig `json:"delivery"`
 }
 
@@ -227,6 +235,7 @@ func Defaults() *Config {
 		Engine:     EngineConfig{Command: "/mnt/dev/Repos/steno/third_party/whisper.cpp/build/bin/parakeet-cli -m " + DefaultParakeetModelPath() + " {{.file}}"},
 		Asr:        AsrConfig{Mode: "local", Dictation: "parakeet", Meetings: "parakeet", Device: "auto", ParakeetModelPath: DefaultParakeetModelPath(), VadSensitivity: 2.2},
 		Meetings:   MeetingsConfig{},
+		History:    HistoryConfig{Mode: "local"},
 		Cleanup:    CleanupConfig{Enabled: false, Profile: "cleanup"},
 		Delivery:   DeliveryConfig{GraceMS: 200},
 	}
@@ -332,6 +341,15 @@ func (c *Config) Validate() error {
 	}
 	c.Meetings.MicrophoneDevice = strings.TrimSpace(c.Meetings.MicrophoneDevice)
 	c.Meetings.SystemAudioDevice = strings.TrimSpace(c.Meetings.SystemAudioDevice)
+	c.History.Mode = strings.ToLower(strings.TrimSpace(c.History.Mode))
+	if c.History.Mode == "" {
+		c.History.Mode = "local"
+	}
+	switch c.History.Mode {
+	case "off", "local", "cloud":
+	default:
+		return fmt.Errorf("history.mode must be off, local or cloud, got %q", c.History.Mode)
+	}
 	if c.Meetings.LivePreviewMS != 0 && (c.Meetings.LivePreviewMS < 500 || c.Meetings.LivePreviewMS > 10000) {
 		return fmt.Errorf("meetings.live_preview_ms must be 0 (auto) or 500-10000, got %d", c.Meetings.LivePreviewMS)
 	}

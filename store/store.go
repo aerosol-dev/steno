@@ -54,6 +54,15 @@ const (
 	ChannelOther Channel = "other"
 )
 
+// SyncState marks a local dictation row that fell back from cloud saving and
+// should be retried by a future cloud sync client. Empty means local-only.
+type SyncState string
+
+const (
+	SyncNone    SyncState = ""
+	SyncPending SyncState = "pending"
+)
+
 // ErrNotFound is returned when a session id does not exist.
 var ErrNotFound = errors.New("store: not found")
 
@@ -71,6 +80,7 @@ type Session struct {
 	AudioMic     string     `json:"audioMic,omitempty"`
 	AudioSystem  string     `json:"audioSystem,omitempty"`
 	Notes        string     `json:"notes,omitempty"`
+	SyncState    SyncState  `json:"syncState,omitempty"`
 }
 
 // Segment is one transcript row on a session channel.
@@ -102,6 +112,28 @@ type SessionDetail struct {
 	Session
 	Segments  []Segment `json:"segments"`
 	Summaries []Summary `json:"summaries,omitempty"`
+}
+
+// DictationInput is one completed final dictation to persist.
+type DictationInput struct {
+	StartedAt  time.Time
+	DurationMS int64
+	Title      string
+	Text       string
+	RawText    string
+	Model      string
+	SyncState  SyncState
+}
+
+// DictationListItem is a History list row (newest-first query result).
+type DictationListItem struct {
+	ID         string    `json:"id"`
+	Title      string    `json:"title"`
+	StartedAt  time.Time `json:"startedAt"`
+	DurationMS int64     `json:"durationMs"`
+	Text       string    `json:"text"`
+	RawText    string    `json:"rawText,omitempty"`
+	SyncState  SyncState `json:"syncState,omitempty"`
 }
 
 // Store owns a SQLite database handle.
@@ -176,7 +208,8 @@ CREATE TABLE IF NOT EXISTS sessions (
 	system_device TEXT NOT NULL DEFAULT '',
 	audio_mic TEXT NOT NULL DEFAULT '',
 	audio_system TEXT NOT NULL DEFAULT '',
-	notes TEXT NOT NULL DEFAULT ''
+	notes TEXT NOT NULL DEFAULT '',
+	sync_state TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS segments (
 	id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -203,6 +236,43 @@ CREATE INDEX IF NOT EXISTS idx_sessions_started ON sessions(started_at DESC);
 `
 	if _, err := s.db.Exec(schema); err != nil {
 		return fmt.Errorf("store: migrate: %w", err)
+	}
+	if err := s.ensureSessionColumn("sync_state", "TEXT NOT NULL DEFAULT ''"); err != nil {
+		return err
+	}
+	return nil
+}
+
+// ensureSessionColumn adds columns introduced after the original schema so
+// existing local databases upgrade in place.
+func (s *Store) ensureSessionColumn(name, ddl string) error {
+	rows, err := s.db.Query(`PRAGMA table_info(sessions)`)
+	if err != nil {
+		return fmt.Errorf("store: sessions columns: %w", err)
+	}
+	found := false
+	for rows.Next() {
+		var cid, notNull, pk int
+		var colName, colType string
+		var dflt sql.NullString
+		if err := rows.Scan(&cid, &colName, &colType, &notNull, &dflt, &pk); err != nil {
+			_ = rows.Close()
+			return fmt.Errorf("store: scan sessions columns: %w", err)
+		}
+		if colName == name {
+			found = true
+		}
+	}
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		return fmt.Errorf("store: sessions columns: %w", err)
+	}
+	_ = rows.Close()
+	if found {
+		return nil
+	}
+	if _, err := s.db.Exec(`ALTER TABLE sessions ADD COLUMN ` + name + ` ` + ddl); err != nil {
+		return fmt.Errorf("store: add sessions.%s: %w", name, err)
 	}
 	return nil
 }
@@ -234,15 +304,18 @@ func (s *Store) CreateSession(ctx context.Context, in Session) (Session, error) 
 	if in.Status != StatusRecording && in.Status != StatusCompleted && in.Status != StatusFailed {
 		return Session{}, fmt.Errorf("store: invalid session status %q", in.Status)
 	}
+	if in.SyncState != SyncNone && in.SyncState != SyncPending {
+		return Session{}, fmt.Errorf("store: invalid sync state %q", in.SyncState)
+	}
 	// Store timestamps in Unix milliseconds to keep SQLite rows compact
 	// and comparable across languages (the auto-school web app speaks ms).
 	_, err := s.db.ExecContext(ctx, `
 INSERT INTO sessions (id, kind, title, started_at, ended_at, duration_ms, status,
-	mic_device, system_device, audio_mic, audio_system, notes)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+	mic_device, system_device, audio_mic, audio_system, notes, sync_state)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		in.ID, string(in.Kind), in.Title, in.StartedAt.UnixMilli(), nullTimeMillis(in.EndedAt),
 		in.DurationMS, string(in.Status), in.MicDevice, in.SystemDevice,
-		in.AudioMic, in.AudioSystem, in.Notes)
+		in.AudioMic, in.AudioSystem, in.Notes, string(in.SyncState))
 	if err != nil {
 		return Session{}, fmt.Errorf("store: create session: %w", err)
 	}
@@ -323,7 +396,7 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
 func (s *Store) GetSession(ctx context.Context, id string) (SessionDetail, error) {
 	row := s.db.QueryRowContext(ctx, `
 SELECT id, kind, title, started_at, ended_at, duration_ms, status,
-	mic_device, system_device, audio_mic, audio_system, notes
+	mic_device, system_device, audio_mic, audio_system, notes, sync_state
 FROM sessions WHERE id = ?`, id)
 	sess, err := scanSession(row)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -383,7 +456,7 @@ func (s *Store) listSessions(ctx context.Context, kind string, limit int) ([]Ses
 	}
 	query := `
 SELECT id, kind, title, started_at, ended_at, duration_ms, status,
-	mic_device, system_device, audio_mic, audio_system, notes
+	mic_device, system_device, audio_mic, audio_system, notes, sync_state
 FROM sessions`
 	args := []any{}
 	if kind != "" {
@@ -415,6 +488,128 @@ FROM sessions`
 // (used by the final ASR pass: live chunks are provisional, final replaces
 // them). Validation happens before the transaction; any error leaves the
 // previous segments untouched.
+// SaveDictation atomically inserts a completed dictation session and its
+// single mic segment. Empty text is rejected so failed/empty dictations never
+// create History rows.
+func (s *Store) SaveDictation(ctx context.Context, in DictationInput) (SessionDetail, error) {
+	text := strings.TrimSpace(in.Text)
+	if text == "" {
+		return SessionDetail{}, errors.New("store: dictation needs text")
+	}
+	raw := strings.TrimSpace(in.RawText)
+	if raw == "" {
+		raw = text
+	}
+	if in.StartedAt.IsZero() {
+		in.StartedAt = time.Now()
+	}
+	if in.DurationMS < 0 {
+		return SessionDetail{}, fmt.Errorf("store: invalid dictation duration %d", in.DurationMS)
+	}
+	if in.SyncState != SyncNone && in.SyncState != SyncPending {
+		return SessionDetail{}, fmt.Errorf("store: invalid sync state %q", in.SyncState)
+	}
+	if strings.TrimSpace(in.Title) == "" {
+		in.Title = "Dictation " + in.StartedAt.Format("2006-01-02 15:04")
+	}
+	id := newID(in.StartedAt)
+	now := time.Now()
+	ended := in.StartedAt.Add(time.Duration(in.DurationMS) * time.Millisecond)
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return SessionDetail{}, fmt.Errorf("store: save dictation: begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, `
+INSERT INTO sessions (id, kind, title, started_at, ended_at, duration_ms, status,
+	mic_device, system_device, audio_mic, audio_system, notes, sync_state)
+VALUES (?, ?, ?, ?, ?, ?, ?, '', '', '', '', '', ?)`,
+		id, string(KindDictation), in.Title, in.StartedAt.UnixMilli(), ended.UnixMilli(),
+		in.DurationMS, string(StatusCompleted), string(in.SyncState)); err != nil {
+		return SessionDetail{}, fmt.Errorf("store: save dictation: session: %w", err)
+	}
+	res, err := tx.ExecContext(ctx, `
+INSERT INTO segments (session_id, channel, t0_ms, t1_ms, text, raw_text, model, created_at)
+VALUES (?, ?, 0, ?, ?, ?, ?, ?)`,
+		id, string(ChannelMe), in.DurationMS, text, raw, in.Model, now.UnixMilli())
+	if err != nil {
+		return SessionDetail{}, fmt.Errorf("store: save dictation: segment: %w", err)
+	}
+	segID, err := res.LastInsertId()
+	if err != nil {
+		return SessionDetail{}, fmt.Errorf("store: save dictation: segment id: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return SessionDetail{}, fmt.Errorf("store: save dictation: commit: %w", err)
+	}
+	seg := Segment{
+		ID:        segID,
+		SessionID: id,
+		Channel:   ChannelMe,
+		T0MS:      0,
+		T1MS:      in.DurationMS,
+		Text:      text,
+		RawText:   raw,
+		Model:     in.Model,
+		CreatedAt: now,
+	}
+	return SessionDetail{
+		Session: Session{
+			ID:         id,
+			Kind:       KindDictation,
+			Title:      in.Title,
+			StartedAt:  in.StartedAt,
+			EndedAt:    &ended,
+			DurationMS: in.DurationMS,
+			Status:     StatusCompleted,
+			SyncState:  in.SyncState,
+		},
+		Segments: []Segment{seg},
+	}, nil
+}
+
+// ListDictations returns completed dictations newest first with an optional
+// case-insensitive substring search over title, cleaned text and raw text.
+func (s *Store) ListDictations(ctx context.Context, query string, limit int) ([]DictationListItem, error) {
+	query = strings.TrimSpace(query)
+	if limit <= 0 {
+		limit = 100
+	}
+	if limit > 500 {
+		limit = 500
+	}
+	rows, err := s.db.QueryContext(ctx, `
+SELECT s.id, s.title, s.started_at, s.duration_ms, s.sync_state, seg.text, seg.raw_text
+FROM sessions s
+JOIN segments seg ON seg.id = (
+	SELECT id FROM segments WHERE session_id = s.id ORDER BY t0_ms, id LIMIT 1
+)
+WHERE s.kind = 'dictation' AND s.status = 'completed'
+	AND (? = '' OR instr(lower(s.title || ' ' || seg.text || ' ' || seg.raw_text), lower(?)) > 0)
+ORDER BY s.started_at DESC, s.id DESC
+LIMIT ?`, query, query, limit)
+	if err != nil {
+		return nil, fmt.Errorf("store: list dictations: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []DictationListItem
+	for rows.Next() {
+		var item DictationListItem
+		var startedMS int64
+		var sync string
+		if err := rows.Scan(&item.ID, &item.Title, &startedMS, &item.DurationMS, &sync, &item.Text, &item.RawText); err != nil {
+			return nil, fmt.Errorf("store: scan dictation: %w", err)
+		}
+		item.StartedAt = time.UnixMilli(startedMS)
+		item.SyncState = SyncState(sync)
+		out = append(out, item)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("store: list dictations: %w", err)
+	}
+	return out, nil
+}
+
 func (s *Store) ReplaceSegments(ctx context.Context, sessionID string, segs []Segment) error {
 	for i := range segs {
 		seg := &segs[i]
@@ -555,16 +750,17 @@ type scanner interface {
 
 func scanSession(sc scanner) (Session, error) {
 	var sess Session
-	var kind, status string
+	var kind, status, sync string
 	var startedMS int64
 	var endedMS sql.NullInt64
 	if err := sc.Scan(&sess.ID, &kind, &sess.Title, &startedMS, &endedMS,
 		&sess.DurationMS, &status, &sess.MicDevice, &sess.SystemDevice,
-		&sess.AudioMic, &sess.AudioSystem, &sess.Notes); err != nil {
+		&sess.AudioMic, &sess.AudioSystem, &sess.Notes, &sync); err != nil {
 		return Session{}, err
 	}
 	sess.Kind = Kind(kind)
 	sess.Status = Status(status)
+	sess.SyncState = SyncState(sync)
 	sess.StartedAt = time.UnixMilli(startedMS)
 	if endedMS.Valid {
 		t := time.UnixMilli(endedMS.Int64)

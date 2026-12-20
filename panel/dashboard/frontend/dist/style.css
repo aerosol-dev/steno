@@ -895,3 +895,69 @@ details.danger[open] > summary h2 { color: var(--err); }
 }
 #flatpakHotkey .hint { margin-bottom: 8px; }
 #flatpakHotkey .row.actions { margin: 6px 0 10px; }
+
+/* ---------------- history ---------------- */
+
+.history-actions { gap: 8px; flex: none; }
+#page-history > .status { margin-top: -4px; }
+#page-history > .status:empty { display: none; }
+.history-card { padding: 14px 16px; }
+.history-search { width: 100%; }
+.history-list {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 380px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.history-list:empty { display: none; }
+.history-item {
+  width: 100%;
+  text-align: left;
+  background: var(--card-2);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--text);
+  cursor: pointer;
+}
+.history-item:hover { border-color: rgba(255, 255, 255, 0.18); }
+.history-item.active { border-color: var(--accent-dim); background: rgba(78, 222, 163, 0.06); }
+.history-item-top { gap: 8px; align-items: flex-start; }
+.history-item-snippet {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.history-item-meta { color: var(--dim); font-size: 11.5px; }
+.history-empty { margin-top: 10px; }
+.history-empty.hidden { display: none; }
+.history-view-row { margin-top: 12px; gap: 8px; min-height: 26px; }
+.history-view-row .spacer { flex: 1; }
+.history-toggle { gap: 6px; }
+.history-toggle.hidden { display: none; }
+.history-toggle button { padding: 4px 10px; font-size: 11px; }
+.history-detail-text {
+  margin-top: 10px;
+  padding: 12px 14px;
+  background: var(--card-2);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: var(--text);
+  font-size: 13.5px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  min-height: 44px;
+}
+#historyDetailStatus { display: block; margin-top: 8px; }
+#historyDetailStatus:empty { display: none; }

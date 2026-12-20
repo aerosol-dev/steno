@@ -312,6 +312,11 @@ type DictationView struct {
 	FlatpakAutostart string   `json:"flatpakAutostart,omitempty"`
 }
 
+// HistoryView is the History settings card (save destination).
+type HistoryView struct {
+	Mode string `json:"mode"`
+}
+
 // MeetingsView is the Meetings settings card: which system-audio monitor
 // source the "other" channel captures (empty = default output monitor).
 type MeetingsView struct {
@@ -353,6 +358,7 @@ type SettingsView struct {
 	ConfigPath string        `json:"configPath"`
 	Cleanup    CleanupView   `json:"cleanup"`
 	Dictation  DictationView `json:"dictation"`
+	History    HistoryView   `json:"history"`
 	Meetings   MeetingsView  `json:"meetings"`
 	Advanced   AdvancedView  `json:"advanced"`
 	Danger     DangerView    `json:"danger"`
@@ -423,6 +429,10 @@ func (a *App) LoadSettings() SettingsView {
 	v.Dictation.Device = cfg.Asr.DictationBackend()
 	v.Dictation.Models = localModels(cfg.Asr.ParakeetModelPath)
 	v.Dictation.ModelExists = model.Exists(model.Resolve(cfg.Asr.ParakeetModelPath))
+	v.History.Mode = cfg.History.Mode
+	if v.History.Mode == "" {
+		v.History.Mode = "local"
+	}
 	if v.Env.Flatpak {
 		_, v.Dictation.FlatpakAutostart =
 			platform.FlatpakBindLines(cfg.Hotkey, v.Env.FlatpakID)
@@ -583,6 +593,31 @@ func (a *App) SaveDictation(in DictationInput) string {
 	}
 	if (model != oldModel || lang != oldLang || device != oldDevice) && residentRunning() {
 		go restartResident()
+	}
+	return ""
+}
+
+// HistoryInput is the History card save payload.
+type HistoryInput struct {
+	Mode string `json:"mode"`
+}
+
+// SaveHistory persists where completed dictations are saved. The resident
+// reads config per completed dictation, so no restart is needed.
+func (a *App) SaveHistory(in HistoryInput) string {
+	cfg, err := config.Load("")
+	if err != nil {
+		return err.Error()
+	}
+	mode := strings.ToLower(strings.TrimSpace(in.Mode))
+	switch mode {
+	case "off", "local", "cloud":
+	default:
+		return "history mode must be off, local or cloud"
+	}
+	cfg.History.Mode = mode
+	if err := config.Save("", cfg); err != nil {
+		return err.Error()
 	}
 	return ""
 }

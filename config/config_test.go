@@ -274,3 +274,40 @@ func TestAsrPerModuleDeviceOverrides(t *testing.T) {
 		t.Fatal("want error for bad meetings_device")
 	}
 }
+
+func TestHistoryModeDefaultAndRoundtrip(t *testing.T) {
+	if got := Defaults().History.Mode; got != "local" {
+		t.Fatalf("default history mode = %q, want local", got)
+	}
+	dir := t.TempDir()
+	p := filepath.Join(dir, "config.json")
+	cfg := Defaults()
+	cfg.History.Mode = " Cloud "
+	if err := Save(p, cfg); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Load(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.History.Mode != "cloud" {
+		t.Fatalf("history mode = %q, want cloud", got.History.Mode)
+	}
+	// Old configs without history default to local.
+	old := filepath.Join(dir, "old.json")
+	if err := os.WriteFile(old, []byte(`{"hotkey":"SUPER + SHIFT + D"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, err = Load(old)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.History.Mode != "local" {
+		t.Fatalf("missing history mode = %q, want local", got.History.Mode)
+	}
+	cfg = Defaults()
+	cfg.History.Mode = "elsewhere"
+	if err := cfg.Validate(); err == nil {
+		t.Fatal("want invalid history mode error")
+	}
+}

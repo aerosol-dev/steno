@@ -2,8 +2,9 @@
 // Bindings (window.go.main.App.*):
 //   State() / SetDictation(on) / OpenDictationBar()
 //   LoadSettings()
-//   SaveCleanup(input) / SaveDictation(input) / SaveMeetings(input) / SaveAdvanced(input) / SaveDanger(input)
+//   SaveCleanup(input) / SaveDictation(input) / SaveHistory(input) / SaveMeetings(input) / SaveAdvanced(input) / SaveDanger(input)
 //   ApplyHotkey(hotkey) / FetchModels(url, apiKey) / TestCleanup(sample, url, model, apiKey)
+//   ListHistory(query, limit) / GetHistory(id) / DeleteHistory(id)
 //   StartMeeting(title) / StopMeeting() / MeetingPreviewState() / SummarizeMeeting(fromStart)
 //   ListMeetings(limit) / GetMeeting(id) / DeleteMeeting(id) / RetryMeetingTranscribe(id)
 
@@ -28,6 +29,9 @@ function showPage(name) {
   if (name === 'meetings' && typeof refreshMeetingState === 'function') {
     refreshMeetingState();
     refreshMeetingsList();
+  }
+  if (name === 'history' && typeof refreshHistory === 'function') {
+    refreshHistory();
   }
   $('main').scrollTop = 0;
 }
@@ -63,7 +67,7 @@ function setActiveAnchor(id) {
   });
 }
 
-const anchorIDs = ['sec-cleanup', 'sec-dictation', 'sec-meetings', 'sec-advanced', 'sec-danger'];
+const anchorIDs = ['sec-cleanup', 'sec-dictation', 'sec-history', 'sec-meetings', 'sec-advanced', 'sec-danger'];
 function updateAnchorHighlight() {
   if (!$('page-settings').classList.contains('active')) return;
   let current = anchorIDs[0];
@@ -310,6 +314,7 @@ $('openBar').addEventListener('click', async () => {
 
 // ---------------- settings controls ----------------
 const dictModelSelect = makeSelect($('dictModelSelect'));
+const historyModeSelect = makeSelect($('historyModeSelect'));
 const dictationDeviceSelect = makeSelect($('dictationDeviceSelect'));
 const microphoneSelect = makeSelect($('microphoneSelect'));
 const meetingsDeviceSelect = makeSelect($('meetingsDeviceSelect'));
@@ -481,6 +486,14 @@ async function loadSettings() {
       $('downloadStatus').textContent = '';
       $('modelStatus').textContent = '';
     }
+
+    // history: save destination (off / local / cloud stub)
+    const historyView = v.history || {};
+    historyModeSelect.setOptions([
+      { value: 'off', label: 'Off' },
+      { value: 'local', label: 'On this device' },
+      { value: 'cloud', label: 'Cloud' },
+    ], historyView.mode || 'local');
 
     // meetings: microphone input + system audio output monitor
     const meetings = v.meetings || {};
@@ -730,6 +743,27 @@ async function applyHotkey() {
   }
 }
 
+async function saveHistorySettings() {
+  const btn = $('saveHistory');
+  btn.disabled = true;
+  setStatus($('historySettingsStatus'), 'saving...');
+  try {
+    const err = await window.go.main.App.SaveHistory({
+      mode: historyModeSelect.getValue(),
+    });
+    if (err) {
+      setStatus($('historySettingsStatus'), err, 'err');
+    } else {
+      await loadSettings();
+      setStatus($('historySettingsStatus'), 'saved', 'ok');
+    }
+  } catch (e) {
+    setStatus($('historySettingsStatus'), 'save failed: ' + e, 'err');
+  } finally {
+    btn.disabled = false;
+  }
+}
+
 async function saveMeetings() {
   const btn = $('saveMeetings');
   btn.disabled = true;
@@ -798,6 +832,7 @@ $('clearKey').addEventListener('click', () => saveCleanup(true));
 $('fetchModels').addEventListener('click', fetchModels);
 $('test').addEventListener('click', testCleanup);
 $('saveDictation').addEventListener('click', saveDictation);
+$('saveHistory').addEventListener('click', saveHistorySettings);
 $('saveMeetings').addEventListener('click', saveMeetings);
 $('downloadModel').addEventListener('click', downloadModel);
 $('deleteModel').addEventListener('click', deleteModel);
@@ -813,6 +848,189 @@ $('resetVad').addEventListener('click', () => {
 });
 $('resetLivePreview').addEventListener('click', () => {
   if (view) $('livePreviewMs').value = view.danger.defaultLivePreviewMs || '';
+});
+
+// ---------------- history ----------------
+let historyItems = [];
+let selectedHistoryID = '';
+let selectedHistoryDetail = null;
+let historyShowingRaw = false;
+let historyDeleteArmed = false;
+let historyDeleteTimer = null;
+let historySearchTimer = null;
+let historySearchSeq = 0;
+
+function historySnippet(text) {
+  const t = String(text || '').replace(/\s+/g, ' ').trim();
+  if (t.length <= 180) return t;
+  return t.slice(0, 177).trimEnd() + '...';
+}
+
+function resetHistoryDeleteArm() {
+  historyDeleteArmed = false;
+  if (historyDeleteTimer) {
+    clearTimeout(historyDeleteTimer);
+    historyDeleteTimer = null;
+  }
+  $('historyDetailDelete').textContent = 'Delete';
+}
+
+function highlightHistoryItem() {
+  document.querySelectorAll('.history-item').forEach((item) => {
+    item.classList.toggle('active', item.dataset.id === selectedHistoryID);
+  });
+}
+
+function renderHistoryList() {
+  const box = $('historyList');
+  box.innerHTML = '';
+  const query = $('historySearch').value.trim();
+  $('historyEmpty').classList.toggle('hidden', historyItems.length > 0);
+  $('historyEmpty').textContent = query ? 'No matches.' : 'No dictations yet.';
+  historyItems.forEach((item) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'history-item' + (item.id === selectedHistoryID ? ' active' : '');
+    btn.dataset.id = item.id;
+    const top = el('div', 'row history-item-top');
+    top.append(el('span', 'history-item-snippet', historySnippet(item.text)));
+    if (item.syncState === 'pending') {
+      top.append(el('span', 'badge none', 'Pending cloud'));
+    }
+    const meta = el('span', 'history-item-meta', [
+      fmtMeetingDate(item.startedAt),
+      fmtMeetingDuration(item.durationMs),
+    ].filter(Boolean).join(' · '));
+    btn.append(top, meta);
+    btn.addEventListener('click', () => selectHistory(item.id, true));
+    box.append(btn);
+  });
+}
+
+async function refreshHistory() {
+  const query = $('historySearch').value.trim();
+  const seq = ++historySearchSeq;
+  try {
+    const res = await window.go.main.App.ListHistory(query, 100);
+    if (seq !== historySearchSeq) return;
+    if (res && res.error) {
+      setStatus($('historyStatus'), 'list dictations: ' + res.error, 'err');
+      return;
+    }
+    historyItems = (res && Array.isArray(res.dictations)) ? res.dictations : [];
+    renderHistoryList();
+  } catch (e) {
+    if (seq === historySearchSeq) setStatus($('historyStatus'), 'list dictations failed: ' + e, 'err');
+  }
+}
+
+function renderHistoryDetail() {
+  const detail = selectedHistoryDetail;
+  if (!detail) return;
+  $('historyDetailCard').classList.remove('hidden');
+  $('historyDetailTitle').textContent = detail.title || 'Dictation';
+  $('historyDetailMeta').textContent = [
+    fmtMeetingDate(detail.startedAt),
+    fmtMeetingDuration(detail.durationMs),
+  ].filter(Boolean).join(' · ');
+  const seg = (detail.segments && detail.segments[0]) || {};
+  const cleaned = seg.text || '';
+  const raw = seg.rawText || '';
+  const differs = raw.trim() !== '' && raw.trim() !== cleaned.trim();
+  if (!differs) historyShowingRaw = false;
+  const shown = historyShowingRaw && differs ? raw : cleaned;
+  $('historyDetailText').textContent = shown || '(empty)';
+  $('historyTextToggle').classList.toggle('hidden', !differs);
+  $('historyShowCleaned').classList.toggle('active', !historyShowingRaw);
+  $('historyShowRaw').classList.toggle('active', historyShowingRaw);
+  $('historyDetailSync').classList.toggle('hidden', detail.syncState !== 'pending');
+}
+
+async function selectHistory(id, reveal) {
+  if (!id) return;
+  selectedHistoryID = id;
+  resetHistoryDeleteArm();
+  highlightHistoryItem();
+  try {
+    const res = await window.go.main.App.GetHistory(id);
+    if (res && res.error) {
+      setStatus($('historyStatus'), 'open dictation: ' + res.error, 'err');
+      return;
+    }
+    selectedHistoryDetail = res.detail;
+    historyShowingRaw = false;
+    renderHistoryDetail();
+    setStatus($('historyDetailStatus'), '');
+    if (reveal) $('historyDetailCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  } catch (e) {
+    setStatus($('historyStatus'), 'open dictation failed: ' + e, 'err');
+  }
+}
+
+async function copyHistoryDetail() {
+  if (!selectedHistoryDetail) return;
+  await copyText($('historyDetailText').textContent, $('historyDetailStatus'));
+}
+
+async function copyLastHistory() {
+  try {
+    const res = await window.go.main.App.ListHistory('', 1);
+    if (res && res.error) {
+      setStatus($('historyStatus'), res.error, 'err');
+      return;
+    }
+    const list = (res && res.dictations) || [];
+    if (!list.length) {
+      setStatus($('historyStatus'), 'No dictations yet.', '');
+      return;
+    }
+    await copyText(list[0].text, $('historyStatus'));
+  } catch (e) {
+    setStatus($('historyStatus'), 'copy failed: ' + e, 'err');
+  }
+}
+
+async function deleteHistory() {
+  if (!selectedHistoryID) return;
+  if (!historyDeleteArmed) {
+    historyDeleteArmed = true;
+    $('historyDetailDelete').textContent = 'Click again to delete';
+    historyDeleteTimer = setTimeout(resetHistoryDeleteArm, 3000);
+    return;
+  }
+  const id = selectedHistoryID;
+  resetHistoryDeleteArm();
+  try {
+    const err = await window.go.main.App.DeleteHistory(id);
+    if (err) {
+      setStatus($('historyDetailStatus'), 'delete failed: ' + err, 'err');
+      return;
+    }
+    selectedHistoryID = '';
+    selectedHistoryDetail = null;
+    $('historyDetailCard').classList.add('hidden');
+    await refreshHistory();
+    setStatus($('historyStatus'), 'dictation deleted', 'ok');
+  } catch (e) {
+    setStatus($('historyDetailStatus'), 'delete failed: ' + e, 'err');
+  }
+}
+
+$('historySearch').addEventListener('input', () => {
+  if (historySearchTimer) clearTimeout(historySearchTimer);
+  historySearchTimer = setTimeout(refreshHistory, 150);
+});
+$('historyRefresh').addEventListener('click', refreshHistory);
+$('historyCopyLast').addEventListener('click', copyLastHistory);
+$('historyDetailCopy').addEventListener('click', copyHistoryDetail);
+$('historyDetailDelete').addEventListener('click', deleteHistory);
+$('historyShowCleaned').addEventListener('click', () => {
+  historyShowingRaw = false;
+  renderHistoryDetail();
+});
+$('historyShowRaw').addEventListener('click', () => {
+  historyShowingRaw = true;
+  renderHistoryDetail();
 });
 
 // ---------------- meetings ----------------

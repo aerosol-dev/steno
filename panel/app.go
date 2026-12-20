@@ -32,6 +32,7 @@ import (
 	"steno"
 	"steno/audio"
 	"steno/config"
+	"steno/history"
 	"steno/hyprland"
 	"steno/internal/clipboard"
 	"steno/internal/engines"
@@ -43,6 +44,7 @@ import (
 	"steno/model"
 	"steno/paste"
 	"steno/secrets"
+	"steno/store"
 )
 
 // Options configure the overlay. Preview mode fakes a session for design
@@ -496,6 +498,7 @@ func (a *App) startSession(target, device string) {
 	a.sess = sess
 	a.stream = stream
 	a.start = time.Now()
+	startedAt := a.start
 	a.mu.Unlock()
 	a.setPhase(phaseRecording)
 	liveLog("live session ready, drained %d buffered bytes (+%v)", drained, time.Since(t0).Round(time.Millisecond))
@@ -535,7 +538,8 @@ func (a *App) startSession(target, device string) {
 	// optional LLM cleanup take a while, and the label should show what is
 	// happening while the last preview text stays on screen.
 	a.setPhase(phaseFinishing)
-	liveLog("finish signal, recording lasted %v, %d bytes fed", time.Since(a.start).Round(time.Millisecond), fedBytes.Load())
+	duration := time.Since(startedAt)
+	liveLog("finish signal, recording lasted %v, %d bytes fed", duration.Round(time.Millisecond), fedBytes.Load())
 
 	if _, err = stream.Stop(); err != nil {
 		a.fail("capture stop: " + err.Error())
@@ -554,12 +558,12 @@ func (a *App) startSession(target, device string) {
 	// loop and WAITS for any in-flight tick before decoding. The model
 	// context is never used concurrently.
 	text := sess.Stop()
-	a.finalText(text)
+	a.finalText(text, startedAt, duration)
 }
 
 // finalText delivers the transcript (type into the focused destination,
 // clipboard backup), shows done, hides the bar, returns to idle.
-func (a *App) finalText(text string) {
+func (a *App) finalText(text string, startedAt time.Time, duration time.Duration) {
 	if !a.finalizing.CompareAndSwap(false, true) {
 		return
 	}
@@ -577,6 +581,7 @@ func (a *App) finalText(text string) {
 	// Show the complete raw final transcript in the bar before cleanup
 	// (the live ticks may have missed trailing words when finish was hit).
 	a.emit("live", text)
+	rawText := text
 
 	// OPTIONAL LLM CLEANUP (config: cleanup.enabled + llm profile assignment,
 	// BYOK - key from keyring or profile key_env). Removes filler words,
@@ -592,6 +597,10 @@ func (a *App) finalText(text string) {
 		liveLog("cleanup: %d → %d chars: %q", len(text), len(cleaned), cleaned)
 		text = cleaned
 	}
+
+	// Save after cleanup and before delivery: a clipboard/paste failure must
+	// not lose the dictation from History.
+	a.saveDictationHistory(rawText, text, startedAt, duration)
 
 	// Clipboard-only delivery (grill decision: typing retired).
 	prev := clipboard.Save()
@@ -889,6 +898,49 @@ func saveDiagnosticAudio(pcm []byte) {
 		return
 	}
 	liveLog("saved diagnostic audio: %s (%d bytes)", p, len(pcm))
+}
+
+// saveDictationHistory persists the final dictation through the configured
+// History mode. Failures are logged and never block delivery.
+func (a *App) saveDictationHistory(rawText, finalText string, startedAt time.Time, duration time.Duration) {
+	cfg, err := config.Load("")
+	if err != nil {
+		liveLog("history config load failed (using defaults): %v", err)
+		cfg = config.Defaults()
+	}
+	if strings.EqualFold(strings.TrimSpace(cfg.History.Mode), "off") {
+		liveLog("history skipped: off")
+		return
+	}
+	path, err := store.DefaultPath()
+	if err != nil {
+		liveLog("history save failed: %v", err)
+		return
+	}
+	st, err := store.Open(path)
+	if err != nil {
+		liveLog("history store open failed: %v", err)
+		return
+	}
+	defer func() { _ = st.Close() }()
+	modelName := strings.TrimSpace(cfg.Asr.Dictation)
+	if modelName == "" {
+		modelName = "parakeet"
+	}
+	in := store.DictationInput{
+		StartedAt:  startedAt,
+		DurationMS: duration.Milliseconds(),
+		Title:      history.DefaultTitle(startedAt),
+		Text:       finalText,
+		RawText:    rawText,
+		Model:      modelName,
+	}
+	outcome, err := history.SaveDictation(context.Background(), st, cfg, in, history.StubCloudSaver{})
+	if err != nil {
+		liveLog("history save failed: %v", err)
+		return
+	}
+	liveLog("history saved: %s (%d chars, %d ms)", outcome, len(finalText), in.DurationMS)
 }
 
 // cleanupEnabled reports whether the optional LLM cleanup pass will run,

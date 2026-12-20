@@ -22,7 +22,7 @@ Dev source build:
 cd /mnt/dev/Repos/steno
 make build      # bin/steno + bin/steno-asr-worker
 make panel      # bin/steno-live (resident dictation bar)
-make dashboard  # bin/steno-dashboard + bin/steno-meetbar (Home + Meetings + Settings)
+make dashboard  # bin/steno-dashboard + bin/steno-meetbar (Home + History + Meetings + Settings)
 ./bin/steno hotkey --install    # Hyprland window rules only (Flatpak is the app entry)
 ```
 
@@ -50,10 +50,16 @@ Delivery is clipboard plus a single paste chord (virtual keyboard,
 transcript removed from cliphist. Settings > LLM cleanup can run the final
 transcript through an OpenAI-compatible model (BYOK, key in the OS keyring).
 
+The **History** page lists completed dictations newest first with search,
+detail, raw versus cleaned toggle when they differ, copy and delete. Save
+setting is under Settings > History: off, on this device or cloud stub
+with local pending fallback.
+
 The **Settings** page edits the config: LLM cleanup (model list fetched from
 the endpoint), dictation (hotkey per desktop, language, model dropdown),
-Advanced (engine command, whisper path, debug, ASR mode stub), and the
-collapsed Danger zone (delivery grace, VAD sensitivity).
+History save mode, Meetings capture, Advanced (engine command, whisper path,
+debug, ASR mode stub), and the collapsed Danger zone (delivery grace, VAD
+sensitivity).
 
 ## Churning versions (after code changes)
 
@@ -96,6 +102,7 @@ honored on the next load).
     "vad_sensitivity": 2.2
   },
   "meetings": { "microphone_device": "", "system_audio_device": "" },
+  "history": { "mode": "local" },
   "delivery": { "grace_ms": 200 }
 }
 ```
@@ -116,6 +123,8 @@ honored on the next load).
   default microphone). `meetings.system_audio_device` - Pulse/PipeWire
   monitor source captured as `other` (empty = default output monitor). Both
   are selectable in Settings > Meetings.
+- `history.mode` - `off`, `local` (default) or `cloud`. Cloud is a stub for
+  now and falls back to a pending local row when unavailable.
 - `delivery.grace_ms` - pause between finish and the paste chord (0 to 2000,
   default 200). `STENO_GRACE_MS` env still overrides.
 - `cleanup` + `llm[]` - optional LLM cleanup profile. API keys live in the

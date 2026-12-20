@@ -56,6 +56,7 @@ Work tracking rules:
 | [docs/plan-hyprland-ipc.md](docs/plan-hyprland-ipc.md) | Ordered plan and status: Hyprland IPC client design (verified 0.57.2 socket protocol, package API, dialect handling, migration map), Phase 1 packaging prep and Flatpak implementation notes, Windows phases. |
 | [packaging/flatpak/README.md](packaging/flatpak/README.md) | Flatpak build, run and Hyprland setup steps for `dev.aerosol.Steno`. |
 | [docs/meetings.md](docs/meetings.md) | Phase 2 meetings: local-first SQLite store schema, dual capture + system audio selection, final-pass chunked Parakeet ASR, auto-school auth/Ingest v2 seam (later), next steps. |
+| [docs/history.md](docs/history.md) | Dictation History: save timing, raw versus cleaned text, off/local/cloud modes with pending fallback, store schema/queries, History UI, dashboard bindings and tests. |
 | [docs/research/flatpak-packaging.md](docs/research/flatpak-packaging.md) | Flatpak packaging research: what to bundle (engines, wl-clipboard, libsecret, model), sandbox facts (`/dev/uinput`, `xdg-run/hypr`, network, autostart), proposed manifest/finish-args, three integration decisions. |
 | [docs/research/windows-port.md](docs/research/windows-port.md) | Windows port research: current stub audit, Win32 facades (WASAPI, RegisterHotKey, clipboard/SendInput, Credential Manager, Run key, named pipe), engine DLL builds, Wails packaging and phasing. |
 | [third_party/PIN.md](third_party/PIN.md) | Vendored toolchain (whisper.cpp / parakeet), versions, rebuild commands. |
@@ -138,9 +139,16 @@ steno.svg is the icon, bar window rule float+pin.
   modes: [docs/live-preview.md](docs/live-preview.md).
 - **Dashboard + Settings**: one desktop app - `steno-dashboard`
   (launcher "steno", `make dashboard`): sidebar modules Home (dictation),
-  Settings (expands in place to anchor children Cleanup, Dictation,
-  Meetings, Advanced, Danger zone), and Soon placeholders (History,
-  Agents). Active Meetings page records + saves sessions: title, Start
+  History, Meetings, Settings (expands in place to anchor children Cleanup,
+  Dictation, History, Meetings, Advanced, Danger zone), and Soon
+  placeholder Agents. Active History page lists completed dictations
+  newest first with search over title/cleaned/raw, detail with raw versus
+  cleaned toggle only when they differ, copy, two-click delete and Copy
+  last, with pending cloud badge on fallback rows. Completed dictations
+  save after cleanup and before delivery (`panel/app.go`
+  `saveDictationHistory`); empty or cancelled sessions are skipped. History
+  modes: `off`, `local` default, `cloud` stub with pending local fallback.
+  Active Meetings page records + saves sessions: title, Start
   meeting / Stop & save, per-channel activity meters (`meeting-level`),
   live chronological timeline (`meeting-live`, incremental
   `meetings.LiveChannel` every ~2s), saved meetings list, detail view with
@@ -161,7 +169,8 @@ steno.svg is the icon, bar window rule float+pin.
   `GET {url}/models` with the key plus editable fallback, keyring API key,
   Test cleanup using current unsaved form values), Dictation (hotkey per
   environment with Apply on Hyprland, language, model dropdown scanning
-  the per-OS data dir `models/*.bin`), Advanced (engine command, whisper
+  the per-OS data dir `models/*.bin`), History (save mode: Off, On this
+  device, Cloud stub with pending local fallback), Advanced (engine command, whisper
   model path, debug, ASR mode disabled stub "Cloud (coming soon)",
   read-only engine selection), Danger zone ("Changing these can degrade
   performance": delivery grace 0-2000 default 200, VAD sensitivity 1-6
@@ -207,14 +216,13 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
 
 - **Phase 1 - dictation**: hotkey + VAD + local Parakeet + paste + one
   cleanup profile + history. Acceptance: replace hyprwhspr for a full day.
-  *Done except* history (cleanup profile, settings UI, app lifecycle and
-  platform detection landed 2026-12-18).
-- **Dashboard modules**: Home + Settings are live. Dictation History is
-  intentionally deferred: no separate dictation store now. When Phase 2
-  meetings lands, one shared SQLite session store (sessions + segments
-  with channel labels + audio metadata; session kind meeting/dictation)
-  serves meetings first and can record dictations as single-channel
-  sessions later. Next real modules: Meetings (phase 2), then Agents.
+  *Done* (cleanup profile, settings UI, history, app lifecycle and platform
+  detection landed 2026-12-18).
+- **Dashboard modules**: Home, History, Meetings and Settings are live. The
+  shared SQLite session store (`sessions` + `segments` + `summaries`)
+  serves meetings and completed dictations as single-channel `me` sessions.
+  History has off/local/cloud-stub settings and pending fallback rows for
+  future cloud sync. Next module: Agents.
 - **Phase 2 - meetings → auto-school**: capture + final-pass chunked
   Parakeet ASR into channel-labelled segments working (`store/`, `vad/`,
   `meetings/`, `steno meet capture` / `meet transcribe`), Settings >
@@ -247,7 +255,8 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   `llm[]` {name,url,model,key_env}, `cleanup.{enabled,profile}` (LLM
   cleanup pass, profile names an `llm[]` entry, default "cleanup"),
   `engine.command` (cli bridge, `{{.file}}` placeholder, split on spaces,
-  no shell), `asr.{mode,dictation,meetings,device,parakeet_model_path,
+  no shell), `history.mode` (off|local|cloud, default local; Settings >
+  History), `asr.{mode,dictation,meetings,device,parakeet_model_path,
   vad_sensitivity}` (asr.mode shown as disabled stub "Cloud (coming
   soon)"; dictation/meetings both default parakeet, whispercpp valid for
   comparison, asr.device auto|gpu|cpu default auto as fallback,
@@ -370,16 +379,18 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
 - `panel/dashboard/` - the **steno desktop app** (`steno-dashboard`,
   window title "steno", floating window rule, no fixed size so maximize/fullscreen works): sidebar
   modules = Home (Dictation: resident toggle, hotkey keycaps, "Open
-  dictation bar") / Meetings (saved local meetings: streaming start/stop,
-  live meters + timeline transcript, saved list/detail, retry, delete;
-  temp WAVs removed after transcription) / Settings
-  (anchor sub-nav + Cleanup, Dictation, Meetings, Advanced, Danger zone
-  cards) / Soon placeholders (History, Agents). Startup warms the resident
+  dictation bar") / History (completed dictations list/search/detail/raw
+  toggle/copy/delete, Copy last) / Meetings (saved local meetings:
+  streaming start/stop, live meters + timeline transcript, saved
+  list/detail, retry, delete; temp WAVs removed after transcription) /
+  Settings (anchor sub-nav + Cleanup, Dictation, History, Meetings,
+  Advanced, Danger zone cards) / Soon placeholder Agents. Startup warms the resident
   bar hidden and Shutdown stops it (and finalizes active meeting capture);
   `State()` / `SetDictation(on)` / `OpenDictationBar()` manage the bar.
   Settings bindings: `LoadSettings()` (never returns secrets, only
   `keyStored` + env), `SaveCleanup`, `SaveDictation` (restarts bar on
-  model/language change), `SaveMeetings` (persists
+  model/language change), `SaveHistory` (off/local/cloud mode),
+  `SaveMeetings` (persists
   `meetings.microphone_device` + `meetings.system_audio_device`),
   `MeetingPreviewState` / `StartMeeting(title)` / `StopMeeting()` (streams
   WAVs to disk, creates recording row, incremental LiveChannel live loop
@@ -388,6 +399,8 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   events), `SetMeetingMicMuted(bool)` (zeros keep timeline alignment and
   live VAD skips muted mic), `ListMeetings(limit)` / `GetMeeting(id)` /
   `DeleteMeeting(id)` / `RetryMeetingTranscribe(id)`,
+  `ListHistory(query, limit)` / `GetHistory(id)` / `DeleteHistory(id)`
+  (`history_data.go`, rejects meeting ids in History),
   `SaveMeetingNotes(id, notes)` / `GenerateMeetingNotes(id)` (shared
   Cleanup LLM profile; opt-in `meetings.cleanup_enabled` +
   `meetings.notes_enabled` auto runs in finish save with raw fallback and
@@ -441,15 +454,27 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   `MinSpeechPeak = 0.020`, `HasSpeechEnergy` (160ms above peak floor;
   low-energy hallucination guard used by dictation live/final and
   meetings).
+- `history/` - dictation History routing and bindings: `SaveDictation`
+  (`off` skips, `local` saves, `cloud` calls `CloudSaver` and on error
+  falls back to local with `SyncPending`), `StubCloudSaver` returns
+  `ErrCloudNotConfigured` until real cloud sync, `ListDictations`,
+  `GetDictation`/`DeleteDictation` reject non-dictation sessions,
+  `DefaultTitle` = `Dictation YYYY-MM-DD HH:MM`; tests cover modes, cloud
+  fallback, list/detail/search/delete. `panel/app.go` saves after cleanup
+  before delivery, failure logs only.
 - `store/` - local SQLite session store (`modernc.org/sqlite`, pure Go):
   `Open` (creates parent dirs + schema), `CreateSession`,
   `EndSession`, `SetSessionStatus`, `SetSessionAudio`, `AppendSegment`,
-  `ReplaceSegments` (transactional final-pass replacement), `SetSessionNotes`,
-  `AppendSummary`, `ListSummaries`, `GetSession` (includes `Summaries`),
-  `ListSessions`, `ListSessionsByKind`, `DeleteSession`; tables `sessions`,
-  `segments` (channel `me`/`other`) and `summaries` (session FK cascade,
-  created_at, range_start_ms, range_end_ms, text); `DefaultPath()` is
-  `<per-OS data dir>/steno.db`. `kind` allows later dictation rows;
+  `SaveDictation` (transactional completed dictation session + one `me`
+  segment), `ListDictations` (newest-first, case-insensitive search over
+  title/text/raw_text, limit), `ReplaceSegments` (transactional final-pass
+  replacement), `SetSessionNotes`, `AppendSummary`, `ListSummaries`,
+  `GetSession` (includes `Summaries`), `ListSessions`,
+  `ListSessionsByKind`, `DeleteSession`; tables `sessions` (including
+  `sync_state` migrated on open), `segments` (channel `me`/`other`) and
+  `summaries` (session FK cascade, created_at, range_start_ms, range_end_ms,
+  text, `sync_state` on sessions is `''` or `pending`); `DefaultPath()` is
+  `<per-OS data dir>/steno.db`. Dictations and meetings share the store;
   local-first source of truth.
 - `meetings/` - Phase 2 pipeline: capture (`Start`/`Stop`, mic `me` via
   configured `meetings.microphone_device` or default + system loopback
@@ -632,11 +657,13 @@ and [docs/research/overlay-dictation-architecture.md](docs/research/overlay-dict
   installs. Flatpak publication (public source URL, Flathub metadata) and
   AppImage are future work. See `docs/plan-hyprland-ipc.md` and
   `docs/research/flatpak-packaging.md`.
-- **Dashboard modules**: Home + Settings are live (cleanup, dictation,
-  advanced, danger zone). Home fills any window size, has a Download model
-  / Delete model flow for testing downloads, and status names the hotkey.
-  Dictation History deferred (shared `store/` exists now; dictation rows
-  later as a session kind). Phase 2 capture/store foundation landed
+- **Dashboard modules**: Home + History + Meetings + Settings are live
+  (cleanup, dictation, history save mode, advanced, danger zone). Home
+  fills any window size, has a Download model / Delete model flow for
+  testing downloads, and status names the hotkey. History saves completed
+  dictations locally with off/local/cloud-stub modes, raw versus cleaned
+  toggle and delete; cloud fallback rows stay pending for future sync.
+  Phase 2 capture/store foundation landed
   (`steno meet capture`, see [docs/meetings.md](docs/meetings.md)) with
   final-pass chunked Parakeet ASR, Settings > Meetings microphone +
   system-audio pickers, and the Meetings page with streaming-to-disk

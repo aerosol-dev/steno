@@ -2,9 +2,11 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestSessionLifecycle(t *testing.T) {
@@ -292,4 +294,153 @@ func TestSetSessionNotes(t *testing.T) {
 	if err := st.SetSessionNotes(ctx, "missing", "x"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("missing notes = %v, want ErrNotFound", err)
 	}
+}
+
+func TestSaveAndListDictations(t *testing.T) {
+	ctx := context.Background()
+	dbPath := filepath.Join(t.TempDir(), "steno.db")
+	st, err := Open(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = st.Close() }()
+
+	base := time.Date(2026, 12, 19, 12, 0, 0, 0, time.Local)
+	d1, err := st.SaveDictation(ctx, DictationInput{
+		StartedAt:  base,
+		DurationMS: 1500,
+		Text:       "Send the alpha report",
+		RawText:    "um send the alpha report",
+		Model:      "parakeet",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d1.ID == "" || d1.Kind != KindDictation || d1.Status != StatusCompleted ||
+		len(d1.Segments) != 1 || d1.Segments[0].Channel != ChannelMe ||
+		d1.Segments[0].T1MS != 1500 || d1.Segments[0].RawText != "um send the alpha report" {
+		t.Fatalf("detail = %+v", d1)
+	}
+	d2, err := st.SaveDictation(ctx, DictationInput{
+		StartedAt:  base.Add(time.Minute),
+		DurationMS: 3000,
+		Title:      "Custom",
+		Text:       "Call beta 100% tomorrow",
+		RawText:    "call beta beta tomorrow",
+		SyncState:  SyncPending,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.CreateSession(ctx, Session{Kind: KindMeeting, Title: "Standup"}); err != nil {
+		t.Fatal(err)
+	}
+
+	list, err := st.ListDictations(ctx, "", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 2 || list[0].ID != d2.ID || list[1].ID != d1.ID {
+		t.Fatalf("newest first = %+v", list)
+	}
+	if list[0].SyncState != SyncPending || list[0].Title != "Custom" || list[0].Text == "" {
+		t.Fatalf("d2 row = %+v", list[0])
+	}
+	if got, _ := st.ListDictations(ctx, "ALPHA", 10); len(got) != 1 || got[0].ID != d1.ID {
+		t.Fatalf("search cleaned = %+v", got)
+	}
+	if got, _ := st.ListDictations(ctx, "um send", 10); len(got) != 1 || got[0].ID != d1.ID {
+		t.Fatalf("search raw = %+v", got)
+	}
+	if got, _ := st.ListDictations(ctx, "Custom", 10); len(got) != 1 || got[0].ID != d2.ID {
+		t.Fatalf("search title = %+v", got)
+	}
+	if got, _ := st.ListDictations(ctx, "100%", 10); len(got) != 1 || got[0].ID != d2.ID {
+		t.Fatalf("special chars = %+v", got)
+	}
+	if got, _ := st.ListDictations(ctx, "Standup", 10); len(got) != 0 {
+		t.Fatalf("meeting leaked into dictations = %+v", got)
+	}
+	if got, _ := st.ListDictations(ctx, "", 1); len(got) != 1 || got[0].ID != d2.ID {
+		t.Fatalf("limit = %+v", got)
+	}
+	if _, err := st.SaveDictation(ctx, DictationInput{StartedAt: base, Text: "   "}); err == nil {
+		t.Fatal("want empty text rejected")
+	}
+	if _, err := st.SaveDictation(ctx, DictationInput{StartedAt: base, DurationMS: -1, Text: "x"}); err == nil {
+		t.Fatal("want negative duration rejected")
+	}
+	if err := st.DeleteSession(ctx, d2.ID); err != nil {
+		t.Fatal(err)
+	}
+	if list, _ := st.ListDictations(ctx, "", 10); len(list) != 1 || list[0].ID != d1.ID {
+		t.Fatalf("after delete = %+v", list)
+	}
+
+	// A second handle can read after the writer saved (WAL + busy timeout).
+	st2, err := Open(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = st2.Close() }()
+	if list, err := st2.ListDictations(ctx, "alpha", 10); err != nil || len(list) != 1 {
+		t.Fatalf("second handle = %+v, %v", list, err)
+	}
+}
+
+func TestMigrationAddsSyncState(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "old.db")
+	old, err := sqlOpenForTest(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := old.Exec(`
+CREATE TABLE sessions (
+	id TEXT PRIMARY KEY,
+	kind TEXT NOT NULL CHECK (kind IN ('meeting','dictation')),
+	title TEXT NOT NULL DEFAULT '',
+	started_at INTEGER NOT NULL,
+	ended_at INTEGER,
+	duration_ms INTEGER NOT NULL DEFAULT 0,
+	status TEXT NOT NULL CHECK (status IN ('recording','completed','failed')),
+	mic_device TEXT NOT NULL DEFAULT '',
+	system_device TEXT NOT NULL DEFAULT '',
+	audio_mic TEXT NOT NULL DEFAULT '',
+	audio_system TEXT NOT NULL DEFAULT '',
+	notes TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE segments (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+	channel TEXT NOT NULL CHECK (channel IN ('me','other')),
+	t0_ms INTEGER NOT NULL,
+	t1_ms INTEGER NOT NULL,
+	text TEXT NOT NULL,
+	raw_text TEXT NOT NULL DEFAULT '',
+	model TEXT NOT NULL DEFAULT '',
+	created_at INTEGER NOT NULL
+);`); err != nil {
+		t.Fatal(err)
+	}
+	_ = old.Close()
+
+	st, err := Open(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = st.Close() }()
+	ctx := context.Background()
+	if _, err := st.SaveDictation(ctx, DictationInput{
+		StartedAt: time.Now(), DurationMS: 100, Text: "after migration", SyncState: SyncPending,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := st.ListDictations(ctx, "", 10)
+	if err != nil || len(got) != 1 || got[0].SyncState != SyncPending {
+		t.Fatalf("migrated list = %+v, %v", got, err)
+	}
+}
+
+func sqlOpenForTest(path string) (*sql.DB, error) {
+	return sql.Open("sqlite", path)
 }

@@ -29,7 +29,8 @@ an ingest connection.
 - `sessions`: `id`, `kind` (`meeting` or `dictation`), `title`,
   `started_at`/`ended_at` (Unix ms), `duration_ms`, `status`
   (`recording`/`completed`/`failed`), `mic_device`, `system_device`,
-  `audio_mic`, `audio_system`, `notes`.
+  `audio_mic`, `audio_system`, `notes`, `sync_state` (`''` or `pending`
+  for cloud-history fallback).
 - `segments`: `id`, `session_id` (FK cascade), `channel` (`me`/`other`),
   `t0_ms`, `t1_ms`, `text`, `raw_text`, `model`, `created_at`.
 - `summaries`: `id`, `session_id` (FK cascade), `created_at`,
@@ -38,8 +39,9 @@ an ingest connection.
 - Indexes on `(session_id, t0_ms, id)`, `(session_id, created_at, id)` and
   `started_at DESC`.
 
-Dictation history stays deferred; later dictations can be inserted as
-`kind = 'dictation'` sessions using the same channel/segment tables.
+Dictation history uses the same tables: completed dictations are
+`kind = 'dictation'` sessions with one `me` segment, raw and cleaned text,
+duration and optional `sync_state`. See [docs/history.md](history.md).
 
 ## Capture
 
@@ -406,4 +408,5 @@ configured in Settings > Cleanup (URL, model, keyring key or `key_env`):
 1. **Ingest v2 client** + resumable queue and auto-school auth seam.
 3. **Windows facade later**: WASAPI capture + loopback behind `audio` and
    the `meetings` capture seam.
-4. **Dictation history** later as `kind = dictation` rows in the same store.
+4. **Cloud history sync** replacing the History cloud stub and draining
+   `sync_state='pending'` rows.
