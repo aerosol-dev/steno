@@ -6,7 +6,7 @@
 //   ApplyHotkey(hotkey) / FetchModels(url, apiKey) / TestCleanup(sample, url, model, apiKey, style)
 //   ListHistory(query, limit) / GetHistory(id) / DeleteHistory(id)
 //   StartMeeting(title) / StopMeeting() / MeetingPreviewState() / SummarizeMeeting(fromStart)
-//   ListMeetings(limit) / GetMeeting(id) / DeleteMeeting(id) / RetryMeetingTranscribe(id)
+//   ListMeetings(limit) / GetMeeting(id) / DeleteMeeting(id) / RetryMeetingTranscribe(id) / ExportMeeting(id, format)
 
 const $ = (id) => document.getElementById(id);
 
@@ -1684,6 +1684,8 @@ function renderMeetingDetail(detail) {
   $('meetingDetailMeta').textContent = metaParts.filter(Boolean).join(' · ');
   $('meetingRetry').classList.toggle('hidden', detail.status !== 'failed');
   $('meetingRetry').disabled = false;
+  $('meetingExportMarkdown').disabled = false;
+  $('meetingExportText').disabled = false;
   setDetailProgress(false);
   resetDeleteArm();
   const segs = detail.segments || [];
@@ -1770,6 +1772,34 @@ async function retryMeeting() {
     if (!$('meetingRetry').classList.contains('hidden')) {
       $('meetingRetry').disabled = false;
     }
+  }
+}
+
+let meetingExporting = false;
+
+async function exportMeeting(format) {
+  if (!selectedMeetingID || meetingExporting) return;
+  meetingExporting = true;
+  const mdBtn = $('meetingExportMarkdown');
+  const txtBtn = $('meetingExportText');
+  mdBtn.disabled = true;
+  txtBtn.disabled = true;
+  setStatus($('meetingDetailStatus'), 'exporting...');
+  try {
+    const res = await window.go.main.App.ExportMeeting(selectedMeetingID, format);
+    if (res && res.error) {
+      setStatus($('meetingDetailStatus'), res.error, 'err');
+    } else if (res && res.cancelled) {
+      setStatus($('meetingDetailStatus'), '');
+    } else if (res && res.path) {
+      setStatus($('meetingDetailStatus'), 'exported: ' + res.path, 'ok');
+    }
+  } catch (e) {
+    setStatus($('meetingDetailStatus'), 'export failed: ' + e, 'err');
+  } finally {
+    meetingExporting = false;
+    mdBtn.disabled = false;
+    txtBtn.disabled = false;
   }
 }
 
@@ -1877,6 +1907,8 @@ $('meetingNotesCancel').addEventListener('click', () => {
   setStatus($('meetingNotesStatus'), '');
 });
 $('meetingDelete').addEventListener('click', deleteMeeting);
+$('meetingExportMarkdown').addEventListener('click', () => exportMeeting('markdown'));
+$('meetingExportText').addEventListener('click', () => exportMeeting('text'));
 
 // ---------------- boot ----------------
 loadSettings();

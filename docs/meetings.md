@@ -201,9 +201,9 @@ Sidebar **Meetings** records, saves and lists local meetings:
   through stopping, transcribing and cleanup stages.
 - **Saved meetings** lists meetings newest first. Selecting one opens the
   detail card: metadata, chronological transcript timeline with channel
-  badges/timestamps, retry when failed, and delete (removes the row and
-  cascaded segments). Audio players are intentionally absent since WAVs
-  are removed after transcription.
+  badges/timestamps, Export Markdown / Export text, retry when failed, and
+  delete (removes the row and cascaded segments). Audio players are
+  intentionally absent since WAVs are removed after transcription.
 - **On-demand summaries** while recording: `Since last` summarizes live
   transcript segments after the coverage end of the latest saved summary
   (the first `Since last` behaves like `From start`); `From start`
@@ -218,6 +218,19 @@ Sidebar **Meetings** records, saves and lists local meetings:
   summaries as they are created. Completed detail lists saved summaries;
   final notes are highlighted as `Final`, or the last saved summary is
   highlighted when final notes are absent.
+- **Export** opens a native save dialog from the saved meeting detail card.
+  Default filenames are sanitized meeting titles with `.md` (Markdown) or
+  `.txt` (plain text); the chosen path is reported in the detail status.
+  Markdown includes title/metadata, final notes when present, saved on-demand
+  summaries in chronological order with ranges, and the timestamped
+  channel-labelled transcript (`[MM:SS] Me` / `Other`). Plain text includes
+  title/metadata and the transcript with channel labels and timestamps.
+  Exports read the current stored cleaned segment text, notes and summaries.
+  Completed empty meetings say `No speech detected.`, failed meetings say
+  `Transcription failed.` (or `Audio is saved for retry.` when retry audio is
+  present), and recording rows say `Meeting is still recording.` Formatting
+  lives in `meetings/export.go`; the dashboard payload/dialog lives in
+  `panel/dashboard/meeting_export.go`.
 - **Clear recording states**: the capture card shows a prominent state
   badge (`Ready`, `Recording` with pulsing dot and timer, `Saving`,
   `Transcribing`, `Cleaning up`, `Saved`, `Failed`), an indeterminate

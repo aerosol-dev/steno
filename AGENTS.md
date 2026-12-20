@@ -430,7 +430,11 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   stages, Stop reuses live commits and Finalize tail; `meeting-level`
   events), `SetMeetingMicMuted(bool)` (zeros keep timeline alignment and
   live VAD skips muted mic), `ListMeetings(limit)` / `GetMeeting(id)` /
-  `DeleteMeeting(id)` / `RetryMeetingTranscribe(id)`,
+  `DeleteMeeting(id)` / `RetryMeetingTranscribe(id)` /
+  `ExportMeeting(id, format)` (native save dialog; Markdown includes notes,
+  summaries and transcript, text is transcript-only; `meetingExportPayload`
+  loads current stored cleaned data; `meetings/export.go` formats and
+  sanitizes filenames),
   `ListHistory(query, limit)` / `GetHistory(id)` / `DeleteHistory(id)`
   (`history_data.go`, rejects meeting ids in History),
   `SaveMeetingNotes(id, notes)` / `GenerateMeetingNotes(id)` (shared
@@ -523,7 +527,9 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   `LiveChannel.Finalize` decodes only the uncommitted tail over fullPCM;
   `ReplaceTranscribedSegments`; `notes.go` = optional transcript cleanup
   prompt/line parser (style-aware) + notes prompt with `CompleteFunc`,
-  empty-section trimmer, raw fallback on error; `summaries.go` = `SelectSummaryWindow` (from start vs after last
+  empty-section trimmer, raw fallback on error; `export.go` = Markdown/text
+  meeting export formatting, transcript/summary ordering, status placeholders
+  and safe filename defaults; `summaries.go` = `SelectSummaryWindow` (from start vs after last
   saved coverage) + `LiveSummary` interim prompt/segment labels, tests).
   CLI
   `steno meet capture` writes both WAVs, session row, then ASR; `meet
