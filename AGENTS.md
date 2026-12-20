@@ -589,6 +589,9 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   `version`, `config`, `say`,
   `capture`, `asr-check`, `model download`, `live-demo`.
   `cmd/steno-asr-worker` - standalone Vulkan/CPU Parakeet worker process.
+- `internal/filedialog` - Linux XDG portal `FileChooser.SaveFile` helper
+  for native save dialogs (desktop-chosen picker; `ErrUnavailable` falls back
+  to Wails GTK dialog; URI-to-path and option tests); non-Linux stub.
 - `internal/hotkey` (installer window rules + legacy host
   launcher/autostart cleanup; Flatpak owns the app entry + `runtime_linux.go`:
   `EnsureRuntimeBind` / `ClearRuntimeBind`
