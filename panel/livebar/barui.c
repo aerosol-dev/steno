@@ -436,7 +436,8 @@ static void add_css(void) {
         "button.quit:hover { color: #e8e9ee; background-color: rgba(255,255,255,0.08); }\n"
         "textview, textview text { background-color: transparent; color: #e8e9ee; font-size: 12.5px; }\n"
         ".placeholder { color: rgba(190,199,210,0.55); font-style: italic; font-size: 12.5px; }\n"
-        "scrollbar { background-color: transparent; }\n";
+        "scrollbar { background-color: transparent; }\n"
+        "scrolledwindow undershoot, scrolledwindow overshoot, scrolledwindow junction { background: none; background-image: none; border: none; box-shadow: none; padding: 0; }\n";
     gtk_css_provider_load_from_data(css, style, -1, NULL);
     gtk_style_context_add_provider_for_screen(gdk_screen_get_default(),
         GTK_STYLE_PROVIDER(css), GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
