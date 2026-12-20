@@ -165,9 +165,10 @@ steno.svg is the icon, bar window rule float+pin.
   `show-dashboard`.
   Home has a Dictation card: resident status pill, on/off toggle for the
   resident bar, hotkey keycaps, "Open dictation bar" button. Settings
-  cards: LLM cleanup (toggle, Base URL, model dropdown fetched from
-  `GET {url}/models` with the key plus editable fallback, keyring API key,
-  Test cleanup using current unsaved form values), Dictation (hotkey per
+  cards: LLM cleanup (toggle saves enabled immediately, Base URL, model
+  dropdown fetched from `GET {url}/models` with the key plus editable
+  fallback, keyring API key, Test cleanup using current unsaved form values),
+  Dictation (hotkey per
   environment with Apply on Hyprland, language, model dropdown scanning
   the per-OS data dir `models/*.bin`), History (save mode: Off, On this
   device, Cloud stub with pending local fallback), Advanced (engine command, whisper

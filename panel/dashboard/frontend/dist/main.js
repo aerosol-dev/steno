@@ -2,7 +2,7 @@
 // Bindings (window.go.main.App.*):
 //   State() / SetDictation(on) / OpenDictationBar()
 //   LoadSettings()
-//   SaveCleanup(input) / SaveDictation(input) / SaveHistory(input) / SaveMeetings(input) / SaveAdvanced(input) / SaveDanger(input)
+//   SaveCleanup(input) / SetCleanupEnabled(enabled) / SaveDictation(input) / SaveHistory(input) / SaveMeetings(input) / SaveAdvanced(input) / SaveDanger(input)
 //   ApplyHotkey(hotkey) / FetchModels(url, apiKey) / TestCleanup(sample, url, model, apiKey)
 //   ListHistory(query, limit) / GetHistory(id) / DeleteHistory(id)
 //   StartMeeting(title) / StopMeeting() / MeetingPreviewState() / SummarizeMeeting(fromStart)
@@ -850,6 +850,27 @@ async function saveDanger() {
     btn.disabled = false;
   }
 }
+
+$('enabled').addEventListener('change', async (e) => {
+  const want = e.target.checked;
+  e.target.disabled = true;
+  setStatus($('cleanupStatus'), want ? 'enabling...' : 'disabling...');
+  try {
+    const err = await window.go.main.App.SetCleanupEnabled(want);
+    if (err) {
+      e.target.checked = !want;
+      setStatus($('cleanupStatus'), err, 'err');
+      return;
+    }
+    if (view && view.cleanup) view.cleanup.enabled = want;
+    setStatus($('cleanupStatus'), want ? 'enabled' : 'disabled', 'ok');
+  } catch (err) {
+    e.target.checked = !want;
+    setStatus($('cleanupStatus'), 'toggle failed: ' + err, 'err');
+  } finally {
+    e.target.disabled = false;
+  }
+});
 
 $('saveCleanup').addEventListener('click', () => saveCleanup(false));
 $('clearKey').addEventListener('click', () => saveCleanup(true));

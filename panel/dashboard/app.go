@@ -539,6 +539,21 @@ func (a *App) SaveCleanup(in CleanupInput) string {
 	return ""
 }
 
+// SetCleanupEnabled flips cleanup on/off immediately without touching the
+// URL, model or stored API key. The resident reads config per dictation, so
+// the change applies without a restart.
+func (a *App) SetCleanupEnabled(enabled bool) string {
+	cfg, err := config.Load("")
+	if err != nil {
+		return err.Error()
+	}
+	cfg.Cleanup.Enabled = enabled
+	if err := config.Save("", cfg); err != nil {
+		return err.Error()
+	}
+	return ""
+}
+
 // DictationInput is the dictation card save payload (hotkey is applied
 // separately via ApplyHotkey).
 type DictationInput struct {
