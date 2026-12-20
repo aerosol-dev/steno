@@ -2,6 +2,20 @@
 
 Versioning uses `0.MINOR.PATCH-beta.N`. Feature milestones bump `MINOR`, bug fixes and small polish bump `PATCH`. `N` increments when re-cutting the same version. Releases before `0.6.1-beta.1` are renamed to match this scheme.
 
+## v0.7.2-beta.1 - Focused monitor bar and dashboard window bounds (2026-12-20)
+
+### Movable dictation bar
+
+- The bar now selects the focused Hyprland monitor when it opens. A saved position is restored only when it belongs to that monitor, otherwise the bar opens top center of the focused monitor.
+- Dragged placement still sticks on the focused monitor across restarts.
+- Added `goBarUIFocusOrigin` from Hyprland focused monitor geometry with active-window fallback.
+
+### Dashboard window
+
+- Set explicit large Wails max bounds (`16384`) so Linux no longer substitutes the startup monitor size. The dashboard can resize, maximize and fullscreen to any monitor it moves to.
+- SUPER+T now toggles tiled and floating back and forth cleanly, and fullscreen fills the current monitor and returns to the previous tiled state.
+- Added a dashboard window options regression test.
+
 ## v0.7.1-beta.1 - X11 drag fix (2026-12-20)
 
 ### Movable dictation bar
