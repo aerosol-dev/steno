@@ -431,7 +431,7 @@ static void add_css(void) {
         ".phase { font-size: 10px; font-weight: 600; color: rgba(190,199,210,0.55); }\n"
         ".phase.rec { color: #4edea3; }\n"
         ".timer { font-size: 11px; color: rgba(190,199,210,0.55); }\n"
-        "button.quit { background-color: transparent; border: none; color: rgba(190,199,210,0.55); padding: 5px 7px; border-radius: 7px; }\n"
+        "button.quit { background-color: transparent; border: none; color: rgba(190,199,210,0.55); padding: 0; margin: 0; min-width: 26px; min-height: 26px; border-radius: 7px; font-size: 11px; }\n"
         "button.quit:hover { color: #e8e9ee; background-color: rgba(255,255,255,0.08); }\n"
         "textview, textview text { background-color: transparent; color: #e8e9ee; font-size: 12.5px; }\n"
         ".placeholder { color: rgba(190,199,210,0.55); font-style: italic; font-size: 12.5px; }\n"
@@ -527,6 +527,9 @@ int barui_init(int mode) {
 
     GtkWidget *quit = gtk_button_new_with_label("✕");
     css_add_class(quit, "quit", TRUE);
+    gtk_widget_set_size_request(quit, 26, 26);
+    gtk_widget_set_halign(quit, GTK_ALIGN_CENTER);
+    gtk_widget_set_valign(quit, GTK_ALIGN_CENTER);
     gtk_button_set_relief(GTK_BUTTON(quit), GTK_RELIEF_NONE);
     g_signal_connect(quit, "clicked", G_CALLBACK(close_clicked), NULL);
     gtk_box_pack_start(GTK_BOX(g_toprow), quit, FALSE, FALSE, 0);
