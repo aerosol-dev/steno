@@ -431,7 +431,10 @@ Tested without touching live config, keyring or network providers:
 
 Regression tests: `panel/dashboard/meeting_failure_test.go`,
 `llm/llm_test.go`, `asrworker/engine_test.go`, `meetings/persist_test.go`.
-Full-day dictation trial and prompt tuning remain open in `#13`.
+Prompt tuning was live-confirmed with Professional and Natural cleanup on
+the local endpoint (no em dashes inserted, Professional expanded
+`gonna` to `going to`, Natural preserved it). Full-day dictation trial is
+deferred until normal use provides representative sessions.
 
 ## Next in Phase 2
 

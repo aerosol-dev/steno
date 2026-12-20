@@ -71,8 +71,9 @@ completed-meeting WAVs are removed, and restart recovery marks leftover
 recording sessions failed with audio kept (tests in
 `panel/dashboard/meeting_failure_test.go`, `llm/llm_test.go`,
 `asrworker/engine_test.go`, `meetings/persist_test.go`). Meeting trial and
-saved detail/retry confirmed live. Full-day dictation and prompt tuning
-remain in `#13`.
+saved detail/retry confirmed live. Prompt tuning live-confirmed with
+Professional and Natural styles. Full-day dictation trial is deferred until
+normal use provides representative sessions.
 
 **Phase 2 (meetings) - capture, final-pass chunked Parakeet ASR, and
 dashboard persistence working.**
