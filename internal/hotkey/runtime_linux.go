@@ -18,6 +18,10 @@ import (
 )
 
 const (
+	// dictationBarRuleName tags the runtime window rule added by the live
+	// bar so it can be replaced on restart.
+	dictationBarRuleName = "steno-live-runtime"
+
 	// StaticBindDescription is the description older host installs wrote
 	// into Hyprland config for the managed bind line.
 	StaticBindDescription = "steno dictation"
@@ -132,4 +136,36 @@ func bindCombo(b hyprland.Binding) string {
 	}
 	parts = append(parts, strings.ToUpper(b.Key))
 	return strings.Join(parts, " + ")
+}
+
+// dictationBarRuntimeLua disables the previous runtime rule handle and
+// installs the current bar rule. Keeping the handle in Hyprland's Lua
+// state means a resident restart replaces the rule instead of stacking
+// duplicates, and Shutdown can disable it.
+func dictationBarRuntimeLua() string {
+	rule := strings.Replace(dictationBarRule, "hl.window_rule({",
+		`hl.window_rule({ name = "`+dictationBarRuleName+`",`, 1)
+	return `if _G.__steno_live_rule then _G.__steno_live_rule:set_enabled(false) end; ` +
+		`_G.__steno_live_rule = ` + rule
+}
+
+// EnsureDictationBarRule installs the no_focus window rule over Hyprland
+// IPC. Unlike the file installer this works inside Flatpak, where the
+// host's Hyprland config is not writable.
+func EnsureDictationBarRule(ctx context.Context) error {
+	c, err := hyprland.New()
+	if err != nil {
+		return err
+	}
+	return c.Eval(ctx, dictationBarRuntimeLua())
+}
+
+// ClearDictationBarRule disables the runtime rule when the resident bar
+// exits. Missing Hyprland IPC is not an error.
+func ClearDictationBarRule(ctx context.Context) error {
+	c, err := hyprland.New()
+	if err != nil {
+		return err
+	}
+	return c.Eval(ctx, `if _G.__steno_live_rule then _G.__steno_live_rule:set_enabled(false); _G.__steno_live_rule = nil end`)
 }

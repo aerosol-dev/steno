@@ -124,6 +124,17 @@ func (a *App) Startup(ctx context.Context) {
 	a.finishCh = make(chan struct{}, 1)
 	a.cancelCh = make(chan struct{}, 4)
 
+	// Apply the resident bar's no_focus rule over Hyprland IPC so it also
+	// works inside Flatpak, where the host config is not writable. The
+	// static installer rule remains for dev/host installs.
+	ruleCtx, cancelRule := context.WithTimeout(context.Background(), 800*time.Millisecond)
+	if err := hotkey.EnsureDictationBarRule(ruleCtx); err != nil {
+		liveLog("dictation bar runtime rule failed: %v", err)
+	} else {
+		liveLog("dictation bar runtime rule applied (no_focus)")
+	}
+	cancelRule()
+
 	// Config supplies the resident defaults (parakeet model path,
 	// language). Explicit -model/-language flags override. A broken config
 	// must not keep the bar from coming up warm.
@@ -782,7 +793,11 @@ func gracefulExit() {
 	os.Exit(0)
 }
 
-func (a *App) Shutdown(context.Context) {}
+func (a *App) Shutdown(context.Context) {
+	ctx, cancel := context.WithTimeout(context.Background(), 800*time.Millisecond)
+	defer cancel()
+	_ = hotkey.ClearDictationBarRule(ctx)
+}
 
 func (a *App) emit(event string, payload any) {
 	if a.ctx != nil {

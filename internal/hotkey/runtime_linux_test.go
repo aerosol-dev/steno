@@ -3,6 +3,7 @@
 package hotkey
 
 import (
+	"strings"
 	"testing"
 
 	"steno/hyprland"
@@ -36,6 +37,16 @@ func TestBindCombo(t *testing.T) {
 	for _, tc := range cases {
 		if got := bindCombo(tc.b); got != tc.want {
 			t.Errorf("bindCombo(%+v) = %q, want %q", tc.b, got, tc.want)
+		}
+	}
+}
+
+func TestDictationBarRuntimeLua(t *testing.T) {
+	lua := dictationBarRuntimeLua()
+	for _, want := range []string{`_G.__steno_live_rule:set_enabled(false)`,
+		`name = "steno-live-runtime"`, `no_focus = true`} {
+		if !strings.Contains(lua, want) {
+			t.Fatalf("runtime Lua missing %q: %s", want, lua)
 		}
 	}
 }

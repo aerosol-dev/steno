@@ -375,9 +375,11 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   `layershell_linux.go` (dormant), `frontend/dist/` (vanilla HTML/CSS/JS:
   word-by-word reveal, scrollable transcript, real RMS waveform via `level`
   events). Hyprland `steno-live` rule adds `no_focus = true` so the resident
-  bar never steals destination focus when it maps or hides; if focus still
-  lands on `steno-live`, the app restores the pre-show target address once
-  (never overriding a user focus change to another app).
+  bar never steals destination focus when it maps or hides. The bar applies
+  this rule at Startup over Hyprland IPC (`hotkey.EnsureDictationBarRule`,
+  works in Flatpak without host config writes) and clears it on Shutdown;
+  if focus still lands on `steno-live`, the app restores the pre-show
+  target address once (never overriding a user focus change to another app).
 - `panel/meetbar/` - the `steno-meetbar` Wails window: compact 620x96
   floating bar, frontend `frontend/dist/` (recording timer, meters, mute,
   Stop & save, Open dashboard, close), thin Wails methods over
