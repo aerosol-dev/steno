@@ -16,7 +16,9 @@ import (
 	"time"
 
 	"steno/hyprland"
+	"steno/internal/x11"
 	"steno/panel/bar"
+	"steno/platform"
 )
 
 var appController *bar.Controller
@@ -52,26 +54,69 @@ func hyprClient() *hyprland.Client {
 
 func ownPID() int { return os.Getpid() }
 
+func x11Mode() bool {
+	if os.Getenv("WAYLAND_DISPLAY") == "" {
+		return true
+	}
+	if strings.EqualFold(os.Getenv("GDK_BACKEND"), "x11") {
+		return true
+	}
+	return platform.Detect().Session == "x11"
+}
+
+func focusedWindow() (string, string, bool) {
+	if c := hyprClient(); c != nil {
+		ctx, cancel := hyprContext()
+		defer cancel()
+		w, err := c.ActiveWindow(ctx)
+		if err != nil || w.Address == "" {
+			return "", "", false
+		}
+		return w.Class, w.Address, true
+	}
+	if x11Mode() {
+		class, addr, err := x11.ActiveWindow()
+		if err != nil || addr == "" {
+			return "", "", false
+		}
+		return class, addr, true
+	}
+	return "", "", false
+}
+
+func focusWindow(addr string) {
+	if c := hyprClient(); c != nil {
+		ctx, cancel := hyprContext()
+		defer cancel()
+		_ = c.FocusWindow(ctx, addr)
+		return
+	}
+	if x11Mode() {
+		_ = x11.FocusWindow(addr)
+	}
+}
+
+func isBarClass(class string) bool {
+	return strings.EqualFold(strings.TrimSpace(class), "steno-live")
+}
+
 // startFocusTracker remembers the last focused application window while
 // the bar exists, so dragging the plain fallback can hand keyboard focus
-// straight back after Hyprland focuses the bar on mouse down.
+// straight back after the desktop focuses the bar on mouse down.
 func startFocusTracker() {
-	c := hyprClient()
-	if c == nil {
+	if hyprClient() == nil && !x11Mode() {
 		return
 	}
 	go func() {
 		t := time.NewTicker(120 * time.Millisecond)
 		defer t.Stop()
 		for range t.C {
-			ctx, cancel := hyprContext()
-			w, err := c.ActiveWindow(ctx)
-			cancel()
-			if err != nil || w.Address == "" || strings.EqualFold(strings.TrimSpace(w.Class), "steno-live") {
+			class, addr, ok := focusedWindow()
+			if !ok || addr == "" || isBarClass(class) {
 				continue
 			}
 			barHyprMu.Lock()
-			lastFocus = w.Address
+			lastFocus = addr
 			barHyprMu.Unlock()
 		}
 	}()
@@ -166,50 +211,33 @@ func goBarUISavePosition(x, y C.int) {
 
 //export goBarUIHover
 func goBarUIHover() {
-	c := hyprClient()
-	if c == nil {
-		return
-	}
-	ctx, cancel := hyprContext()
-	defer cancel()
-	w, err := c.ActiveWindow(ctx)
-	if err != nil || w.Address == "" {
-		return
-	}
-	if strings.EqualFold(strings.TrimSpace(w.Class), "steno-live") {
+	class, addr, ok := focusedWindow()
+	if !ok || addr == "" || isBarClass(class) {
 		return
 	}
 	barHyprMu.Lock()
-	lastFocus = w.Address
+	lastFocus = addr
 	barHyprMu.Unlock()
 }
 
-func restoreFocusIfBarActive(c *hyprland.Client, target string) {
+func restoreFocusIfBarActive(target string) {
 	if target == "" {
 		return
 	}
-	ctx, cancel := hyprContext()
-	defer cancel()
-	w, err := c.ActiveWindow(ctx)
-	if err == nil && w.Address != "" && !strings.EqualFold(strings.TrimSpace(w.Class), "steno-live") {
+	class, addr, ok := focusedWindow()
+	if ok && addr != "" && !isBarClass(class) {
 		return
 	}
-	_ = c.FocusWindow(ctx, target)
+	focusWindow(target)
 }
 
 //export goBarUIDragStart
 func goBarUIDragStart() {
-	c := hyprClient()
-	if c == nil {
-		return
-	}
-	ctx, cancel := hyprContext()
-	defer cancel()
-	w, err := c.ActiveWindow(ctx)
-	if err == nil && w.Address != "" && !strings.EqualFold(strings.TrimSpace(w.Class), "steno-live") {
+	class, addr, ok := focusedWindow()
+	if ok && addr != "" && !isBarClass(class) {
 		barHyprMu.Lock()
-		lastFocus = w.Address
-		dragFocus = w.Address
+		lastFocus = addr
+		dragFocus = addr
 		barHyprMu.Unlock()
 		return
 	}
@@ -217,22 +245,15 @@ func goBarUIDragStart() {
 	target := lastFocus
 	dragFocus = target
 	barHyprMu.Unlock()
-	// Hyprland focuses the plain fallback on mouse down. Keyboard focus is
-	// restored when the drag ends, after the pointer grab is released.
+	// The desktop can focus the plain fallback on mouse down. Keyboard
+	// focus is restored when the drag ends, after the pointer grab.
 }
 
 //export goBarUIDragEnd
 func goBarUIDragEnd() {
-	c := hyprClient()
-	if c == nil {
-		return
-	}
 	barHyprMu.Lock()
 	target := dragFocus
 	dragFocus = ""
 	barHyprMu.Unlock()
-	if target == "" {
-		return
-	}
-	restoreFocusIfBarActive(c, target)
+	restoreFocusIfBarActive(target)
 }

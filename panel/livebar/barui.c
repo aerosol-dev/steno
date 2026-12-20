@@ -858,6 +858,9 @@ int barui_init(int mode, int initial_x, int initial_y, int has_position) {
     add_css();
     g_window = gtk_window_new(GTK_WINDOW_TOPLEVEL);
     gtk_window_set_title(GTK_WINDOW(g_window), "steno-live");
+    G_GNUC_BEGIN_IGNORE_DEPRECATIONS
+    gtk_window_set_wmclass(GTK_WINDOW(g_window), "steno-live", "steno-live");
+    G_GNUC_END_IGNORE_DEPRECATIONS
     gtk_window_set_default_size(GTK_WINDOW(g_window), BAR_WIDTH, BAR_MIN_HEIGHT);
     gtk_window_set_decorated(GTK_WINDOW(g_window), FALSE);
     gtk_window_set_accept_focus(GTK_WINDOW(g_window), FALSE);
