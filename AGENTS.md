@@ -625,13 +625,13 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   for native save dialogs (desktop-chosen picker; `ErrUnavailable` falls back
   to Wails GTK dialog; URI-to-path and option tests); non-Linux stub.
 - `internal/hotkey` (installer window rules + legacy host
-  launcher/autostart cleanup; Flatpak owns the app entry + `runtime_linux.go`:
-  `EnsureRuntimeBind` / `ClearRuntimeBind` over Hyprland IPC, skips a combo
-  already owned by a legacy static or user bind, only removes its
-  `steno dictation (app)` description; `backend_linux.go` `BindRuntime`
-  selects Hyprland IPC / X11 grab / Global Shortcuts portal and returns
-  `BindingInfo{Backend, Detail}`; runtime stubs off Linux),
-  `internal/clipboard`, `internal/x11`, `internal/portalinput`.
+  launcher/autostart cleanup; static `steno-live` rule remains as the
+  Flatpak/plain fallback; obsolete runtime `EnsureDictationBarRule` helper
+  removed; `runtime_linux.go`: `EnsureRuntimeBind` / `ClearRuntimeBind` over
+  Hyprland IPC; `backend_linux.go` `BindRuntime` selects Hyprland IPC / X11
+  grab / Global Shortcuts portal and returns `BindingInfo{Backend, Detail}`;
+  runtime stubs off Linux), `internal/clipboard`, `internal/x11`,
+  `internal/portalinput`.
 - Tests use fake engines; never touch user config/network/keyring.
   `live/live_test.go` pins first-word latency, silence gate, overlap strip.
   Gated portal protocol tests: `dbus-run-session -- env STENO_PORTAL_TEST=1 go test -p 1 ./internal/hotkey ./internal/portalinput`; backend and chord selection tests use fake binders/senders.

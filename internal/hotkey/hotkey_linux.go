@@ -22,9 +22,10 @@ const (
 	beginMarker = "-- [steno:begin] managed by `steno hotkey --install`"
 	endMarker   = "-- [steno:end]"
 
-	// dictationBarRule maps the resident bar above other windows without
-	// taking keyboard focus. Hiding a focused bar makes Hyprland restore
-	// focus, which showed up as a destination border flicker around paste.
+	// dictationBarRule is the plain-window fallback rule: host layer-shell
+	// surfaces ignore window rules, but Flatpak on Hyprland uses the plain
+	// GTK fallback because Wayland security-context hides layer-shell, and
+	// X11/plain-window sessions need float/pin/no_focus behavior.
 	dictationBarRule = `hl.window_rule({ match = { class = "steno-live" }, float = true, pin = true, no_focus = true })`
 
 	// meetbarRule floats and pins the compact meeting bar while the

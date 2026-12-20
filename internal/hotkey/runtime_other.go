@@ -10,9 +10,3 @@ func EnsureRuntimeBind(context.Context, Parsed, string) error { return nil }
 
 // ClearRuntimeBind is a no-op off Linux.
 func ClearRuntimeBind(context.Context) error { return nil }
-
-// EnsureDictationBarRule is a no-op off Linux.
-func EnsureDictationBarRule(context.Context) error { return nil }
-
-// ClearDictationBarRule is a no-op off Linux.
-func ClearDictationBarRule(context.Context) error { return nil }

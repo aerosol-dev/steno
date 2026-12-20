@@ -61,6 +61,13 @@ is intentionally absent from that block so Hyprland tiles it and floats
 it by default; re-run the command after upgrading to drop old dashboard
 float rules.
 
+The dictation bar is a standalone GTK3 process. On the host it is a
+layer-shell surface on the overlay layer with keyboard mode `NONE`. Inside
+Flatpak, Hyprland's Wayland security-context policy hides
+`zwlr_layer_shell_v1`, so auto mode falls back to a plain GTK window; the
+static `steno-live` float/pin/no_focus rule in the managed block remains
+for that fallback and for X11.
+
 ### X11 desktops
 
 Automatic via X11 key grab while the steno app is open; paste uses XTEST,
@@ -135,7 +142,7 @@ result.
 
 | Environment | Hotkey backend | Paste backend | Status |
 | --- | --- | --- | --- |
-| Hyprland Wayland (host + Flatpak) | Hyprland IPC | Hyprland IPC (`compositor` in Flatpak) | Verified on host |
+| Hyprland Wayland (host + Flatpak) | Hyprland IPC | Hyprland IPC (`compositor` in Flatpak) | Host layer-shell verified; Flatpak plain fallback verified |
 | KDE Plasma X11 | X11 key grab | XTEST | Pending live run |
 | GNOME X11 | X11 key grab | XTEST | Pending live run |
 | Generic X11 (XFCE/Cinnamon/other) | X11 key grab | XTEST | Pending live run |
@@ -170,7 +177,9 @@ matrix above still to run on each desktop:
   portal.
 - Paste chord: Hyprland IPC/uinput/wtype, X11 XTEST, or Remote Desktop
   portal/wtype.
-- Clipboard: Wails in-process GTK clipboard works on Wayland and X11;
+- Bar: standalone GTK3; layer-shell on the host Hyprland path, plain GTK
+  fallback on Flatpak/X11/non-layer-shell Wayland.
+- Clipboard: bar uses the in-process GTK clipboard on Wayland and X11;
   cliphist scrubbing is Hyprland-best-effort only.
 - Focused window lookup and focus handback: Hyprland IPC on Hyprland and
   `_NET_ACTIVE_WINDOW`/`WM_CLASS` on X11. Non-Hyprland Wayland does not
