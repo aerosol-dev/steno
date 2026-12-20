@@ -13,7 +13,10 @@ const $ = (id) => document.getElementById(id);
 let view = null; // last LoadSettings() result
 
 // ---------------- navigation ----------------
+let anchorPinned = '';
+
 function showPage(name) {
+  anchorPinned = '';
   document.querySelectorAll('.page').forEach((p) => {
     p.classList.toggle('active', p.id === 'page-' + name);
   });
@@ -39,6 +42,7 @@ function showPage(name) {
 document.querySelectorAll('.nav-item[data-page]').forEach((b) => {
   b.addEventListener('click', () => {
     if (b.dataset.page === 'settings' && b.classList.contains('active')) {
+      anchorPinned = '';
       $('main').scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
@@ -56,8 +60,9 @@ document.querySelectorAll('.nav-child').forEach((b) => {
     const card = $(b.dataset.anchor);
     if (!card) return;
     if (card.tagName === 'DETAILS') card.open = true;
+    anchorPinned = b.dataset.anchor;
+    setActiveAnchor(anchorPinned);
     card.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    setActiveAnchor(b.dataset.anchor);
   });
 });
 
@@ -70,8 +75,17 @@ function setActiveAnchor(id) {
 const anchorIDs = ['sec-cleanup', 'sec-dictation', 'sec-history', 'sec-meetings', 'sec-advanced', 'sec-danger'];
 function updateAnchorHighlight() {
   if (!$('page-settings').classList.contains('active')) return;
+  if (anchorPinned) {
+    setActiveAnchor(anchorPinned);
+    return;
+  }
+  const main = $('main');
+  if (main.scrollTop + main.clientHeight >= main.scrollHeight - 2) {
+    setActiveAnchor(anchorIDs[anchorIDs.length - 1]);
+    return;
+  }
   let current = anchorIDs[0];
-  const mainTop = $('main').getBoundingClientRect().top;
+  const mainTop = main.getBoundingClientRect().top;
   for (const id of anchorIDs) {
     const el = $(id);
     if (!el) continue;
@@ -81,6 +95,16 @@ function updateAnchorHighlight() {
   setActiveAnchor(current);
 }
 $('main').addEventListener('scroll', updateAnchorHighlight);
+$('main').addEventListener('wheel', () => { anchorPinned = ''; }, { passive: true });
+$('main').addEventListener('touchmove', () => { anchorPinned = ''; }, { passive: true });
+$('main').addEventListener('mousedown', (e) => {
+  if (e.target === $('main')) anchorPinned = '';
+});
+$('main').addEventListener('keydown', (e) => {
+  if (['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', 'Home', 'End', ' '].includes(e.key)) {
+    anchorPinned = '';
+  }
+});
 
 // ---------------- helpers ----------------
 function setStatus(el, msg, kind) {
