@@ -180,8 +180,10 @@ Focus diagnostics are always logged: `focus before show`, `focus after show`,
 `focus after show +50ms`/`+150ms` (fallback restore check), `focus before
 paste`, `focus after hide` and `focus after hide +80ms`, with `class` and
 `addr`. `no_focus = true` on the `steno-live` Hyprland window rule keeps the
-destination focused; `focus restore -> <addr>` appears only if a compositor
-ignored the rule and the fallback handback ran.
+destination focused. The bar applies this rule at Startup over Hyprland IPC
+(`hotkey.EnsureDictationBarRule`) and clears it on Shutdown, so it works in
+Flatpak without editing host config. `focus restore -> <addr>` appears only
+if a compositor ignored the rule and the fallback handback ran.
 
 `live.log` (`$XDG_RUNTIME_DIR/steno/live.log`) lines to know:
 
