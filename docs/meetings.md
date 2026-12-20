@@ -456,8 +456,12 @@ deferred until normal use provides representative sessions.
 
 ## Next in Phase 2
 
-1. **Ingest v2 client** + resumable queue and auto-school auth seam.
-3. **Windows facade later**: WASAPI capture + loopback behind `audio` and
+1. **Windows facade later**: WASAPI capture + loopback behind `audio` and
    the `meetings` capture seam.
-4. **Cloud history sync** replacing the History cloud stub and draining
+2. **Cloud history sync** replacing the History cloud stub and draining
    `sync_state='pending'` rows.
+
+The **Ingest v2 client** + resumable queue and auto-school auth seam are
+intentionally deferred to the later auto-school integration milestone
+(`#5`, `#6`). Local capture, meeting transcription and notes do not depend
+on them.

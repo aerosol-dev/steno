@@ -158,10 +158,14 @@ safe (all server ops are idempotent upserts).
 Hyprland; one cleanup profile; history. Acceptance: replace hyprwhspr for a
 full day, no regressions you miss.
 
-**Phase 2 - meetings → auto-school.** Dual capture, chunked ASR, channel
-labels, SQLite + recordings, derived-first ingest with resumable queue.
-Acceptance: attend a lecture/meeting, capture locally, transcript + notes
-appear in the auto-school web app without shipping media.
+**Phase 2 - meetings (local core).** Dual capture, chunked ASR, channel
+labels, SQLite + recordings, notes. Acceptance: attend a lecture/meeting,
+capture locally, transcript + notes saved and usable without network.
+
+**Later - auto-school integration.** Derived-first ingest with resumable queue
+and auth seam. Acceptance: transcript + notes appear in the auto-school web
+app without shipping media. Intentionally deferred; core steno does not
+depend on auto-school.
 
 **Phase 3 - live + polish.** SSE live transcript → panel (retarget
 meeting-copilot), notes profiles, MCP server (history/transcripts; only the
@@ -172,10 +176,11 @@ profile for resilience.
 
 **IN**: dictation (toggle + push-to-talk, VAD, paste, cleanup profiles,
 history); meetings (dual capture, chunked ASR, channel labels, live
-transcript, session wipe, SQLite history, recordings, LLM notes, Ingest v2 +
-queue); panel; local API; MCP if cheap.
+transcript, session wipe, SQLite history, recordings, LLM notes); panel;
+local API; MCP if cheap.
 
-**OUT (roadmap)**: dashboard/guest links, walkthroughs, plugins, webhooks,
+**OUT (roadmap/later)**: auto-school Ingest v2 client + resumable queue and
+auth seam; dashboard/guest links, walkthroughs, plugins, webhooks,
 managed-config provisioning channel, Teams auto-join (stays on recorder v1),
 beyond-contract cloud sync (R2/Garage backup, multi-device panel state),
 auto-updates.

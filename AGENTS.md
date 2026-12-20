@@ -106,9 +106,11 @@ timeline style. Clear state badge/progress bar (`meeting-progress` stages
 stopping, transcribing, cleanup) and sidebar recording dot. Temporary WAVs
 are deleted after final transcription succeeds; failed transcription keeps
 them for retry. Microphone and system audio are both selectable in
-Settings > Meetings. Next: live cleanup, notes, Ingest v2 client/queue. Local-first is the rule: capture/transcription never require
-network or login; auto-school auth/ingest is an optional outbound seam later
-(per-user token from env/keyring, idempotent queue). See
+Settings > Meetings. Live cleanup and notes are implemented. Optional
+auto-school Ingest v2 and auth are intentionally deferred to a later
+milestone (`#5`, `#6`); core capture, transcription, meetings, history and
+cleanup do not depend on auto-school. Local-first is the rule:
+capture/transcription never require network or login. See
 [docs/meetings.md](docs/meetings.md).
 
 **Phase 1 (dictation) WORKING - the steno app owns the resident bar.**
@@ -245,11 +247,12 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   Meetings mic/system device pickers, and the Meetings dashboard page with
   streaming-to-disk capture, live timeline preview, saved list/detail,
   retry and delete; WAVs are deleted after transcription succeeds (see
-  [docs/meetings.md](docs/meetings.md)); next live cleanup, notes, then
-  optional outbound Ingest v2 (`POST /api/ingest/session`) +
-  resumable `pending-uploads.jsonl` queue and auto-school auth seam (token
-  from env/keyring; local-first, capture/ASR never require login/network);
-  recorder v1 untouched until this passes.
+  [docs/meetings.md](docs/meetings.md)); live cleanup and notes are in.
+  Optional outbound Ingest v2 (`POST /api/ingest/session`), resumable
+  `pending-uploads.jsonl` queue and auto-school auth seam are deferred to
+  a later milestone (`#5`, `#6`); core steno and meetings do not depend on
+  auto-school, and capture/ASR never require login/network. Recorder v1
+  stays untouched.
 - **Phase 3 - live + polish**: SSE transcript → panel, notes profiles,
   MCP server, layer-shell overlay (standalone GTK), macOS/Windows facades.
 - **Roadmap**: managed persona (admin-configured, CF AI Gateway,
