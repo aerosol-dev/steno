@@ -2,6 +2,17 @@
 
 Versioning uses `0.MINOR.PATCH-beta.N`. Feature milestones bump `MINOR`, bug fixes and small polish bump `PATCH`. `N` increments when re-cutting the same version. Releases before `0.6.1-beta.1` are renamed to match this scheme.
 
+## v0.7.0-beta.1 - Movable dictation bar (2026-12-20)
+
+### Movable dictation bar
+
+- Added a six-dot drag grip on the top row. Dragging moves the bar without changing its layout or content.
+- The saved top-left position persists across restarts in `$XDG_DATA_HOME/steno/bar-position.ini`, with a top-center default when no valid position exists.
+- Positions clamp to the visible monitor area and recover sanely when monitor geometry changes. Dragging across monitors moves the bar to the target output.
+- Added Reset position in Settings > Dictation and the `reset-position` live control command to return to top center of the current monitor.
+- Hyprland layer-shell repositions with margins on the selected output. The plain Hyprland fallback moves through Hyprland IPC `MoveWindow` and hands keyboard focus back after the drag. X11 uses `gtk_window_move`.
+- Added Hyprland `CursorPos` and `MoveWindow` IPC helpers, plus tests for both dialects.
+
 ## v0.6.1-beta.1 - Close button hover fix (2026-12-20)
 
 ### Styling
