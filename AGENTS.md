@@ -160,7 +160,7 @@ steno.svg is the icon, bar window rule float+pin+no_focus.
   newest first with search over title/cleaned/raw, detail with raw versus
   cleaned toggle only when they differ, copy, two-click delete and Copy
   last, with pending cloud badge on fallback rows. Completed dictations
-  save after cleanup and before delivery (`panel/app.go`
+  save after cleanup and before delivery (`panel/bar/session.go`
   `saveDictationHistory`); empty or cancelled sessions are skipped. History
   modes: `off`, `local` default, `cloud` stub with pending local fallback.
   Active Meetings page records + saves sessions: title, Start
@@ -411,17 +411,23 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   `Tracker` (`Start`, `SetMuted`, `SetLevel`, `Stage`, `Complete`),
   `Listen`/`Call`, commands `status`, `set-mic-muted`, `stop`,
   `show-dashboard`; pure state/socket tests.
-- `panel/` - Wails (v2, webkit2gtk-4.1 `webkit2_41` tag) overlay app:
-  `app.go` state machine + socket command handler, `focus.go` active-window
-  diagnostics around show/hide/paste and fallback target handback,
-  `window_geometry_linux.go` / `window_geometry_other.go`, `frontend/dist/`
-  (vanilla HTML/CSS/JS: word-by-word reveal, scrollable transcript, real RMS
-  waveform via `level` events). Hyprland `steno-live` rule adds `no_focus = true` so the resident
-  bar never steals destination focus when it maps or hides. The bar applies
-  this rule at Startup over Hyprland IPC (`hotkey.EnsureDictationBarRule`,
-  works in Flatpak without host config writes) and clears it on Shutdown;
-  if focus still lands on `steno-live`, the app restores the pre-show
-  target address once (never overriding a user focus change to another app).
+- `panel/` - Wails (v2, webkit2gtk-4.1 `webkit2_41` tag) overlay shell:
+  `app.go` implements `bar.UI` with Wails runtime calls, preview scheduling,
+  Hyprland `no_focus` rule setup/clear, geometry helpers
+  (`window_geometry_linux.go` / `window_geometry_other.go`) and
+  `frontend/dist/` (vanilla HTML/CSS/JS: word-by-word reveal, scrollable
+  transcript, real RMS waveform via `level` events). Hyprland `steno-live`
+  rule adds `no_focus = true`; if focus still lands on `steno-live`, the
+  controller restores the pre-show target address once.
+- `panel/bar/` - Wails-free resident dictation controller (`Controller`,
+  `UI`, `Options`): init/config/model resolve, `livecontrol` socket, capture
+  via `audio.StartStream`, shared `live/` session, cleanup, history,
+  clipboard delivery, focus handback helpers and preview. `panel/app.go`
+  is now a thin Wails shell; the standalone GTK bar UI (`#39`) will reuse
+  this controller. Tests cover fake engine, fake audio stream and fake UI
+  via `controller_test.go`; `focus_test.go` moved here.
+- `panel/bar/controller_test.go` - fake-engine/audio/UI session, cancel,
+  command and empty-transcript tests.
 - `panel/meetbar/` - the `steno-meetbar` Wails window: compact 620x96
   floating bar, frontend `frontend/dist/` (recording timer, meters, mute,
   Stop & save, Open dashboard, close), thin Wails methods over
@@ -518,7 +524,7 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   `ErrCloudNotConfigured` until real cloud sync, `ListDictations`,
   `GetDictation`/`DeleteDictation` reject non-dictation sessions,
   `DefaultTitle` = `Dictation YYYY-MM-DD HH:MM`; tests cover modes, cloud
-  fallback, list/detail/search/delete. `panel/app.go` saves after cleanup
+  fallback, list/detail/search/delete. `panel/bar/` saves after cleanup
   before delivery, failure logs only.
 - `store/` - local SQLite session store (`modernc.org/sqlite`, pure Go):
   `Open` (creates parent dirs + schema), `CreateSession`,

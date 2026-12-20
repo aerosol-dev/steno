@@ -1,0 +1,481 @@
+// Package bar owns the resident dictation-bar controller: audio capture,
+// live preview, cleanup, history, delivery and the livecontrol socket.
+//
+// It is intentionally Wails-free so the resident bar can run behind either
+// the legacy Wails window or the standalone GTK layer-shell UI.
+package bar
+
+import (
+	"context"
+	"encoding/binary"
+	"fmt"
+	"math"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"steno"
+	"steno/audio"
+	"steno/config"
+	"steno/history"
+	"steno/internal/clipboard"
+	"steno/internal/engines"
+	"steno/live"
+	"steno/livecontrol"
+	"steno/llm"
+	"steno/model"
+	"steno/secrets"
+	"steno/store"
+)
+
+// Options configure the resident bar.
+type Options struct {
+	Preview   bool
+	Device    string
+	ModelPath string
+	Language  string
+}
+
+// UI is the window/frontend contract the controller drives. Implementations
+// exist for the Wails overlay now and the standalone GTK bar later.
+type UI interface {
+	Emit(event string, payload any)
+	Show()
+	Hide()
+	ResizeBar(height int)
+	ClipboardGet() (string, error)
+	ClipboardSet(text string) error
+	FocusedWindow() (class, addr string, err error)
+	FocusWindow(addr string) error
+	NotifyError(msg string)
+	Exit()
+}
+
+type captureStream interface {
+	ReadChunk(p []byte) (int, error)
+	Stop() ([]byte, error)
+}
+
+type phase string
+
+const (
+	phaseIdle      phase = "idle"
+	phaseLoading   phase = "loading"
+	phaseRecording phase = "recording"
+	phaseFinishing phase = "finishing"
+	phaseCleaning  phase = "cleaning"
+	phaseDone      phase = "done"
+)
+
+// Controller is the resident bar state machine. One Controller serves many
+// dictation sessions for the lifetime of the process.
+type Controller struct {
+	opts Options
+	ui   UI
+
+	initOnce   sync.Once
+	finalizing atomic.Bool
+
+	mu     sync.Mutex
+	busy   bool
+	phase  phase
+	eng    steno.Engine
+	tx     steno.Transcriber
+	stream captureStream
+	sess   *live.Session
+	start  time.Time
+
+	finishCh chan struct{}
+	cancelCh chan struct{}
+
+	// Test seams: production defaults are wired in New.
+	buildEngine           func() (steno.Engine, error)
+	startStream           func(context.Context, audio.Options) (captureStream, error)
+	sendPasteChord        func(terminal bool) error
+	isTerminal            func(class string) bool
+	deleteCliphistEntry   func(text string)
+	sleepFn               func(time.Duration)
+	graceFn               func() time.Duration
+	clipboardAfterlifeTTL time.Duration
+	doneHold              time.Duration
+	emptyHold             time.Duration
+	failHold              time.Duration
+	hideBeforePasteHold   time.Duration
+	focusRestoreDelays    []time.Duration
+	hideLogDelay          time.Duration
+}
+
+// New creates a controller bound to one UI implementation.
+func New(opts Options, ui UI) *Controller {
+	c := &Controller{
+		opts:                  opts,
+		ui:                    ui,
+		sleepFn:               time.Sleep,
+		graceFn:               graceDuration,
+		sendPasteChord:        clipboard.SendPasteChord,
+		isTerminal:            clipboard.IsTerminalClass,
+		deleteCliphistEntry:   clipboard.DeleteCliphistEntry,
+		clipboardAfterlifeTTL: 10 * time.Second,
+		doneHold:              650 * time.Millisecond,
+		emptyHold:             900 * time.Millisecond,
+		failHold:              2 * time.Second,
+		hideBeforePasteHold:   120 * time.Millisecond,
+		focusRestoreDelays:    []time.Duration{50 * time.Millisecond, 150 * time.Millisecond},
+		hideLogDelay:          80 * time.Millisecond,
+	}
+	c.buildEngine = c.defaultBuildEngine
+	c.startStream = func(ctx context.Context, opts audio.Options) (captureStream, error) {
+		return audio.StartStream(ctx, opts)
+	}
+	return c
+}
+
+// init loads resident options and prepares channels. Called by Start and by
+// controller tests.
+func (c *Controller) init() {
+	c.initOnce.Do(func() {
+		c.phase = phaseIdle
+		c.finishCh = make(chan struct{}, 1)
+		c.cancelCh = make(chan struct{}, 4)
+
+		cfg, cfgErr := config.Load("")
+		if cfgErr != nil {
+			Logf("config load failed (using defaults): %v", cfgErr)
+			cfg = config.Defaults()
+		}
+		if c.opts.ModelPath == "" {
+			c.opts.ModelPath = cfg.Asr.ParakeetModelPath
+			if c.opts.ModelPath == "" {
+				c.opts.ModelPath = config.DefaultParakeetModelPath()
+			}
+		}
+		if c.opts.Language == "" {
+			c.opts.Language = cfg.Language
+		}
+		c.opts.ModelPath = model.Resolve(c.opts.ModelPath)
+		Logf("model: %s", c.opts.ModelPath)
+	})
+}
+
+// Start begins resident mode: warm the model and own the livecontrol
+// socket. The UI is responsible for any window-rule setup before this call.
+func (c *Controller) Start() {
+	c.init()
+	go c.preloadEngine()
+	go func() {
+		stop, owner := livecontrol.ListenLive(c.HandleCommand)
+		if !owner {
+			Logf("another resident overlay owns %s - exiting", livecontrol.LiveSocketPath())
+			c.ui.Exit()
+			return
+		}
+		Logf("resident overlay up, serving %s", livecontrol.LiveSocketPath())
+		_ = stop
+		select {}
+	}()
+}
+
+func (c *Controller) defaultBuildEngine() (steno.Engine, error) {
+	cfg, err := config.Load("")
+	if err != nil {
+		cfg = config.Defaults()
+	}
+	cfg.Asr.ParakeetModelPath = c.opts.ModelPath
+	cfg.Language = c.opts.Language
+	return engines.BuildDictationASR(cfg)
+}
+
+// preloadEngine loads the model once; sessions reuse it.
+func (c *Controller) preloadEngine() {
+	eng, err := c.buildEngine()
+	if err != nil {
+		Logf("engine build failed (sessions will retry): %v", err)
+		return
+	}
+	c.mu.Lock()
+	c.eng = eng
+	c.mu.Unlock()
+	tx, err := eng.Load(context.Background())
+	if err != nil {
+		Logf("engine preload failed (sessions will retry): %v", err)
+		return
+	}
+	c.mu.Lock()
+	c.tx = tx
+	c.mu.Unlock()
+	Logf("engine preloaded, idle and hidden")
+}
+
+// HandleCommand dispatches livecontrol socket commands. Runs on socket
+// goroutines; only channel sends and state flips happen here.
+func (c *Controller) HandleCommand(cmd livecontrol.Cmd) map[string]any {
+	switch cmd.Cmd {
+	case "start":
+		c.mu.Lock()
+		busy := c.busy
+		c.mu.Unlock()
+		if busy {
+			return map[string]any{"ok": false, "error": "already recording"}
+		}
+		go c.startSession(cmd.Device)
+		return nil
+	case "finish":
+		c.mu.Lock()
+		busy := c.busy
+		c.mu.Unlock()
+		if !busy {
+			return map[string]any{"ok": false, "error": "not recording"}
+		}
+		c.signalFinish()
+		return nil
+	case "toggle":
+		c.mu.Lock()
+		busy := c.busy
+		c.mu.Unlock()
+		if busy {
+			c.signalFinish()
+		} else {
+			go c.startSession("")
+		}
+		return nil
+	case "cancel":
+		select {
+		case c.cancelCh <- struct{}{}:
+		default:
+		}
+		return nil
+	case "resize":
+		h := cmd.H
+		if h < 54 {
+			h = 54
+		}
+		c.ui.ResizeBar(h)
+		return nil
+	case "status":
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		return map[string]any{"busy": c.busy, "phase": string(c.phase)}
+	case "quit":
+		c.ui.Exit()
+		return nil
+	}
+	return map[string]any{"ok": false, "error": "unknown command " + cmd.Cmd}
+}
+
+func (c *Controller) signalFinish() {
+	select {
+	case c.finishCh <- struct{}{}:
+	default:
+	}
+}
+
+func (c *Controller) setPhase(p phase) {
+	c.mu.Lock()
+	c.phase = p
+	c.mu.Unlock()
+	c.emit("state", map[string]string{"phase": string(p)})
+}
+
+func (c *Controller) emit(event string, payload any) {
+	if c.ui != nil {
+		c.ui.Emit(event, payload)
+	}
+}
+
+func (c *Controller) sleep(d time.Duration) {
+	if c.sleepFn != nil {
+		c.sleepFn(d)
+		return
+	}
+	time.Sleep(d)
+}
+
+// Quit handles the bar close button: cancel an active session, otherwise
+// exit the process.
+func (c *Controller) Quit() {
+	c.mu.Lock()
+	busy := c.busy
+	c.mu.Unlock()
+	if busy {
+		select {
+		case c.cancelCh <- struct{}{}:
+		default:
+		}
+		return
+	}
+	if c.ui != nil {
+		c.ui.Exit()
+	}
+}
+
+// Shutdown releases long-lived input resources.
+func (c *Controller) Shutdown() {
+	clipboard.Close()
+}
+
+// graceDuration is the pause between finish and paste chord. Read per
+// delivery so dashboard changes apply without restarting the bar.
+func graceDuration() time.Duration {
+	if v := os.Getenv("STENO_GRACE_MS"); v != "" {
+		if ms, err := strconv.Atoi(v); err == nil && ms >= 0 {
+			return time.Duration(ms) * time.Millisecond
+		}
+	}
+	if cfg, err := config.Load(""); err == nil && cfg.Delivery.GraceMS >= 0 {
+		return time.Duration(cfg.Delivery.GraceMS) * time.Millisecond
+	}
+	return 200 * time.Millisecond
+}
+
+// vadSensitivity reads the VAD threshold multiplier from config.
+func vadSensitivity() float64 {
+	if cfg, err := config.Load(""); err == nil && cfg.Asr.VadSensitivity > 0 {
+		return cfg.Asr.VadSensitivity
+	}
+	return 2.2
+}
+
+// Logf appends a diagnostic line to $XDG_RUNTIME_DIR/steno/live.log.
+func Logf(format string, args ...any) {
+	dir := os.Getenv("XDG_RUNTIME_DIR")
+	if dir == "" {
+		dir = "/tmp"
+	}
+	_ = os.MkdirAll(filepath.Join(dir, "steno"), 0o700)
+	f, err := os.OpenFile(filepath.Join(dir, "steno", "live.log"),
+		os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	if err != nil {
+		return
+	}
+	defer func() { _ = f.Close() }()
+	_, _ = fmt.Fprintf(f, time.Now().Format("15:04:05.000")+" "+format+"\n", args...)
+}
+
+// rmsLevel converts an s16le PCM chunk into a 0..1 loudness level.
+func rmsLevel(pcm []byte) float64 {
+	n := len(pcm) / 2
+	if n == 0 {
+		return 0
+	}
+	var sum float64
+	for i := 0; i < n; i++ {
+		v := float64(int16(binary.LittleEndian.Uint16(pcm[i*2:i*2+2]))) / 32768
+		sum += v * v
+	}
+	lvl := math.Sqrt(sum / float64(n))
+	lvl = (lvl - 0.015) * 10
+	if lvl < 0 {
+		lvl = 0
+	}
+	return math.Min(1, lvl)
+}
+
+// saveDiagnosticAudio writes the recording to
+// $XDG_RUNTIME_DIR/steno/last-<hhmmss>.wav (STENO_SAVE_AUDIO=1 only).
+func saveDiagnosticAudio(pcm []byte) {
+	dir := os.Getenv("XDG_RUNTIME_DIR")
+	if dir == "" {
+		dir = os.TempDir()
+	}
+	dir = filepath.Join(dir, "steno")
+	_ = os.MkdirAll(dir, 0o700)
+	p := filepath.Join(dir, "last-"+time.Now().Format("150405")+".wav")
+	f, err := os.Create(p)
+	if err != nil {
+		return
+	}
+	defer func() { _ = f.Close() }()
+	if err := audio.WriteWAV(f, pcm, 16000, 1); err != nil {
+		return
+	}
+	Logf("saved diagnostic audio: %s (%d bytes)", p, len(pcm))
+}
+
+// saveDictationHistory persists the final dictation through configured
+// History mode. Failures are logged and never block delivery.
+func saveDictationHistory(rawText, finalText string, startedAt time.Time, duration time.Duration) {
+	cfg, err := config.Load("")
+	if err != nil {
+		Logf("history config load failed (using defaults): %v", err)
+		cfg = config.Defaults()
+	}
+	if strings.EqualFold(strings.TrimSpace(cfg.History.Mode), "off") {
+		Logf("history skipped: off")
+		return
+	}
+	path, err := store.DefaultPath()
+	if err != nil {
+		Logf("history save failed: %v", err)
+		return
+	}
+	st, err := store.Open(path)
+	if err != nil {
+		Logf("history store open failed: %v", err)
+		return
+	}
+	defer func() { _ = st.Close() }()
+	modelName := strings.TrimSpace(cfg.Asr.Dictation)
+	if modelName == "" {
+		modelName = "parakeet"
+	}
+	in := store.DictationInput{
+		StartedAt:  startedAt,
+		DurationMS: duration.Milliseconds(),
+		Title:      history.DefaultTitle(startedAt),
+		Text:       finalText,
+		RawText:    rawText,
+		Model:      modelName,
+	}
+	outcome, err := history.SaveDictation(context.Background(), st, cfg, in, history.StubCloudSaver{})
+	if err != nil {
+		Logf("history save failed: %v", err)
+		return
+	}
+	Logf("history saved: %s (%d chars, %d ms)", outcome, len(finalText), in.DurationMS)
+}
+
+func cleanupEnabled() bool {
+	cfg, err := config.Load("")
+	return err == nil && cfg.Cleanup.Enabled
+}
+
+func cleanupText(text string) (string, error) {
+	cfg, err := config.Load("")
+	if err != nil {
+		return "", err
+	}
+	if !cfg.Cleanup.Enabled {
+		return "", nil
+	}
+	profile, ok := cfg.LLMByKey(cfg.Cleanup.Profile)
+	if !ok {
+		return "", fmt.Errorf("cleanup profile %q not configured (open steno settings)", cfg.Cleanup.Profile)
+	}
+	key := ""
+	source := ""
+	if profile.KeyEnv != "" {
+		if v := os.Getenv(profile.KeyEnv); v != "" {
+			key, source = v, "env:"+profile.KeyEnv
+		}
+	}
+	if key == "" {
+		if v, kerr := secrets.Get("llm:" + profile.Name); kerr == nil && v != "" {
+			key, source = v, "keyring"
+		}
+	}
+	if key == "" {
+		return "", fmt.Errorf("no API key for profile %q (set it in steno settings)", profile.Name)
+	}
+	Logf("cleanup via %s model %s (profile %s, key from %s)", profile.URL, profile.Model, profile.Name, source)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	defer cancel()
+	out, err := llm.CleanWithStyle(ctx, profile.URL, profile.Model, key, cfg.Cleanup.Style, text)
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(out), nil
+}

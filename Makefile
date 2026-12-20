@@ -43,7 +43,7 @@ dashboard: meetbar
 
 test:
 	go test ./...
-	cd panel && go test -tags "$(WAILS_TAGS)" ./dashboard
+	cd panel && go test -tags "$(WAILS_TAGS)" ./dashboard ./bar
 
 vet:
 	go vet ./...
