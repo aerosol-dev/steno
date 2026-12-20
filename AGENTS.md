@@ -482,11 +482,12 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   hidden. Hidden dashboard sends a `steno/notify` notification with Start
   meeting/Dismiss actions; `dashboardHidden` tracks tray hiding, restore
   closes the notification and re-emits the prompt. `SaveAdvanced`, `SaveDanger`, `ApplyHotkey`
-  (saves config + runtime bind in Flatpak; on host runs sibling
-  `steno hotkey --install`), `DownloadModel`/`DeleteModel`, `FetchModels`
-  (llm.ListModels with current form key), `TestCleanup` (current form
-  values). Startup also binds the hotkey at runtime over Hyprland IPC
-  (`hl.bind`, description `steno dictation (app)`), Shutdown clears it.
+  (saves config, rebinds runtime backend and returns
+  `HotkeyApplyResult{error, backend, detail}`), `DownloadModel` /
+  `DeleteModel`, `FetchModels` (llm.ListModels with current form key),
+  `TestCleanup` (current form values). Startup binds the runtime hotkey
+  through `hotkey.BindRuntime` (Hyprland IPC, X11 grab or Global Shortcuts
+  portal), Shutdown closes the binding.
   Single instance: `main.go` calls `dashboardinstance.Claim()` before
   Wails; `watchDashboardInstance` forwards a second launch's show request
   to `restoreDashboard`. Frontend: `panel/dashboard/frontend/dist/` (vanilla HTML/CSS/JS).
@@ -589,9 +590,10 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   dependency. Worker GPU verified inside Flatpak; CPU fallback when Vulkan
   is unavailable.
 - `platform/` - environment detection facade: `Info{OS, Session, Desktop,
-  CanAutoHotkey, HotkeyNote}`, `Detect()`, `HotkeyDisplay()` (SUPER maps to
-  WIN/CMD). Linux env vars in `platform_linux.go`, macOS/Windows stubs in
-  `platform_other.go`.
+  CanAutoHotkey, HotkeyBackend, HotkeyNote, Flatpak, FlatpakID}`,
+  `Detect()`, `HotkeyDisplay()` (SUPER maps to WIN/CMD), `detectWith` for
+  injected-env tests. Linux env vars in `platform_linux.go`, macOS/Windows
+  stubs in `platform_other.go`.
 - `config/` - Config/LLMProfile/CleanupConfig, Load/Save/Validate
   (tests: `config/config_test.go`).
 - `llm/` - BYOK chat-completions client (`Clean` for dictation, generic
