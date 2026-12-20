@@ -79,7 +79,8 @@ flatpak run dev.aerosol.Steno
 No bind config edit is needed. While the steno app is open it binds the
 hotkey at runtime and removes it when the app closes:
 
-- **Hyprland**: Hyprland IPC runtime bind for the hotkey and a native GTK dictation bar. The host binary uses layer-shell; inside Flatpak Hyprland hides `zwlr_layer_shell_v1` from Wayland security-context clients, so the bar uses the plain GTK fallback and the static `steno-live` float/pin/no_focus rule remains installed. `flatpak run --command=steno dev.aerosol.Steno hotkey --install` binds the hotkey for the current session and prints the optional Hyprland login autostart line.
+- **Hyprland**: Hyprland IPC runtime bind for the hotkey and a native GTK dictation bar. The host binary uses layer-shell; inside Flatpak Hyprland hides `zwlr_layer_shell_v1` from Wayland security-context clients, so the bar uses the plain GTK fallback and the static `steno-live` float/pin rule remains installed (no `no_focus`, which
+  makes Hyprland click-through). `flatpak run --command=steno dev.aerosol.Steno hotkey --install` binds the hotkey for the current session and prints the optional Hyprland login autostart line.
 - **X11**: X11 `XGrabKey` hotkey and XTEST paste chord. The Flatpak exposes X11 through `--socket=fallback-x11`.
 - **Non-Hyprland Wayland** (GNOME, KDE, Sway, COSMIC): Global Shortcuts portal for the hotkey and Remote Desktop portal for the paste chord. The desktop may ask for shortcut and remote-control permission on first use.
 - If a portal is unavailable, Settings > Dictation shows the error and manual fallback uses `flatpak run --command=steno dev.aerosol.Steno record`.

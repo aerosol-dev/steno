@@ -133,7 +133,8 @@ app is running: `steno record` sends `livecontrol.SendToggle` over
 `$XDG_RUNTIME_DIR/steno/live.sock`, and does nothing when the app is not
 running. The Hyprland autostart block is retired (installer strips legacy
 copies). steno-live.desktop is hidden as a portal helper inside Flatpak,
-steno.svg is the icon, bar window rule float+pin+no_focus.
+steno.svg is the icon, bar window rule float+pin without no_focus
+(no_focus makes Hyprland click-through; uses no_initial_focus, no_follow_mouse, focus_on_activate=false, suppress_event).
 
 - **Live preview** (shared `live/`): ticks 200ms, min-new 0.15s, stable-2
   commit, word-by-word UI reveal. VAD is ADAPTIVE: threshold =
@@ -229,7 +230,7 @@ steno.svg is the icon, bar window rule float+pin+no_focus.
   flow, `steno record --child`, direct signal 36 finish fallback,
   `STENO_PORTAL_HOTKEY`/portal hotkey client, and the Wails gtk-layer-shell
   binding were deleted. The bar uses a plain Wails window with the runtime
-  `no_focus` rule and native GTK layer-shell/plain-window fallback in `panel/livebar/`.
+  and native GTK layer-shell/plain-window fallback in `panel/livebar/`.
 
 **Known rough edges**: filler words ("um", "uh") survive in transcripts
 (LLM cleanup optional), one-word preview hallucinations can still flash
@@ -419,7 +420,8 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   `-preview` mode. `livebar/README.md` has build/run/smoke steps. Inside
   Flatpak, Hyprland's Wayland security-context hides
   `zwlr_layer_shell_v1`, so auto mode deliberately uses the plain GTK
-  fallback and keeps the `steno-live` float/pin/no_focus rule; the host
+  fallback and keeps the `steno-live` float/pin rule (without `no_focus`, which
+  breaks hit testing); the host
   binary still uses layer-shell.
 - `panel/bar/` - Wails-free resident dictation controller (`Controller`,
   `UI`, `Options`): init/config/model resolve, `livecontrol` socket, capture

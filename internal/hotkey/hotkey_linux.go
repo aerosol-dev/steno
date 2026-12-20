@@ -25,8 +25,11 @@ const (
 	// dictationBarRule is the plain-window fallback rule: host layer-shell
 	// surfaces ignore window rules, but Flatpak on Hyprland uses the plain
 	// GTK fallback because Wayland security-context hides layer-shell, and
-	// X11/plain-window sessions need float/pin/no_focus behavior.
-	dictationBarRule = `hl.window_rule({ match = { class = "steno-live" }, float = true, pin = true, no_focus = true })`
+	// X11/plain-window sessions need float/pin behavior. Do not use
+	// no_focus: Hyprland excludes no_focus windows from input hit testing,
+	// making the whole bar click-through. no_initial_focus plus pointer
+	// activation suppression keeps it from stealing focus when shown.
+	dictationBarRule = `hl.window_rule({ match = { class = "steno-live" }, float = true, pin = true, no_initial_focus = true, no_follow_mouse = true, focus_on_activate = false, suppress_event = "activate activatefocus" })`
 
 	// meetbarRule floats and pins the compact meeting bar while the
 	// dashboard is hidden or recording. The dashboard itself is a normal

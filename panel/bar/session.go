@@ -248,7 +248,8 @@ func (c *Controller) finalText(text string, startedAt time.Time, duration time.D
 
 	// On non-Hyprland desktops the bar may take focus when it maps. Hide it
 	// before the paste chord so the compositor restores focus to the
-	// destination first. Hyprland uses its no_focus window rule instead.
+	// destination first. Hyprland keeps the plain fallback unfocused without
+	// click-through via its window rule, and layer-shell uses keyboard NONE.
 	if env := platform.Detect(); env.Desktop != "Hyprland" {
 		c.ui.Hide()
 		Logf("bar hidden before paste (non-Hyprland focus handback)")

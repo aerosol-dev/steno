@@ -65,8 +65,11 @@ The dictation bar is a standalone GTK3 process. On the host it is a
 layer-shell surface on the overlay layer with keyboard mode `NONE`. Inside
 Flatpak, Hyprland's Wayland security-context policy hides
 `zwlr_layer_shell_v1`, so auto mode falls back to a plain GTK window; the
-static `steno-live` float/pin/no_focus rule in the managed block remains
-for that fallback and for X11.
+static `steno-live` float/pin rule in the managed block remains for that
+fallback and for X11. It deliberately omits `no_focus`, because Hyprland
+excludes `no_focus` windows from input hit testing (the whole bar becomes
+click-through); `no_initial_focus`, `no_follow_mouse`, `focus_on_activate =
+false` and `suppress_event` keep the bar from stealing focus on show.
 
 ### X11 desktops
 

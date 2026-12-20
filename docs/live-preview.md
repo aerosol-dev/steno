@@ -181,7 +181,8 @@ Focus diagnostics are always logged: `focus before show`, `focus after show`,
 paste`, `focus after hide` and `focus after hide +80ms`, with `class` and
 `addr`. On the host Hyprland path the standalone GTK bar is a layer-shell
 surface with keyboard mode `NONE`, so it never takes focus. The static
-`steno-live` Hyprland rule (`float`, `pin`, `no_focus`) remains installed by
+`steno-live` Hyprland rule (`float`, `pin`, `no_initial_focus`,
+`no_follow_mouse`, `focus_on_activate = false`, `suppress_event`) remains installed by
 `steno hotkey --install` for the Flatpak/plain-window fallback, because
 Hyprland's Wayland security-context policy hides layer-shell from Flatpak
 clients; X11 also uses the plain GTK window fallback. `focus restore -> <addr>`

@@ -39,21 +39,33 @@ func TestParse(t *testing.T) {
 	}
 }
 
-func TestDictationBarRuleSuppressesFocus(t *testing.T) {
+func TestDictationBarRuleAllowsClicksWithoutFocusStealing(t *testing.T) {
 	if !strings.Contains(dictationBarRule, `match = { class = "steno-live" }`) {
 		t.Fatalf("rule does not match steno-live: %s", dictationBarRule)
 	}
-	for _, want := range []string{"float = true", "pin = true", "no_focus = true"} {
+	for _, want := range []string{
+		"float = true",
+		"pin = true",
+		"no_initial_focus = true",
+		"no_follow_mouse = true",
+		"focus_on_activate = false",
+		`suppress_event = "activate activatefocus"`,
+	} {
 		if !strings.Contains(dictationBarRule, want) {
 			t.Fatalf("rule missing %q: %s", want, dictationBarRule)
 		}
+	}
+	// Hyprland's no_focus rule also excludes the window from hit testing,
+	// which makes every click fall through to the app behind the bar.
+	if strings.Contains(dictationBarRule, "no_focus") {
+		t.Fatalf("rule must not use no_focus (click-through on Hyprland): %s", dictationBarRule)
 	}
 }
 
 func TestManagedRuleBlockOnlyOverlays(t *testing.T) {
 	block := managedRuleBlock()
 	for _, want := range []string{
-		`class = "steno-live"`, `float = true, pin = true, no_focus = true`,
+		`class = "steno-live"`, `float = true, pin = true, no_initial_focus = true`,
 		`class = "steno-meetbar"`, `float = true, pin = true`,
 	} {
 		if !strings.Contains(block, want) {
