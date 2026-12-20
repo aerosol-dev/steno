@@ -14,7 +14,7 @@ execs `bin/steno` fresh on every press, so rebuilds are live immediately.
 | Target | Produces | Notes |
 | --- | --- | --- |
 | `make build` | `bin/steno` + `bin/steno-asr-worker` | CLI + ASR worker |
-| `make panel` | `bin/steno-live` | resident dictation bar (warmed by the app) |
+| `make panel` | `bin/steno-live` | standalone GTK layer-shell dictation bar (warmed by the app) |
 | `make dashboard` | `bin/steno-dashboard` + `bin/steno-meetbar` | the steno app and compact meeting bar |
 | `make vet` / `make test` | - | checks; run inside the cgo env |
 | `make dev` | - | watcher: rebuilds build+panel+dashboard on save |

@@ -229,7 +229,7 @@ steno.svg is the icon, bar window rule float+pin+no_focus.
   flow, `steno record --child`, direct signal 36 finish fallback,
   `STENO_PORTAL_HOTKEY`/portal hotkey client, and the Wails gtk-layer-shell
   binding were deleted. The bar uses a plain Wails window with the runtime
-  `no_focus` rule and `panel/window_geometry_*` for X11/plain geometry.
+  `no_focus` rule and native GTK layer-shell/plain-window fallback in `panel/livebar/`.
 
 **Known rough edges**: filler words ("um", "uh") survive in transcripts
 (LLM cleanup optional), one-word preview hallucinations can still flash
@@ -411,23 +411,21 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   `Tracker` (`Start`, `SetMuted`, `SetLevel`, `Stage`, `Complete`),
   `Listen`/`Call`, commands `status`, `set-mic-muted`, `stop`,
   `show-dashboard`; pure state/socket tests.
-- `panel/` - Wails (v2, webkit2gtk-4.1 `webkit2_41` tag) overlay shell:
-  `app.go` implements `bar.UI` with Wails runtime calls, preview scheduling,
-  Hyprland `no_focus` rule setup/clear, geometry helpers
-  (`window_geometry_linux.go` / `window_geometry_other.go`) and
-  `frontend/dist/` (vanilla HTML/CSS/JS: word-by-word reveal, scrollable
-  transcript, real RMS waveform via `level` events). Hyprland `steno-live`
-  rule adds `no_focus = true`; if focus still lands on `steno-live`, the
-  controller restores the pre-show target address once.
+- `panel/livebar/` - standalone GTK3 layer-shell dictation bar (shipped as
+  `bin/steno-live` by `make panel`): `barui.c`/`barui.h` native widgets
+  (dark card, dot, phase, waveform, timer, square X, transcript tags with
+  word reveal, compact-to-capped expansion and auto-scroll), layer-shell
+  on Hyprland/wlroots with plain GTK fallback, GTK clipboard helper and
+  `-preview` mode. `livebar/README.md` has build/run/smoke steps.
 - `panel/bar/` - Wails-free resident dictation controller (`Controller`,
   `UI`, `Options`): init/config/model resolve, `livecontrol` socket, capture
   via `audio.StartStream`, shared `live/` session, cleanup, history,
-  clipboard delivery, focus handback helpers and preview. `panel/app.go`
-  is now a thin Wails shell; the standalone GTK bar UI (`#39`) will reuse
-  this controller. Tests cover fake engine, fake audio stream and fake UI
+  clipboard delivery, focus handback helpers and preview. Used by the
+  standalone GTK bar; tests cover fake engine, fake audio stream and fake UI
   via `controller_test.go`; `focus_test.go` moved here.
-- `panel/bar/controller_test.go` - fake-engine/audio/UI session, cancel,
-  command and empty-transcript tests.
+- `panel/livebar/barui.c` also embeds the GLib/Cairo UI; `panel/dashboard/`
+  and `panel/meetbar/` remain Wails apps. Old Wails bar shell/frontend were
+  removed in `#40`.
 - `panel/meetbar/` - the `steno-meetbar` Wails window: compact 620x96
   floating bar, frontend `frontend/dist/` (recording timer, meters, mute,
   Stop & save, Open dashboard, close), thin Wails methods over
@@ -678,7 +676,7 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
 
 ```
 make build      # bin/steno (CLI)
-make panel      # bin/steno-live (overlay; webkit2_41 tag, cgo flags from Makefile)
+make panel      # bin/steno-live (standalone GTK layer-shell bar; cgo flags from Makefile)
 make dashboard  # bin/steno-dashboard + bin/steno-meetbar (Wails, same tags)
 make test|vet   # all packages
 make dev        # 1s watcher rebuilding all binaries (docs/dev-loop.md)

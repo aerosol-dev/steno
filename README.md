@@ -21,7 +21,7 @@ Dev source build:
 ```bash
 cd /mnt/dev/Repos/steno
 make build      # bin/steno + bin/steno-asr-worker
-make panel      # bin/steno-live (resident dictation bar)
+make panel      # bin/steno-live (standalone GTK layer-shell dictation bar)
 make dashboard  # bin/steno-dashboard + bin/steno-meetbar (Home + History + Meetings + Settings)
 ./bin/steno hotkey --install    # Hyprland overlay window rules only (Flatpak is the app entry)
 ```

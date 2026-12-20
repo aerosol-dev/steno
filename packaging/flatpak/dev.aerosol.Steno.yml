@@ -76,6 +76,20 @@ modules:
         tag: v2.3.0
         commit: 67a7b937895bceec1ae5ccebb10216f63f70ca1b
 
+  - name: gtk-layer-shell
+    buildsystem: meson
+    config-opts:
+      - -Dexamples=false
+      - -Ddocs=false
+      - -Dtests=false
+      - -Dintrospection=false
+      - -Dvapi=false
+    sources:
+      - type: git
+        url: https://github.com/wmww/gtk-layer-shell.git
+        tag: v0.10.1
+        commit: fd88ba666c18ff65ea786bf7b2e270d840030817
+
   - name: steno
     buildsystem: simple
     build-options:

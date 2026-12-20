@@ -7,7 +7,7 @@ raw versus cleaned transcript and a sync marker are stored.
 
 ## When a dictation is saved
 
-`panel/app.go` finishes a session through `finalText`:
+`panel/bar/session.go` finishes a session through `finalText`:
 
 1. Trim the final transcript. Empty, cancelled or failed sessions return
    before saving.

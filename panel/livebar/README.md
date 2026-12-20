@@ -1,25 +1,25 @@
-# Native GTK dictation bar (`#39`)
+# Native GTK dictation bar
 
 Standalone GTK3 layer-shell implementation of the resident dictation bar.
-It uses the Wails-free `panel/bar` controller and replaces the Wails/WebKit
-dictation overlay in `#40`.
+It uses the Wails-free `panel/bar` controller and is the shipped `steno-live`
+dictation bar (replacing the old Wails/WebKit overlay).
 
 ## Build
 
 ```bash
-make livebar    # -> bin/steno-live-gtk
+make panel    # -> bin/steno-live
 ```
 
 Requires `gtk+-3.0` and `gtk-layer-shell-0` pkg-config packages (already on
-the host; Flatpak packaging gets the module in `#40`).
+the host; the Flatpak manifest bundles gtk-layer-shell).
 
 ## Run
 
 ```bash
-./bin/steno-live-gtk -mode auto       # layer-shell on Hyprland/wlroots, plain fallback otherwise
-./bin/steno-live-gtk -mode layer      # require zwlr_layer_shell_v1
-./bin/steno-live-gtk -mode plain      # force plain GTK window fallback
-./bin/steno-live-gtk -preview         # scripted preview session, no capture/engine
+./bin/steno-live -mode auto       # layer-shell on Hyprland/wlroots, plain fallback otherwise
+./bin/steno-live -mode layer      # require zwlr_layer_shell_v1
+./bin/steno-live -mode plain      # force plain GTK window fallback
+./bin/steno-live -preview         # scripted preview session, no capture/engine
 ```
 
 Use `-device`, `-model` and `-language` to override resident options.

@@ -23,7 +23,7 @@ export GOFLAGS :=
 export CGO_ENABLED := 1
 export LD_LIBRARY_PATH := $(CGO_LIB)$(if $(LD_LIBRARY_PATH),:$(LD_LIBRARY_PATH))
 
-.PHONY: build panel livebar dashboard meetbar test vet lint dev hooks all flatpak-deps flatpak-bundle flatpak-install
+.PHONY: build panel dashboard meetbar test vet lint dev hooks all flatpak-deps flatpak-bundle flatpak-install
 
 FLATPAK_REPO := dist/flatpak-repo
 FLATPAK_BUNDLE := dist/steno-x86_64.flatpak
@@ -33,10 +33,7 @@ build:
 	go build -ldflags "$(LDFLAGS_VERSION)" -o bin/steno-asr-worker ./cmd/steno-asr-worker
 
 panel:
-	cd panel && CGO_CFLAGS="-I$(CGO_INC)" CGO_LDFLAGS="-L$(CGO_LIB) -lwhisper -lparakeet -lggml -lggml-base -Wl,-rpath,$(RPATH)" go build -tags "$(WAILS_TAGS)" -ldflags "-X main.version=$(VERSION)" -o ../bin/steno-live .
-
-livebar:
-	cd panel && CGO_CFLAGS="-I$(CGO_INC)" CGO_LDFLAGS="-L$(CGO_LIB) -lwhisper -lparakeet -lggml -lggml-base -Wl,-rpath,$(RPATH)" go build -ldflags "-X main.version=$(VERSION)" -o ../bin/steno-live-gtk ./livebar
+	cd panel && CGO_CFLAGS="-I$(CGO_INC)" CGO_LDFLAGS="-L$(CGO_LIB) -lwhisper -lparakeet -lggml -lggml-base -Wl,-rpath,$(RPATH)" go build -ldflags "-X main.version=$(VERSION)" -o ../bin/steno-live ./livebar
 
 meetbar:
 	cd panel && CGO_CFLAGS="-I$(CGO_INC)" CGO_LDFLAGS="-L$(CGO_LIB) -lwhisper -lparakeet -lggml -lggml-base -Wl,-rpath,$(RPATH)" go build -tags "$(WAILS_TAGS)" -ldflags "-X main.version=$(VERSION)" -o ../bin/steno-meetbar ./meetbar
@@ -46,7 +43,7 @@ dashboard: meetbar
 
 test:
 	go test ./...
-	cd panel && go test -tags "$(WAILS_TAGS)" ./dashboard ./bar
+	cd panel && go test -tags "$(WAILS_TAGS)" ./dashboard ./bar ./livebar
 
 vet:
 	go vet ./...
