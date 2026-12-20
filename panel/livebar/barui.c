@@ -165,12 +165,16 @@ static int split_words(const char *text, char ***out) {
         if (!*p) break;
         const char *start = p;
         while (*p && !g_ascii_isspace(*p)) p++;
-        if (n >= cap) {
+        if (n + 1 >= cap) {
+            int old_cap = cap;
             cap *= 2;
             words = g_renew(char *, words, cap);
+            memset(words + old_cap, 0, (size_t)(cap - old_cap) * sizeof(char *));
         }
         words[n++] = g_strndup(start, (gsize)(p - start));
     }
+    words = g_renew(char *, words, n + 1);
+    words[n] = NULL;
     *out = words;
     return n;
 }
