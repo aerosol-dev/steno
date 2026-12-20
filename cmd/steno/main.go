@@ -247,6 +247,20 @@ func runCapture(device, out string, duration time.Duration) error {
 // hotkey at runtime over Hyprland IPC; --uninstall removes everything
 // steno owns and kills the resident.
 func runHotkey(install, uninstall bool) error {
+	env := platform.Detect()
+	nonHyprland := env.OS == "linux" && env.Desktop != "Hyprland"
+	printRuntimeHotkeyNote := func() {
+		if env.CanAutoHotkey && env.HotkeyBackend != "" {
+			fmt.Printf("the steno app binds this shortcut automatically while it runs (%s).\n", env.HotkeyBackend)
+			if env.HotkeyNote != "" {
+				fmt.Println(env.HotkeyNote)
+			}
+			return
+		}
+		if env.HotkeyNote != "" {
+			fmt.Println(env.HotkeyNote)
+		}
+	}
 	// Flatpak sandbox: the host Hyprland config is not writable. The app
 	// binds the hotkey over Hyprland IPC while it runs; bind/clear it here
 	// for the current session and print the optional login autostart line.
@@ -267,12 +281,18 @@ func runHotkey(install, uninstall bool) error {
 			}
 		}
 		if uninstall {
-			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-			if err := hotkey.ClearRuntimeBind(ctx); err != nil {
-				fmt.Fprintf(os.Stderr, "note: clear hotkey: %v\n", err)
+			if !nonHyprland {
+				ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+				if err := hotkey.ClearRuntimeBind(ctx); err != nil {
+					fmt.Fprintf(os.Stderr, "note: clear hotkey: %v\n", err)
+				}
+				cancel()
 			}
-			cancel()
 			fmt.Println("Flatpak install: remove any steno autostart line you added to your Hyprland config manually, then flatpak uninstall " + id)
+			return nil
+		}
+		if nonHyprland {
+			printRuntimeHotkeyNote()
 			return nil
 		}
 		cmd := "flatpak run --command=steno " + id + " record"
@@ -292,6 +312,10 @@ func runHotkey(install, uninstall bool) error {
 	if uninstall {
 		if runtime.GOOS != "linux" {
 			return fmt.Errorf("hotkey uninstall is Linux/Hyprland-only right now")
+		}
+		if nonHyprland {
+			fmt.Println("no Hyprland window rules to remove; close the steno app to release its runtime shortcut")
+			return nil
 		}
 		if err := hotkey.Uninstall(hotkey.DefaultBindsFile(), hotkey.DefaultAutostartFile()); err != nil {
 			return err
@@ -321,14 +345,20 @@ func runHotkey(install, uninstall bool) error {
 	fmt.Printf("hotkey: %s → `%s record`\n", parsed.String(), exe)
 	if !install {
 		if runtime.GOOS != "linux" {
-			fmt.Println("(install is Linux/Hyprland-only right now)")
+			fmt.Println("(install is Linux-only right now)")
+		} else if nonHyprland {
+			printRuntimeHotkeyNote()
 		} else {
 			fmt.Println("run `steno hotkey --install` to install the Hyprland wiring (the hotkey binds automatically while the app is open)")
 		}
 		return nil
 	}
 	if runtime.GOOS != "linux" {
-		return fmt.Errorf("hotkey install is Linux/Hyprland-only right now")
+		return fmt.Errorf("hotkey install is Linux-only right now")
+	}
+	if nonHyprland {
+		printRuntimeHotkeyNote()
+		return nil
 	}
 	block, err := hotkey.Install(hotkey.DefaultBindsFile(), hotkey.DefaultAutostartFile(), exe, parsed)
 	if err != nil {

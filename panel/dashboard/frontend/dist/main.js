@@ -444,26 +444,31 @@ document.addEventListener('click', (e) => {
 function renderHotkeySection(v) {
   const env = v.env || {};
   $('hotkeyInput').value = v.dictation.hotkey || '';
-  $('flatpakHotkey').classList.toggle('hidden', !env.flatpak);
-  if (env.flatpak) {
-    $('hotkeyEnv').textContent = 'Flatpak';
+  const showFlatpakHyprland = env.flatpak && env.desktop === 'Hyprland';
+  $('flatpakHotkey').classList.toggle('hidden', !showFlatpakHyprland);
+  if (showFlatpakHyprland) {
     $('flatpakAutostart').textContent = v.dictation.flatpakAutostart || '';
     $('flatpakHotkeyStatus').textContent = '';
-  } else {
-    $('hotkeyEnv').textContent = env.desktop && env.desktop !== 'unknown'
-      ? env.desktop + ' (' + env.os + ')'
-      : env.os;
   }
+  const envParts = [];
+  if (env.flatpak) envParts.push('Flatpak');
+  if (env.desktop && env.desktop !== 'unknown') {
+    envParts.push(env.desktop + (env.session && env.session !== 'unknown' ? ' (' + env.session + ')' : ''));
+  } else if (env.os) {
+    envParts.push(env.os);
+  }
+  if (env.hotkeyBackend) envParts.push(env.hotkeyBackend);
+  $('hotkeyEnv').textContent = envParts.join(' · ');
+
+  $('hotkeyNote').classList.toggle('hidden', !env.hotkeyNote);
+  $('hotkeyNote').textContent = env.hotkeyNote || '';
 
   if (env.canAutoHotkey) {
     $('hotkeyEditRow').classList.remove('hidden');
     $('hotkeyReadonly').classList.add('hidden');
-    $('hotkeyNote').classList.add('hidden');
   } else {
     $('hotkeyEditRow').classList.add('hidden');
     $('hotkeyReadonly').classList.remove('hidden');
-    $('hotkeyNote').classList.remove('hidden');
-    $('hotkeyNote').textContent = env.hotkeyNote || '';
     const keys = (v.dictation.hotkey || '').split('+').map((s) => s.trim()).filter(Boolean);
     const k = $('hotkeyReadonly');
     k.innerHTML = '';
@@ -761,11 +766,12 @@ async function applyHotkey() {
   btn.disabled = true;
   setStatus($('hotkeyStatus'), 'applying...');
   try {
-    const err = await window.go.main.App.ApplyHotkey($('hotkeyInput').value);
-    if (err) {
-      setStatus($('hotkeyStatus'), err, 'err');
+    const res = await window.go.main.App.ApplyHotkey($('hotkeyInput').value);
+    if (res && res.error) {
+      setStatus($('hotkeyStatus'), res.error, 'err');
     } else {
-      setStatus($('hotkeyStatus'), 'applied', 'ok');
+      const label = res && (res.detail || res.backend);
+      setStatus($('hotkeyStatus'), label ? 'applied via ' + label : 'applied', 'ok');
     }
   } catch (e) {
     setStatus($('hotkeyStatus'), 'apply failed: ' + e, 'err');

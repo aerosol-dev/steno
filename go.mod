@@ -5,6 +5,7 @@ go 1.26.0
 require (
 	github.com/ggerganov/whisper.cpp/bindings/go v0.0.0-20261211114348-c331e9ca30b5
 	github.com/godbus/dbus/v5 v5.2.4
+	github.com/jezek/xgb v1.3.1
 )
 
 require (

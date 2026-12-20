@@ -47,3 +47,50 @@ func contains(s, sub string) bool {
 	}
 	return false
 }
+
+func TestDetectBackends(t *testing.T) {
+	cases := []struct {
+		name    string
+		env     map[string]string
+		backend string
+		auto    bool
+	}{
+		{
+			name:    "hyprland",
+			env:     map[string]string{"XDG_CURRENT_DESKTOP": "Hyprland", "WAYLAND_DISPLAY": "wayland-1", "HYPRLAND_INSTANCE_SIGNATURE": "sig"},
+			backend: "Hyprland IPC",
+			auto:    true,
+		},
+		{
+			name:    "gnome wayland portal",
+			env:     map[string]string{"XDG_CURRENT_DESKTOP": "GNOME", "WAYLAND_DISPLAY": "wayland-1"},
+			backend: "Global Shortcuts portal",
+			auto:    true,
+		},
+		{
+			name:    "kde x11 key grab",
+			env:     map[string]string{"XDG_CURRENT_DESKTOP": "KDE", "DISPLAY": ":0"},
+			backend: "X11 key grab",
+			auto:    true,
+		},
+		{
+			name:    "flatpak manual hint uses flatpak command",
+			env:     map[string]string{"FLATPAK_ID": "dev.aerosol.Steno"},
+			backend: "",
+			auto:    false,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			get := func(key string) string { return tc.env[key] }
+			got := detectWith(get)
+			if got.CanAutoHotkey != tc.auto || got.HotkeyBackend != tc.backend {
+				t.Fatalf("auto=%v backend=%q, want auto=%v backend=%q", got.CanAutoHotkey, got.HotkeyBackend, tc.auto, tc.backend)
+			}
+		})
+	}
+	got := detectWith(func(k string) string { return map[string]string{"FLATPAK_ID": "dev.aerosol.Steno"}[k] })
+	if !contains(got.HotkeyNote, "flatpak run --command=steno dev.aerosol.Steno record") {
+		t.Fatalf("flatpak note = %q", got.HotkeyNote)
+	}
+}

@@ -23,19 +23,29 @@ import (
 	"time"
 
 	"steno/hyprland"
+	"steno/internal/portalinput"
+	"steno/internal/x11"
+	"steno/platform"
 	"steno/uinput"
 )
 
 // TerminalClasses get Ctrl+Shift+V; everything else gets Ctrl+V.
 var terminalClasses = map[string]bool{
 	"ghostty": true, "kitty": true, "alacritty": true, "foot": true,
-	"wezterm": true, "Alacritty": true, "org.wezfurlong.wezterm": true,
-	"com.mitchellh.ghostty": true,
+	"wezterm": true, "org.wezfurlong.wezterm": true,
+	"com.mitchellh.ghostty": true, "gnome-terminal": true,
+	"gnome-terminal-server": true, "org.gnome.terminal": true,
+	"konsole": true, "xterm": true, "xterm-256color": true,
+	"urxvt": true, "rxvt": true, "terminator": true, "tilix": true,
+	"xfce4-terminal": true, "kgx": true, "st": true, "st-256color": true,
 }
 
 // IsTerminalClass reports whether a window class wants Ctrl+Shift+V.
 func IsTerminalClass(class string) bool {
-	return terminalClasses[class]
+	if terminalClasses[class] {
+		return true
+	}
+	return terminalClasses[strings.ToLower(class)]
 }
 
 // DeleteCliphistEntry removes the transcript from cliphist history
@@ -43,7 +53,7 @@ func IsTerminalClass(class string) bool {
 func DeleteCliphistEntry(text string) {
 	// cliphist is a host tool; inside Flatpak there is no host clipboard
 	// manager to scrub (and the binary is not in the sandbox).
-	if os.Getenv("FLATPAK_ID") != "" {
+	if os.Getenv("FLATPAK_ID") != "" || platform.Detect().Desktop != "Hyprland" {
 		return
 	}
 	needle := text
@@ -64,15 +74,9 @@ func DeleteCliphistEntry(text string) {
 	}
 }
 
-// chordTransport reads STENO_CHORD:
-//
-//	auto (default): uinput virtual keyboard first; if that fails, the
-//	                Hyprland IPC compositor chord, then wtype.
-//	uinput:         only the virtual keyboard (no compositor fallback).
-//	compositor:     only the Hyprland IPC chord (no /dev/uinput access -
-//	                used by Flatpak and sandboxed builds).
-func chordTransport() string {
-	switch strings.ToLower(strings.TrimSpace(os.Getenv("STENO_CHORD"))) {
+// normalizeChordOverride validates the STENO_CHORD transport override.
+func normalizeChordOverride(raw string) string {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
 	case "uinput":
 		return "uinput"
 	case "compositor":
@@ -80,64 +84,153 @@ func chordTransport() string {
 	case "auto":
 		return "auto"
 	}
-	// Flatpak sandboxes usually lack /dev/uinput access (Flatpak cannot
-	// grant it), so default to the Hyprland IPC chord there.
-	if os.Getenv("FLATPAK_ID") != "" {
+	return "auto"
+}
+
+// chordTransportFor resolves auto transport for a session. Flatpak cannot
+// use /dev/uinput, so it defaults to the compositor chord there.
+func chordTransportFor(override string, flatpak bool) string {
+	mode := normalizeChordOverride(override)
+	if mode != "auto" {
+		return mode
+	}
+	if flatpak {
 		return "compositor"
 	}
 	return "auto"
 }
 
-// SendPasteChord injects ONE paste keystroke into the focused window.
-// Transport order matters: only one transport ever runs per call. Running
-// uinput and the compositor chord both pasted twice on Hyprland builds
-// where hl.dsp.send_shortcut injects. Callers run this only after the
-// hotkey grace period.
-func SendPasteChord(terminal bool) error {
+// chordTransport reads STENO_CHORD for the current session:
+//
+//	auto (default): uinput virtual keyboard first; if that fails, the
+//	                Hyprland IPC compositor chord, then wtype.
+//	uinput:         only the virtual keyboard (no compositor fallback).
+//	compositor:     only the Hyprland IPC chord (no /dev/uinput access -
+//	                used by Flatpak and sandboxed builds).
+func chordTransport() string {
+	return chordTransportFor(os.Getenv("STENO_CHORD"), os.Getenv("FLATPAK_ID") != "")
+}
+
+type chordEnv struct {
+	Desktop  string
+	Session  string
+	Flatpak  bool
+	Override string
+}
+
+// chordPlan picks ordered paste transport names for a detected desktop.
+// Hyprland keeps the existing auto/uinput/compositor ladder; X11 uses XTEST;
+// non-Hyprland Wayland uses the RemoteDesktop portal with wtype as fallback.
+func chordPlan(env chordEnv) []string {
+	if env.Desktop == "Hyprland" {
+		switch chordTransportFor(env.Override, env.Flatpak) {
+		case "uinput":
+			return []string{"uinput"}
+		case "compositor":
+			return []string{"compositor"}
+		default:
+			return []string{"uinput", "compositor", "wtype"}
+		}
+	}
+	switch env.Session {
+	case "x11":
+		return []string{"x11-xtest"}
+	case "wayland":
+		return []string{"portal-remote-desktop", "wtype"}
+	default:
+		return []string{"portal-remote-desktop", "wtype"}
+	}
+}
+
+type chordSender interface {
+	Name() string
+	Send(terminal bool) error
+}
+
+type chordFunc struct {
+	name string
+	send func(bool) error
+}
+
+func (c chordFunc) Name() string             { return c.name }
+func (c chordFunc) Send(terminal bool) error { return c.send(terminal) }
+
+func runChordSenders(terminal bool, senders []chordSender) error {
+	if len(senders) == 0 {
+		return fmt.Errorf("paste chord: no transport available")
+	}
+	var failures []string
+	for _, s := range senders {
+		err := s.Send(terminal)
+		if err == nil {
+			return nil
+		}
+		failures = append(failures, s.Name()+": "+err.Error())
+	}
+	return fmt.Errorf("paste chord failed (%s)", strings.Join(failures, "; "))
+}
+
+func realChordSender(name string) chordSender {
+	switch name {
+	case "uinput":
+		return chordFunc{name: name, send: func(bool) error { return uinput.PasteChord() }}
+	case "compositor":
+		return chordFunc{name: name, send: sendHyprlandChord}
+	case "wtype":
+		return chordFunc{name: name, send: sendWtypeChord}
+	case "x11-xtest":
+		return chordFunc{name: name, send: func(terminal bool) error { return x11.SendPasteChord(terminal) }}
+	case "portal-remote-desktop":
+		return chordFunc{name: name, send: func(terminal bool) error { return portalinput.SendPasteChord(terminal) }}
+	default:
+		return chordFunc{name: name, send: func(bool) error { return fmt.Errorf("unknown transport %q", name) }}
+	}
+}
+
+func sendHyprlandChord(terminal bool) error {
 	mods := []string{"CTRL"}
 	if terminal {
 		mods = append(mods, "SHIFT")
 	}
-	mode := chordTransport()
-
-	var uerr error
-	if mode == "uinput" || mode == "auto" {
-		// PRIMARY: our own virtual keyboard sends ONE chord.
-		uerr = uinput.PasteChord()
-		if uerr == nil {
-			return nil
-		}
-		if mode == "uinput" {
-			return fmt.Errorf("paste chord (uinput): %w", uerr)
-		}
+	c, err := hyprland.New()
+	if err != nil {
+		return err
 	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	return c.SendShortcut(ctx, mods, "v", "activewindow")
+}
 
-	// Hyprland IPC compositor chord: one socket request, no process spawn.
-	var cerr error
-	if c, err := hyprland.New(); err != nil {
-		cerr = err
-	} else {
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		cerr = c.SendShortcut(ctx, mods, "v", "activewindow")
-		cancel()
-		if cerr == nil {
-			return nil
-		}
-	}
-	if mode == "compositor" {
-		return fmt.Errorf("paste chord (compositor): %w", cerr)
-	}
-
-	// auto mode, last resort: wtype (virtual-keyboard protocol).
-	var wtype *exec.Cmd
+func sendWtypeChord(terminal bool) error {
+	var cmd *exec.Cmd
 	if terminal {
-		wtype = exec.Command("wtype", "-M", "ctrl", "-M", "shift", "-k", "V",
+		cmd = exec.Command("wtype", "-M", "ctrl", "-M", "shift", "-k", "V",
 			"-m", "ctrl", "-m", "shift")
 	} else {
-		wtype = exec.Command("wtype", "-M", "ctrl", "-k", "V", "-m", "ctrl")
+		cmd = exec.Command("wtype", "-M", "ctrl", "-k", "V", "-m", "ctrl")
 	}
-	if werr := wtype.Run(); werr != nil {
-		return fmt.Errorf("paste chord: uinput: %v, compositor: %v, wtype: %w", uerr, cerr, werr)
+	return cmd.Run()
+}
+
+// Close releases any long-lived input backend session (for example the
+// RemoteDesktop portal session). Safe to call on shutdown.
+func Close() {
+	_ = portalinput.Close()
+}
+
+// SendPasteChord injects ONE paste keystroke into the focused window using
+// the selected backend for the current desktop.
+func SendPasteChord(terminal bool) error {
+	env := platform.Detect()
+	plan := chordPlan(chordEnv{
+		Desktop:  env.Desktop,
+		Session:  env.Session,
+		Flatpak:  env.Flatpak,
+		Override: os.Getenv("STENO_CHORD"),
+	})
+	senders := make([]chordSender, 0, len(plan))
+	for _, name := range plan {
+		senders = append(senders, realChordSender(name))
 	}
-	return nil
+	return runChordSenders(terminal, senders)
 }

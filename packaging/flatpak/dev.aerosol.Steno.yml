@@ -29,9 +29,10 @@ finish-args:
   # Vulkan). The GUI process stays CPU/Vulkan-free, and the worker falls
   # back to CPU automatically when no GPU is exposed.
   - --device=dri
-  # No --device=all: the Flatpak chord uses Hyprland IPC (STENO_CHORD
-  # defaults to compositor when FLATPAK_ID is set), so /dev/uinput is not
-  # needed. The model is downloaded into the app data dir on first run.
+  # No --device=all: the Flatpak paste chord uses Hyprland IPC on Hyprland
+  # (STENO_CHORD defaults to compositor when FLATPAK_ID is set), XTEST on
+  # X11, or the RemoteDesktop portal on non-Hyprland Wayland, so
+  # /dev/uinput is not needed. The model downloads into the app data dir.
 
 build-options:
   env:

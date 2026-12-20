@@ -8,31 +8,53 @@ import (
 )
 
 func detect() Info {
+	return detectWith(os.Getenv)
+}
+
+// detectWith is detect() with an injectable environment lookup, so backend
+// selection tests do not depend on the host session.
+func detectWith(getenv func(string) string) Info {
 	i := Info{OS: "linux", Session: "unknown", Desktop: "unknown"}
 	switch {
-	case os.Getenv("WAYLAND_DISPLAY") != "":
+	case getenv("WAYLAND_DISPLAY") != "":
 		i.Session = "wayland"
-	case os.Getenv("DISPLAY") != "":
+	case getenv("DISPLAY") != "":
 		i.Session = "x11"
 	}
-	i.Desktop = normalizeDesktop(os.Getenv("XDG_CURRENT_DESKTOP"))
-	if i.Desktop == "unknown" && os.Getenv("HYPRLAND_INSTANCE_SIGNATURE") != "" {
+	i.Desktop = normalizeDesktop(getenv("XDG_CURRENT_DESKTOP"))
+	if i.Desktop == "unknown" && getenv("HYPRLAND_INSTANCE_SIGNATURE") != "" {
 		i.Desktop = "Hyprland"
 	}
-	if id := os.Getenv("FLATPAK_ID"); id != "" {
+	if id := getenv("FLATPAK_ID"); id != "" {
 		i.Flatpak = true
 		i.FlatpakID = id
 	}
+	recordCmd := "steno record"
+	if i.Flatpak {
+		id := i.FlatpakID
+		if id == "" {
+			id = DefaultFlatpakAppID
+		}
+		recordCmd = "flatpak run --command=steno " + id + " record"
+	}
+
 	if i.Desktop == "Hyprland" {
 		// The app binds the hotkey over Hyprland IPC while open, which
 		// works both on the host and inside Flatpak (no config writes).
 		i.CanAutoHotkey = true
+		i.HotkeyBackend = "Hyprland IPC"
 		return i
 	}
-	if i.Flatpak {
-		i.HotkeyNote = "Automatic hotkey setup is Hyprland-only right now."
-	} else {
-		i.HotkeyNote = hotkeyNote(i.Desktop)
+	switch i.Session {
+	case "x11":
+		i.CanAutoHotkey = true
+		i.HotkeyBackend = "X11 key grab"
+	case "wayland":
+		i.CanAutoHotkey = true
+		i.HotkeyBackend = "Global Shortcuts portal"
+		i.HotkeyNote = "The desktop may ask for permission on first use. If unavailable, add a custom shortcut running: " + recordCmd
+	default:
+		i.HotkeyNote = hotkeyNote(i.Desktop, recordCmd)
 	}
 	return i
 }
@@ -61,8 +83,7 @@ func normalizeDesktop(raw string) string {
 	return "unknown"
 }
 
-func hotkeyNote(desktop string) string {
-	const cmd = "steno record"
+func hotkeyNote(desktop, cmd string) string {
 	switch desktop {
 	case "Cinnamon":
 		return "Cinnamon: System Settings > Keyboard > Shortcuts > Custom Shortcuts, add command: " + cmd + " (steno app must be running)."

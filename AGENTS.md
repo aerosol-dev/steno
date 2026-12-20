@@ -212,8 +212,16 @@ steno.svg is the icon, bar window rule float+pin+no_focus.
   for batch). Model preloaded when the app opens the resident.
 
 - **Platform detection** (`steno/platform`): `Detect()` returns OS,
-  session, desktop, canAutoHotkey and a per-desktop hotkey note. Hotkey
-  names map per OS via `HotkeyDisplay` (SUPER / WIN / CMD).
+  session, desktop, canAutoHotkey, hotkeyBackend, hotkeyNote and Flatpak
+  info. Hotkey names map per OS via `HotkeyDisplay` (SUPER / WIN / CMD).
+- **Non-Hyprland Linux backends** (`#8`): runtime hotkey selection prefers
+  Hyprland IPC, uses X11 `XGrabKey` on X11, and Global Shortcuts portal
+  on other Wayland desktops; paste chord uses Hyprland IPC (Hyprland),
+  XTEST (X11) or Remote Desktop portal (`NotifyKeyboardKeysym`) on
+  non-Hyprland Wayland. Settings Apply reports the selected backend or
+  clear error. Selection logic has fake unit tests; live matrix is
+  documented in `docs/platform-integration.md` and
+  `packaging/flatpak/README.md` (non-Hyprland rows pending live runs).
 - **Panel diagnostics**: `$XDG_RUNTIME_DIR/steno/live.log` - every stage
   incl. `first live update at +Xms`, `delivered ok`, `FAIL:`.
 - **Removed dormant paths** (`#14`): `cmd/stenod`, `internal/daemon`,
@@ -348,9 +356,14 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   a bare `go build` fails at link, that failure is the lesson).
 - OS differences behind **build-tag facades**: per-OS files
   (`_linux.go`, `_other.go`): `audio/` (capture: pw-record/parec),
-  `paste/` (focused-window queries + focus dispatch), `uinput/` (virtual
-  keyboard + paste chord), `internal/clipboard/` (cliphist,
-  chord injection), `internal/hotkey/` (Hyprland runtime binds + window rules).
+  `paste/` (focused-window queries + focus dispatch: Hyprland IPC, X11
+  `_NET_ACTIVE_WINDOW`/`WM_CLASS`), `uinput/` (virtual keyboard + paste
+  chord), `internal/clipboard/` (cliphist, chord transport selection:
+  Hyprland/uinput/wtype, X11 XTEST, portal RemoteDesktop),
+  `internal/hotkey/` (Hyprland runtime binds + window rules, runtime
+  backend selection, Global Shortcuts portal), `internal/x11/` (pure-Go
+  xgb XGrabKey, XTEST, active-window/focus), `internal/portalinput/`
+  (Remote Desktop portal keyboard injection).
 - `live/` - shared streaming loop (ticks, adaptive VAD, silence gate,
   overlap strip, stable commits, final VAD-segmented decode). Imported by
   panel and engines.
@@ -603,10 +616,12 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   to Wails GTK dialog; URI-to-path and option tests); non-Linux stub.
 - `internal/hotkey` (installer window rules + legacy host
   launcher/autostart cleanup; Flatpak owns the app entry + `runtime_linux.go`:
-  `EnsureRuntimeBind` / `ClearRuntimeBind`
-  over Hyprland IPC, skips a combo already owned by a legacy static or
-  user bind, only removes its `steno dictation (app)` description; runtime
-  stubs off Linux), `internal/clipboard`.
+  `EnsureRuntimeBind` / `ClearRuntimeBind` over Hyprland IPC, skips a combo
+  already owned by a legacy static or user bind, only removes its
+  `steno dictation (app)` description; `backend_linux.go` `BindRuntime`
+  selects Hyprland IPC / X11 grab / Global Shortcuts portal and returns
+  `BindingInfo{Backend, Detail}`; runtime stubs off Linux),
+  `internal/clipboard`, `internal/x11`, `internal/portalinput`.
 - Tests use fake engines; never touch user config/network/keyring.
   `live/live_test.go` pins first-word latency, silence gate, overlap strip.
 
@@ -699,13 +714,13 @@ and [docs/research/overlay-dictation-architecture.md](docs/research/overlay-dict
   (model resolver/downloader, Flatpak hotkey bound automatically at
   runtime via Hyprland IPC with optional copyable login autostart line,
   `packaging/flatpak` manifest built and verified with org.flatpak.Builder)
-  are done. Still Hyprland-only runtime pieces:
-  clipboard (panel uses GTK; `cliphist` scrub only in host),
-  X11 focus/positioning and
-  X11 paste chord (`xdotool`), `/dev/uinput` udev rule for non-Flatpak
-  installs. Flatpak publication (public source URL, Flathub metadata) and
-  AppImage are future work. See `docs/plan-hyprland-ipc.md` and
-  `docs/research/flatpak-packaging.md`.
+  are done. Non-Hyprland Linux runtime hotkey/paste backends landed in
+  `#8` (X11 XGrabKey+XTEST, Global Shortcuts+RemoteDesktop portals,
+  pure-Go xgb, no `/dev/uinput`); live verification matrix still pending
+  on KDE/GNOME/X11. `/dev/uinput` udev rule remains optional for non-Flatpak
+  Hyprland auto fallback. Flatpak publication (public source URL, Flathub
+  metadata) and AppImage are future work. See `docs/plan-hyprland-ipc.md`
+  and `docs/research/flatpak-packaging.md`.
 - **Dashboard modules**: Home + History + Meetings + Settings are live
   (cleanup, dictation, history save mode, advanced, danger zone). Home
   fills any window size, has a Download model / Delete model flow for

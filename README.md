@@ -233,12 +233,14 @@ on first use from Settings > Dictation.
 
 ## Other desktops and OSes
 
-Linux with Hyprland/Wayland is the first-class target. On other Linux
-desktops (Cinnamon/Linux Mint, GNOME, KDE, XFCE, generic X11) the app
-detects the environment and shows the right hotkey setup steps instead of
-the Apply button, and macOS/Windows show Cmd/Win key names marked coming
-soon. Full per-desktop instructions, data/model locations per OS, and the
-current portability gaps are in
+Linux with Hyprland/Wayland is the first-class live-verified target. On
+other Linux desktops the app automatically uses X11 `XGrabKey` + XTEST on
+X11, or the Global Shortcuts + Remote Desktop portals on non-Hyprland
+Wayland where the desktop provides them. Settings > Dictation > Apply
+reports the selected backend or a clear error, and falls back to manual
+shortcut instructions when needed. macOS/Windows show Cmd/Win key names
+marked coming soon. Full per-desktop instructions, the manual test matrix,
+data/model locations per OS and current portability gaps are in
 [docs/platform-integration.md](docs/platform-integration.md).
 
 ## Troubleshooting

@@ -13,3 +13,6 @@ func DeleteCliphistEntry(text string) {}
 
 // SendPasteChord is a stub on non-Linux platforms.
 func SendPasteChord(terminal bool) error { return nil }
+
+// Close is a stub on non-Linux platforms.
+func Close() {}

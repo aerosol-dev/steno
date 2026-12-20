@@ -16,8 +16,9 @@ the Super key.
 | `os` | `runtime.GOOS` | `linux`, `macos`, `windows` |
 | `session` | `WAYLAND_DISPLAY`, `DISPLAY` (Linux) | `wayland`, `x11`, `quartz`, `win32` |
 | `desktop` | `XDG_CURRENT_DESKTOP`, `HYPRLAND_INSTANCE_SIGNATURE` (Linux) | `Hyprland`, `Cinnamon`, `GNOME`, `KDE`, `XFCE`, `unknown` |
-| `canAutoHotkey` | true only on Hyprland | Hyprland gets the editable hotkey + Apply button |
-| `hotkeyNote` | per desktop/OS hint when `canAutoHotkey` is false | setup steps below |
+| `canAutoHotkey` | true when a runtime backend exists (Hyprland IPC, X11 key grab, Global Shortcuts portal) | Settings gets the editable hotkey + Apply button |
+| `hotkeyBackend` | selected runtime mechanism | `Hyprland IPC`, `X11 key grab`, `Global Shortcuts portal` |
+| `hotkeyNote` | setup or permission hint | fallback steps or first-use portal prompt |
 
 Key names: the config stores `SUPER`, and the UI maps it per OS via
 `platform.HotkeyDisplay`: `SUPER` on Linux, `WIN` on Windows, `CMD` on
@@ -25,10 +26,26 @@ macOS.
 
 ## Hotkey setup per desktop
 
-The hotkey toggles dictation by running the CLI command `steno record`.
-That command talks to the resident bar over the control socket, and the
-resident bar only exists while the steno app is open. So the app must be
-running (at login or launched from the launcher) for the hotkey to work.
+The hotkey toggles dictation by calling the steno app's control socket. The
+resident bar only exists while the steno app is open, so the app must be
+running (at login or launched from the launcher).
+
+### Runtime backends (Linux)
+
+`steno` selects a backend automatically while the app is open, and Settings >
+Dictation > Apply rebinds it and reports the selected backend or error.
+
+| Environment | Hotkey | Paste chord |
+| --- | --- | --- |
+| Hyprland Wayland | Hyprland IPC `hl.bind` (preferred) | Hyprland IPC `send_shortcut`, with `uinput`/`wtype` fallbacks |
+| X11 (KDE, GNOME, XFCE, Cinnamon, generic) | X11 `XGrabKey` on the root window | X11 XTEST extension (no `/dev/uinput` needed) |
+| Non-Hyprland Wayland (GNOME, KDE, Sway, COSMIC) | Global Shortcuts portal (`org.freedesktop.portal.GlobalShortcuts`) | Remote Desktop portal `NotifyKeyboardKeysym` (`org.freedesktop.portal.RemoteDesktop`), with optional `wtype` fallback |
+
+On non-Hyprland Wayland the desktop may ask for shortcut approval on first
+bind and remote-control permission on first paste; approving once with
+persistence avoids repeated prompts. If a portal is unavailable, Settings >
+Dictation shows the error and the manual fallback command (`steno record`, or
+`flatpak run --command=steno dev.aerosol.Steno record` inside Flatpak).
 
 ### Hyprland (Linux Wayland)
 
@@ -44,33 +61,28 @@ is intentionally absent from that block so Hyprland tiles it and floats
 it by default; re-run the command after upgrading to drop old dashboard
 float rules.
 
-### Cinnamon (Linux Mint)
+### X11 desktops
 
-1. Open System Settings > Keyboard > Shortcuts > Custom Shortcuts.
-2. Add a custom shortcut with command `steno record`.
-3. Assign the shortcut (for example Super + Shift + D).
+Automatic via X11 key grab while the steno app is open; paste uses XTEST,
+so `/dev/uinput` is not required. Settings > Dictation > Apply rebinds the
+shortcut and reports `X11 key grab`. The Flatpak exposes X11 through
+`--socket=fallback-x11`.
 
-### GNOME
+### Non-Hyprland Wayland desktops
 
-1. Open Settings > Keyboard > Custom Shortcuts (or use
-   `gnome-control-center keyboard` on older releases).
-2. Add a custom shortcut with command `steno record`.
-3. Assign Super + Shift + D.
+Automatic through the desktop portals where the compositor implements them:
+Global Shortcuts for the hotkey, Remote Desktop for the paste chord. The
+first bind/paste may show the desktop's approval dialog. Settings >
+Dictation > Apply reports `Global Shortcuts portal` or the portal error.
 
-### KDE Plasma
+### Manual fallback (all Linux desktops)
 
-1. Open System Settings > Keyboard > Shortcuts, click Add > Command.
-2. Command: `steno record`, assign Super + Shift + D.
-
-### XFCE
-
-1. Open Settings > Keyboard > Application Shortcuts.
-2. Add command `steno record`, assign Super + Shift + D.
-
-### Other Linux desktops (generic X11 or Wayland)
-
-Add a custom shortcut in your desktop settings that runs `steno record`,
-and assign Super + Shift + D.
+If automatic binding is unavailable, add a custom shortcut in desktop
+settings (Cinnamon: Keyboard > Shortcuts > Custom Shortcuts; GNOME:
+Settings > Keyboard > Custom Shortcuts; KDE: Keyboard > Shortcuts > Add >
+Command; XFCE: Keyboard > Application Shortcuts; others: desktop shortcut
+settings) that runs `steno record` or, inside Flatpak,
+`flatpak run --command=steno dev.aerosol.Steno record`.
 
 ### macOS
 
@@ -114,35 +126,61 @@ under `os.UserConfigDir()`: `~/.config/steno/config.json` on Linux,
 `%AppData%\steno\config.json` on Windows. Runtime state (socket, logs)
 follows `$XDG_RUNTIME_DIR/steno` on Linux.
 
+## Manual test matrix (Linux + Flatpak)
+
+Use a fresh login or unlock to exercise the first-use permission paths, then
+toggle dictation twice (start/stop) and paste into a text field and a
+terminal. Record the desktop/session, backend reported by Apply, and paste
+result.
+
+| Environment | Hotkey backend | Paste backend | Status |
+| --- | --- | --- | --- |
+| Hyprland Wayland (host + Flatpak) | Hyprland IPC | Hyprland IPC (`compositor` in Flatpak) | Verified on host |
+| KDE Plasma X11 | X11 key grab | XTEST | Pending live run |
+| GNOME X11 | X11 key grab | XTEST | Pending live run |
+| Generic X11 (XFCE/Cinnamon/other) | X11 key grab | XTEST | Pending live run |
+| KDE Plasma Wayland | Global Shortcuts portal | Remote Desktop portal | Pending live run |
+| GNOME Wayland | Global Shortcuts portal | Remote Desktop portal | Pending live run |
+| Sway/COSMIC Wayland | Global Shortcuts portal | Remote Desktop portal, then `wtype` if installed | Pending live run |
+| Unsupported session | Manual shortcut note | Portal/wtype fallback error | Expected clear error |
+
+Checklist for each row:
+
+1. Open steno, Settings > Dictation. Confirm the environment/backend label.
+2. Click Apply. Confirm success with the backend label, or a clear error.
+3. Press the shortcut twice. Confirm recording starts and finishes.
+4. Confirm text lands in a normal text field and in a terminal
+   (`Ctrl+Shift+V` where the window class is known, otherwise `Ctrl+V`).
+5. For portal backends, confirm the first-use dialog and that denying it
+   leaves the transcript on the clipboard and shows an error.
+
 ## Current support status and portability gaps
 
-Linux with Hyprland/Wayland is the first-class target today. The UI now
-detects other environments and shows the right key names and instructions,
-but several runtime pieces are still Hyprland-specific and are being
-ported:
+Linux with Hyprland/Wayland is first-class and live-verified. Non-Hyprland
+Linux backends are implemented and unit-tested with fakes, with the live
+matrix above still to run on each desktop:
 
-- Clipboard: `wl-copy`/`wl-paste` and `cliphist` today. X11 needs
-  `xclip`/`xsel` and a different history manager (or no scrubbing).
-- Paste chord: uinput (default) or Hyprland IPC `send_shortcut`
-  (`STENO_CHORD=compositor` runs without `/dev/uinput`). X11 can use uinput
-  (needs `/dev/uinput` write access, usually a udev rule) or `xdotool`.
-- Focused window lookup and window positioning: Hyprland IPC sockets
-  (`steno/hyprland`) today, no `hyprctl` spawns. X11 needs `xprop`/`xdotool`
-  (or plain GTK placement).
-- Global hotkey: xdg shortcut UI + `steno record` works anywhere the
-  desktop lets users define custom commands (no grab code needed). A
-  portal-based or XGrabKey path can follow later.
+- Hotkey: Hyprland IPC (preferred), X11 `XGrabKey`, or Global Shortcuts
+  portal.
+- Paste chord: Hyprland IPC/uinput/wtype, X11 XTEST, or Remote Desktop
+  portal/wtype.
+- Clipboard: Wails in-process GTK clipboard works on Wayland and X11;
+  cliphist scrubbing is Hyprland-best-effort only.
+- Focused window lookup and focus handback: Hyprland IPC on Hyprland and
+  `_NET_ACTIVE_WINDOW`/`WM_CLASS` on X11. Non-Hyprland Wayland does not
+  expose another window's class, so terminal detection falls back to Ctrl+V.
+- Global hotkey manual fallback: xdg shortcut UI + `steno record` works
+  anywhere the desktop lets users define custom commands.
 - Packaging: Flatpak manifest is built and verified at
   `packaging/flatpak/dev.aerosol.Steno.yml` (GNOME 50 runtime, CPU
-  engines, wl-clipboard, model download in the sandbox, Hyprland IPC chord
-  with no uinput). Build and run steps:
+  engines, wl-clipboard, model download in the sandbox, no uinput).
+  Build and run steps:
   [../packaging/flatpak/README.md](../packaging/flatpak/README.md). Inside
-  Flatpak is the only app entry and binds the hotkey automatically over
-  Hyprland IPC while the app is open; Settings Dictation shows only an
-  optional copyable login autostart line because the sandbox cannot write
-  host config. Host `steno hotkey --install` writes overlay window rules
-  only (the dashboard is a normal tiled window) and strips legacy host
-  entries. See
+  Flatpak is the only app entry and runs the same runtime hotkey backends;
+  Settings Dictation shows the optional login autostart line where the
+  sandbox cannot write host config. Host `steno hotkey --install` writes
+  overlay window rules only (the dashboard is a normal tiled window) and
+  strips legacy host entries. See
   [research/flatpak-packaging.md](research/flatpak-packaging.md) and
   [plan-hyprland-ipc.md](plan-hyprland-ipc.md). Flathub publication and
-  X11 backends remain future work; AppImage is an alternate.
+  AppImage remain future work.

@@ -66,6 +66,9 @@ type App struct {
 	barStop    func()
 	barCmd     *exec.Cmd
 
+	hotkeyMu      sync.Mutex
+	hotkeyBinding hotkey.Binding
+
 	trayMu   sync.Mutex
 	trayStop func()
 
@@ -92,9 +95,20 @@ func (a *App) Startup(ctx context.Context) {
 	// Any meeting left in status=recording from a crash cannot still be
 	// capturing; mark it failed so the audio/transcript can be retried.
 	a.recoverInterruptedMeetings()
-	// Bind the hotkey at runtime over Hyprland IPC while the app is open.
-	// No host config edit is needed, which also makes it work in Flatpak.
-	go func() { _ = a.bindRuntimeHotkey() }()
+	// Bind the hotkey at runtime while the app is open: Hyprland IPC where
+	// available, X11 key grab on X11, or the Global Shortcuts portal on
+	// other Wayland desktops. No host config edit is needed, which also
+	// makes it work in Flatpak.
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+		defer cancel()
+		info, err := a.bindRuntimeHotkey(ctx)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "steno: hotkey:", err)
+			return
+		}
+		fmt.Fprintln(os.Stderr, "steno: hotkey backend:", info.Detail)
+	}()
 	go func() {
 		time.Sleep(150 * time.Millisecond)
 		if !residentRunning() {
@@ -122,20 +136,48 @@ func dictationRecordCommand() string {
 	return "steno record"
 }
 
-// bindRuntimeHotkey reads the configured hotkey and ensures the Hyprland
-// runtime bind points at this app's record command.
-func (a *App) bindRuntimeHotkey() error {
+// bindRuntimeHotkey reads the configured hotkey and installs the best
+// runtime backend for the current desktop.
+func (a *App) bindRuntimeHotkey(ctx context.Context) (hotkey.BindingInfo, error) {
 	cfg, err := config.Load("")
 	if err != nil {
-		return err
+		return hotkey.BindingInfo{}, err
 	}
 	p, err := hotkey.Parse(cfg.Hotkey)
 	if err != nil {
-		return err
+		return hotkey.BindingInfo{}, err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
-	return hotkey.EnsureRuntimeBind(ctx, p, dictationRecordCommand())
+	return a.rebindRuntimeHotkey(ctx, p)
+}
+
+func (a *App) rebindRuntimeHotkey(ctx context.Context, p hotkey.Parsed) (hotkey.BindingInfo, error) {
+	a.stopRuntimeHotkey()
+	info, binding, err := hotkey.BindRuntime(ctx, p, dictationRecordCommand(), func() {
+		a.toggleDictationFromHotkey()
+	})
+	if err != nil {
+		return info, err
+	}
+	a.hotkeyMu.Lock()
+	a.hotkeyBinding = binding
+	a.hotkeyMu.Unlock()
+	return info, nil
+}
+
+func (a *App) stopRuntimeHotkey() {
+	a.hotkeyMu.Lock()
+	binding := a.hotkeyBinding
+	a.hotkeyBinding = nil
+	a.hotkeyMu.Unlock()
+	if binding != nil {
+		_ = binding.Close()
+	}
+}
+
+func (a *App) toggleDictationFromHotkey() {
+	if err := livecontrol.SendToggle(); err != nil {
+		fmt.Fprintln(os.Stderr, "steno: hotkey toggle:", err)
+	}
 }
 
 // Shutdown implements wails OnShutdown: closing the steno app stops the
@@ -160,11 +202,8 @@ func (a *App) Shutdown(ctx context.Context) {
 		}
 		a.stopMeetingBar()
 		a.stopMeetingBarServer()
-		// Remove the session hotkey bind the app added (hyprland IPC only;
-		// missing/closed IPC is ignored).
-		bctx, bcancel := context.WithTimeout(context.Background(), 1500*time.Millisecond)
-		_ = hotkey.ClearRuntimeBind(bctx)
-		bcancel()
+		// Remove the session hotkey bind the app added.
+		a.stopRuntimeHotkey()
 		if residentRunning() {
 			_ = livecontrol.SendQuit()
 			deadline := time.Now().Add(2 * time.Second)
@@ -729,44 +768,41 @@ func (a *App) SaveDanger(in DangerInput) string {
 	return ""
 }
 
-// ApplyHotkey validates the hotkey, saves it to config and (when the
-// environment supports auto-install: Hyprland on Linux) runs the installer
-// to rewrite the compositor bind. Other environments never call this -
-// the UI shows per-desktop instructions instead.
-func (a *App) ApplyHotkey(hotkeyStr string) string {
+// HotkeyApplyResult is returned by ApplyHotkey so Settings can report
+// which backend handled the shortcut or a clear error.
+type HotkeyApplyResult struct {
+	Error   string `json:"error,omitempty"`
+	Backend string `json:"backend,omitempty"`
+	Detail  string `json:"detail,omitempty"`
+}
+
+// ApplyHotkey validates the hotkey, saves it to config and rebinds the
+// runtime backend. The UI reports the selected backend and any backend
+// error without hiding the manual setup fallback.
+func (a *App) ApplyHotkey(hotkeyStr string) HotkeyApplyResult {
 	env := platform.Detect()
 	if !env.CanAutoHotkey {
-		return "automatic hotkey setup is not available on this desktop: " + env.HotkeyNote
+		return HotkeyApplyResult{Error: "automatic hotkey setup is not available on this desktop: " + env.HotkeyNote}
 	}
 	parsed, err := hotkey.Parse(hotkeyStr)
 	if err != nil {
-		return err.Error()
+		return HotkeyApplyResult{Error: err.Error()}
 	}
 	cfg, err := config.Load("")
 	if err != nil {
-		return err.Error()
+		return HotkeyApplyResult{Error: err.Error()}
 	}
 	cfg.Hotkey = parsed.String()
 	if err := config.Save("", cfg); err != nil {
-		return err.Error()
+		return HotkeyApplyResult{Error: err.Error()}
 	}
-	if env.Flatpak {
-		// No host config writes in the sandbox: re-bind at runtime.
-		if err := a.bindRuntimeHotkey(); err != nil {
-			return "bind hotkey: " + err.Error()
-		}
-		return ""
-	}
-	exe, err := os.Executable()
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	info, err := a.rebindRuntimeHotkey(ctx, parsed)
 	if err != nil {
-		return err.Error()
+		return HotkeyApplyResult{Error: "bind hotkey: " + err.Error(), Backend: string(info.Backend), Detail: info.Detail}
 	}
-	cliBin := filepath.Join(filepath.Dir(exe), "steno")
-	out, err := exec.Command(cliBin, "hotkey", "--install").CombinedOutput()
-	if err != nil {
-		return "install hotkey: " + err.Error() + ": " + strings.TrimSpace(string(out))
-	}
-	return ""
+	return HotkeyApplyResult{Backend: string(info.Backend), Detail: info.Detail}
 }
 
 // ModelsResult is the endpoint model list fetch result.

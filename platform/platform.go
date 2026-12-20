@@ -13,13 +13,14 @@ import (
 
 // Info is the detected environment exposed to the dashboard.
 type Info struct {
-	OS            string `json:"os"`                   // linux, macos, windows
-	Session       string `json:"session"`              // wayland, x11, quartz, win32, unknown
-	Desktop       string `json:"desktop"`              // Hyprland, Cinnamon, GNOME, KDE, XFCE, ...
-	CanAutoHotkey bool   `json:"canAutoHotkey"`        // steno can write the shortcut itself
-	HotkeyNote    string `json:"hotkeyNote,omitempty"` // setup hint otherwise
-	Flatpak       bool   `json:"flatpak"`              // running inside a Flatpak sandbox
-	FlatpakID     string `json:"flatpakID,omitempty"`  // FLATPAK_ID when set
+	OS            string `json:"os"`                      // linux, macos, windows
+	Session       string `json:"session"`                 // wayland, x11, quartz, win32, unknown
+	Desktop       string `json:"desktop"`                 // Hyprland, Cinnamon, GNOME, KDE, XFCE, ...
+	CanAutoHotkey bool   `json:"canAutoHotkey"`           // steno can bind the shortcut itself
+	HotkeyBackend string `json:"hotkeyBackend,omitempty"` // selected automatic hotkey backend
+	HotkeyNote    string `json:"hotkeyNote,omitempty"`    // setup or permission hint
+	Flatpak       bool   `json:"flatpak"`                 // running inside a Flatpak sandbox
+	FlatpakID     string `json:"flatpakID,omitempty"`     // FLATPAK_ID when set
 }
 
 // DefaultFlatpakAppID is the app id used in copy-paste instructions when

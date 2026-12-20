@@ -39,6 +39,7 @@ import (
 	"steno/livecontrol"
 	"steno/llm"
 	"steno/model"
+	"steno/platform"
 	"steno/secrets"
 	"steno/store"
 )
@@ -124,13 +125,17 @@ func (a *App) Startup(ctx context.Context) {
 	// Apply the resident bar's no_focus rule over Hyprland IPC so it also
 	// works inside Flatpak, where the host config is not writable. The
 	// static installer rule remains for dev/host installs.
-	ruleCtx, cancelRule := context.WithTimeout(context.Background(), 800*time.Millisecond)
-	if err := hotkey.EnsureDictationBarRule(ruleCtx); err != nil {
-		liveLog("dictation bar runtime rule failed: %v", err)
+	if platform.Detect().Desktop == "Hyprland" {
+		ruleCtx, cancelRule := context.WithTimeout(context.Background(), 800*time.Millisecond)
+		if err := hotkey.EnsureDictationBarRule(ruleCtx); err != nil {
+			liveLog("dictation bar runtime rule failed: %v", err)
+		} else {
+			liveLog("dictation bar runtime rule applied (no_focus)")
+		}
+		cancelRule()
 	} else {
-		liveLog("dictation bar runtime rule applied (no_focus)")
+		liveLog("dictation bar runtime rule skipped (non-Hyprland desktop)")
 	}
-	cancelRule()
 
 	// Config supplies the resident defaults (parakeet model path,
 	// language). Explicit -model/-language flags override. A broken config
@@ -752,6 +757,7 @@ func (a *App) Shutdown(context.Context) {
 	ctx, cancel := context.WithTimeout(context.Background(), 800*time.Millisecond)
 	defer cancel()
 	_ = hotkey.ClearDictationBarRule(ctx)
+	clipboard.Close()
 }
 
 func (a *App) emit(event string, payload any) {

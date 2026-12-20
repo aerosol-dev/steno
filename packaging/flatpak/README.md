@@ -1,4 +1,4 @@
-# Flatpak packaging (Linux + Hyprland beta)
+# Flatpak packaging (Linux)
 
 Builds steno as a self-contained Flatpak: the app, the resident dictation
 bar, Vulkan-enabled Parakeet/whisper libraries, the separate
@@ -74,25 +74,45 @@ Run it:
 flatpak run dev.aerosol.Steno
 ```
 
-## Hyprland setup
+## Desktop setup (Hyprland, X11, non-Hyprland Wayland)
 
-No bind config edit is needed: while the steno app is open it binds the
-hotkey over Hyprland IPC (and removes it when the app closes), so the
-shortcut works out of the box inside the Flatpak sandbox. You can change
-the hotkey in Settings > Dictation and click Apply.
+No bind config edit is needed. While the steno app is open it binds the
+hotkey at runtime and removes it when the app closes:
 
-To start the app at login, add the autostart line shown in Settings >
-Dictation to your Hyprland config, create
+- **Hyprland**: Hyprland IPC runtime bind. `flatpak run --command=steno dev.aerosol.Steno hotkey --install` binds the hotkey for the current session and prints the optional Hyprland login autostart line.
+- **X11**: X11 `XGrabKey` hotkey and XTEST paste chord. The Flatpak exposes X11 through `--socket=fallback-x11`.
+- **Non-Hyprland Wayland** (GNOME, KDE, Sway, COSMIC): Global Shortcuts portal for the hotkey and Remote Desktop portal for the paste chord. The desktop may ask for shortcut and remote-control permission on first use.
+- If a portal is unavailable, Settings > Dictation shows the error and manual fallback uses `flatpak run --command=steno dev.aerosol.Steno record`.
+
+You can change the hotkey in Settings > Dictation and click Apply; the
+status reports the selected backend or the portal error.
+
+To start the app at login, create
 `~/.config/autostart/dev.aerosol.Steno.desktop` with
-`Exec=flatpak run dev.aerosol.Steno` (the sandbox cannot write host
-config), or run:
+`Exec=flatpak run dev.aerosol.Steno` (on Hyprland you can also copy the
+optional autostart line shown in Settings > Dictation).
 
-```bash
-flatpak run --command=steno dev.aerosol.Steno hotkey --install
-```
+## Manual test matrix
 
-which binds the hotkey for the current session and prints the optional
-autostart line.
+Run each row with a fresh login or unlocked desktop, open steno, confirm
+Settings > Dictation shows the expected environment/backend, click Apply,
+then toggle dictation twice and paste into a text field and a terminal.
+
+| Environment | Hotkey backend | Paste backend | Status |
+| --- | --- | --- | --- |
+| Hyprland Wayland (host + Flatpak) | Hyprland IPC | Hyprland IPC (`compositor` in Flatpak) | Verified on host |
+| KDE Plasma X11 | X11 key grab | XTEST | Pending live run |
+| GNOME X11 | X11 key grab | XTEST | Pending live run |
+| Generic X11 (XFCE/Cinnamon/other) | X11 key grab | XTEST | Pending live run |
+| KDE Plasma Wayland | Global Shortcuts portal | Remote Desktop portal | Pending live run |
+| GNOME Wayland | Global Shortcuts portal | Remote Desktop portal | Pending live run |
+| Sway/COSMIC Wayland | Global Shortcuts portal | Remote Desktop portal, then `wtype` if installed | Pending live run |
+| Unsupported session | Manual shortcut note | Portal/wtype fallback error | Expected clear error |
+
+For portal rows, also verify the first-use permission dialog: accepting lets
+dictation continue, denying leaves the transcript on the clipboard and
+shows an error. For a terminal, verify the chord uses `Ctrl+Shift+V` where
+the window class is known (Hyprland/X11), otherwise `Ctrl+V`.
 
 ## What is where
 
@@ -100,5 +120,6 @@ autostart line.
 - Models: `~/.var/app/dev.aerosol.Steno/data/steno/models/`
 - Runtime socket/log: sandbox `$XDG_RUNTIME_DIR/steno/`
 
-The paste chord uses Hyprland IPC (`STENO_CHORD=compositor` by default in
-Flatpak), so no `/dev/uinput` access is required.
+The paste chord uses Hyprland IPC on Hyprland (`STENO_CHORD=compositor` by
+default in Flatpak), XTEST on X11, or the Remote Desktop portal on
+non-Hyprland Wayland, so no `/dev/uinput` access is required.
