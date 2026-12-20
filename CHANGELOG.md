@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.0.6-beta.2 - Close button hover fix (2026-12-20)
+
+### Styling
+
+- Fixed the close button turning into a bright white square on hover in the Flatpak/Adwaita GTK theme.
+- The quit button now explicitly clears theme background images, borders and shadows in normal, hover, active, checked and focus states.
+
 ## v0.0.6-beta.1 - Native bar, history, summaries, Linux portability (2026-12-20)
 
 ### Native dictation bar
