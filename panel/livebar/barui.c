@@ -10,6 +10,7 @@
 
 extern void goBarUIQuit(void);
 extern long long goBarUICursorPos(void);
+extern long long goBarUIFocusOrigin(void);
 extern int goBarUIMovePlain(int x, int y);
 extern void goBarUISavePosition(int x, int y);
 extern void goBarUIHover(void);
@@ -142,6 +143,29 @@ static void monitor_geometry(int idx, GdkRectangle *out) {
     }
 }
 
+static int focus_origin_packed(int *x, int *y) {
+    long long packed = goBarUIFocusOrigin();
+    if (packed == CURSOR_UNAVAILABLE) return 0;
+    uint64_t u = (uint64_t)packed;
+    int32_t ix = (int32_t)(u >> 32);
+    int32_t iy = (int32_t)(u & 0xffffffffULL);
+    *x = (int)ix;
+    *y = (int)iy;
+    return 1;
+}
+
+static int focused_monitor_index(void) {
+    int fx = 0, fy = 0;
+    if (!focus_origin_packed(&fx, &fy)) return -1;
+    int n = monitor_count();
+    for (int i = 0; i < n; i++) {
+        GdkRectangle r;
+        monitor_geometry(i, &r);
+        if (r.x == fx && r.y == fy) return i;
+    }
+    return -1;
+}
+
 static int monitor_containing(int x, int y) {
     int n = monitor_count();
     for (int i = 0; i < n; i++) {
@@ -174,6 +198,8 @@ static int monitor_nearest(int x, int y) {
 }
 
 static int default_monitor_index(void) {
+    int focused = focused_monitor_index();
+    if (focused >= 0) return focused;
     double px = 0, py = 0;
     if (cursor_packed(&px, &py)) {
         int idx = monitor_containing((int)llround(px), (int)llround(py));
@@ -246,8 +272,8 @@ static void init_bar_position(int has_pos, int sx, int sy) {
         return;
     }
     int idx = monitor_containing(sx, sy);
-    if (idx < 0) {
-        /* Monitor layout changed or the saved monitor is gone. */
+    if (idx < 0 || idx != def) {
+        /* Saved position is on another monitor or the layout changed. */
         default_bar_position(def);
         return;
     }
@@ -255,6 +281,12 @@ static void init_bar_position(int has_pos, int sx, int sy) {
     g_bar_x = sx;
     g_bar_y = sy;
     clamp_bar_position();
+}
+
+static void sync_focus_monitor(void) {
+    int idx = focused_monitor_index();
+    if (idx < 0 || idx == g_monitor_index) return;
+    default_bar_position(idx);
 }
 
 static void apply_bar_position(void) {
@@ -677,6 +709,7 @@ static gboolean map_event_cb(GtkWidget *widget, GdkEvent *event, gpointer data) 
 static gboolean show_idle(gpointer data) {
     (void)data;
     if (!g_window) return G_SOURCE_REMOVE;
+    sync_focus_monitor();
     gtk_widget_show_all(g_window);
     update_placeholder();
     update_height();

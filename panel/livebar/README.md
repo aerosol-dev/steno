@@ -35,8 +35,10 @@ Use `-device`, `-model` and `-language` to override resident options.
 - Drag the six-dot grip on the top row. Confirm the bar moves, stays
   clamped to the monitor and saves `bar-position.ini` under the data dir.
 - Restart the bar with the same data dir and confirm the saved position is
-  restored. Move monitors or drag across monitors and confirm clamping and
-  monitor selection stay sane.
+  restored when the focused monitor matches. Focus another monitor and
+  confirm the bar opens top center there instead of restoring the old
+  monitor position. Move monitors or drag across monitors and confirm
+  clamping and monitor selection stay sane.
 - Trigger `reset-position` (Settings > Dictation Reset position or
   `livecontrol.SendResetPosition`) and confirm the bar returns to top
   center of its monitor.

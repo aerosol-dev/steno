@@ -28,6 +28,11 @@ var assets embed.FS
 const (
 	dashboardDefaultWidth  = 1280
 	dashboardDefaultHeight = 720
+	// Wails Linux substitutes the startup monitor size when MaxWidth/MaxHeight
+	// are zero, which caps resize, maximize and fullscreen when the window
+	// moves to another monitor. A large explicit bound removes that cap.
+	dashboardMaxWidth  = 16384
+	dashboardMaxHeight = 16384
 )
 
 func main() {
@@ -42,10 +47,20 @@ func main() {
 	defer owner.Close()
 	app := NewApp()
 	app.instance = owner
-	err = wails.Run(&options.App{
+	err = wails.Run(dashboardOptions(app))
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
+
+func dashboardOptions(app *App) *options.App {
+	return &options.App{
 		Title:            "steno",
 		Width:            dashboardDefaultWidth,
 		Height:           dashboardDefaultHeight,
+		MaxWidth:         dashboardMaxWidth,
+		MaxHeight:        dashboardMaxHeight,
 		AssetServer:      &assetserver.Options{Assets: assets},
 		BackgroundColour: &options.RGBA{R: 13, G: 15, B: 19, A: 255},
 		Linux:            &linux.Options{ProgramName: "dev.aerosol.Steno"},
@@ -53,9 +68,5 @@ func main() {
 		OnShutdown:       app.Shutdown,
 		OnBeforeClose:    app.BeforeClose,
 		Bind:             []interface{}{app},
-	})
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
 	}
 }

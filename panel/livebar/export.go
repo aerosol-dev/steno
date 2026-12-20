@@ -202,6 +202,36 @@ func goBarUICursorPos() C.longlong {
 	return C.longlong(int64(packed))
 }
 
+//export goBarUIFocusOrigin
+func goBarUIFocusOrigin() C.longlong {
+	c := hyprClient()
+	if c == nil {
+		return cursorUnavailable
+	}
+	ctx, cancel := hyprContext()
+	defer cancel()
+	mons, err := c.Monitors(ctx)
+	if err != nil {
+		return cursorUnavailable
+	}
+	for _, m := range mons {
+		if m.Focused {
+			packed := (uint64(uint32(int32(m.X))) << 32) | uint64(uint32(int32(m.Y)))
+			return C.longlong(int64(packed))
+		}
+	}
+	if w, werr := c.ActiveWindow(ctx); werr == nil && w.Size[0] > 0 && w.Size[1] > 0 {
+		cx, cy := w.At[0]+w.Size[0]/2, w.At[1]+w.Size[1]/2
+		for _, m := range mons {
+			if cx >= m.X && cx < m.X+m.Width && cy >= m.Y && cy < m.Y+m.Height {
+				packed := (uint64(uint32(int32(m.X))) << 32) | uint64(uint32(int32(m.Y)))
+				return C.longlong(int64(packed))
+			}
+		}
+	}
+	return cursorUnavailable
+}
+
 //export goBarUISavePosition
 func goBarUISavePosition(x, y C.int) {
 	if err := bar.SavePosition(bar.Position{X: int(x), Y: int(y)}); err != nil {

@@ -184,8 +184,10 @@ matrix above still to run on each desktop:
   fallback on Flatpak/X11/non-layer-shell Wayland. Draggable from its
   six-dot grip, clamped to monitors, position saved in
   `$XDG_DATA_HOME/steno/bar-position.ini` and reset to top center from
-  Settings > Dictation. Hyprland plain fallback moves via `MoveWindow` and
-  returns focus after drag; X11 plain fallback uses `gtk_window_move`.
+  Settings > Dictation. On show it selects the focused Hyprland monitor
+  and opens top center unless a saved position exists on that monitor.
+  Hyprland plain fallback moves via `MoveWindow` and returns focus after
+  drag; X11 plain fallback uses `gtk_window_move`.
 - Clipboard: bar uses the in-process GTK clipboard on Wayland and X11;
   cliphist scrubbing is Hyprland-best-effort only.
 - Focused window lookup and focus handback: Hyprland IPC on Hyprland and

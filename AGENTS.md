@@ -139,9 +139,12 @@ The bar is movable from its six-dot grip on the top row. Dragging uses
 global pointer coordinates (Hyprland `cursorpos`, X11 root coords), clamps
 to the visible monitor, supports multi-monitor layer transitions and
 persists the top-left position in `$XDG_DATA_HOME/steno/bar-position.ini`.
-Layer-shell uses top/left anchors with margins and exclusive zone -1 so
-coordinates map directly to the monitor. Plain fallback moves the window
-through Hyprland `MoveWindow` on Hyprland or `gtk_window_move` on X11.
+On show the bar selects the focused monitor from Hyprland
+(`goBarUIFocusOrigin`, monitor geometry match). A saved position is restored
+only when it belongs to that focused monitor, otherwise the bar opens top
+center there. Layer-shell uses top/left anchors with margins and exclusive
+zone -1 so coordinates map directly to the monitor. Plain fallback moves the
+window through Hyprland `MoveWindow` on Hyprland or `gtk_window_move` on X11.
 Settings > Dictation has Reset position or `livecontrol.SendResetPosition`
 which returns to top center of the current monitor. On the plain Hyprland
 fallback a drag click can focus the bar, then hands focus back on release.
@@ -457,8 +460,11 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
 - `panel/dashboard/` - the **steno desktop app** (`steno-dashboard`,
   window title "steno", normal tiled window with default 1280x720 size
   and no custom Hyprland window rule, minimum size or monitor-aware
-  sizing; Hyprland can float/pin/fullscreen it like any other window):
-  sidebar
+  sizing; Hyprland can float/pin/fullscreen it like any other window).
+  `dashboardOptions` sets explicit large `MaxWidth`/`MaxHeight` (16384)
+  because Wails Linux substitutes the startup monitor size when max bounds
+  are 0, which otherwise caps move/resize/maximize/fullscreen on larger
+  monitors: sidebar
   modules = Home (Dictation: resident toggle, hotkey keycaps, "Open
   dictation bar") / History (completed dictations list/search/detail/raw
   toggle/copy/delete, Copy last) / Meetings (saved local meetings:
