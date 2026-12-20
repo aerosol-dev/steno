@@ -449,7 +449,15 @@ int barui_init(int mode) {
         fprintf(stderr, "barui: gtk_init_check failed (no display?)\n");
         return 2;
     }
-    int supported = gtk_layer_is_supported() ? 1 : 0;
+    int flatpak = g_getenv("FLATPAK_ID") != NULL ? 1 : 0;
+    int supported = 0;
+    if (mode != 2) {
+        if (flatpak) {
+            fprintf(stderr, "barui: Flatpak Wayland security-context hides zwlr_layer_shell_v1; using plain fallback\n");
+        } else {
+            supported = gtk_layer_is_supported() ? 1 : 0;
+        }
+    }
     g_use_layer = 0;
     if (mode == 1) {
         if (!supported) {

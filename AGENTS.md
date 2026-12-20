@@ -416,7 +416,11 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   (dark card, dot, phase, waveform, timer, square X, transcript tags with
   word reveal, compact-to-capped expansion and auto-scroll), layer-shell
   on Hyprland/wlroots with plain GTK fallback, GTK clipboard helper and
-  `-preview` mode. `livebar/README.md` has build/run/smoke steps.
+  `-preview` mode. `livebar/README.md` has build/run/smoke steps. Inside
+  Flatpak, Hyprland's Wayland security-context hides
+  `zwlr_layer_shell_v1`, so auto mode deliberately uses the plain GTK
+  fallback and keeps the `steno-live` float/pin/no_focus rule; the host
+  binary still uses layer-shell.
 - `panel/bar/` - Wails-free resident dictation controller (`Controller`,
   `UI`, `Options`): init/config/model resolve, `livecontrol` socket, capture
   via `audio.StartStream`, shared `live/` session, cleanup, history,
