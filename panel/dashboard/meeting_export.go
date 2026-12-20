@@ -9,6 +9,7 @@ import (
 
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 
+	"steno/internal/filedialog"
 	"steno/meetings"
 	"steno/store"
 )
@@ -74,21 +75,49 @@ func (a *App) ExportMeeting(id, format string) MeetingExportResult {
 		display = "Text (*.txt)"
 		pattern = "*.txt"
 	}
-	path, err := wailsruntime.SaveFileDialog(a.ctx, wailsruntime.SaveDialogOptions{
-		DefaultFilename:      defaultName,
-		Title:                "Export meeting",
-		Filters:              []wailsruntime.FileFilter{{DisplayName: display, Pattern: pattern}},
-		CanCreateDirectories: true,
+
+	// Prefer the desktop portal so the desktop's own file picker is used
+	// (GTK on GNOME, Qt/Dolphin-style on KDE, etc.) and Flatpak needs no
+	// broad home permission. Fall back to the Wails GTK dialog when no
+	// portal service is available.
+	path, portalErr := filedialog.Save(a.ctx, filedialog.Options{
+		Title:       "Export meeting",
+		DefaultName: defaultName,
+		Filters:     []filedialog.Filter{{Name: display, Pattern: pattern}},
 	})
-	if err != nil {
-		return MeetingExportResult{Error: "export dialog: " + err.Error()}
+	usedPortal := portalErr == nil
+	switch {
+	case errors.Is(portalErr, filedialog.ErrCancelled):
+		return MeetingExportResult{Cancelled: true}
+	case portalErr != nil && !errors.Is(portalErr, filedialog.ErrUnavailable):
+		if errors.Is(portalErr, context.Canceled) || errors.Is(portalErr, context.DeadlineExceeded) {
+			return MeetingExportResult{Error: "export dialog: " + portalErr.Error()}
+		}
+		return MeetingExportResult{Error: "export dialog: " + portalErr.Error()}
+	case portalErr != nil:
+		path, err = wailsruntime.SaveFileDialog(a.ctx, wailsruntime.SaveDialogOptions{
+			DefaultFilename:      defaultName,
+			Title:                "Export meeting",
+			Filters:              []wailsruntime.FileFilter{{DisplayName: display, Pattern: pattern}},
+			CanCreateDirectories: true,
+		})
+		if err != nil {
+			return MeetingExportResult{Error: "export dialog: " + err.Error()}
+		}
+		path = strings.TrimSpace(path)
+		if path == "" {
+			return MeetingExportResult{Cancelled: true}
+		}
+		if filepath.Ext(path) == "" {
+			path += ext
+		}
 	}
 	path = strings.TrimSpace(path)
 	if path == "" {
+		if usedPortal {
+			return MeetingExportResult{Error: "export dialog: portal returned an empty path"}
+		}
 		return MeetingExportResult{Cancelled: true}
-	}
-	if filepath.Ext(path) == "" {
-		path += ext
 	}
 	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
 		return MeetingExportResult{Error: "write export: " + err.Error()}

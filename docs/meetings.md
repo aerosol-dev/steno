@@ -220,10 +220,12 @@ Sidebar **Meetings** records, saves and lists local meetings:
   highlighted when final notes are absent.
 - **Export** opens a native save dialog from the saved meeting detail card.
   Default filenames are sanitized meeting titles with `.md` (Markdown) or
-  `.txt` (plain text); the chosen path is reported in the detail status. The
-  Flatpak has `--filesystem=home` so this native dialog can browse host
-  folders instead of the sandbox's empty home. `CanCreateDirectories` is
-  enabled in the save dialog.
+  `.txt` (plain text); the chosen path is reported in the detail status.
+  On Linux the dialog uses `org.freedesktop.portal.FileChooser` via
+  `internal/filedialog`, so the desktop chooses its own picker and the
+  Flatpak needs no `--filesystem=home` permission. If the portal service is
+  unavailable, the app falls back to the Wails GTK save dialog with
+  `CanCreateDirectories` enabled.
   Markdown includes title/metadata, final notes when present, saved on-demand
   summaries in chronological order with ranges, and the timestamped
   channel-labelled transcript (`[MM:SS] Me` / `Other`). Plain text includes
