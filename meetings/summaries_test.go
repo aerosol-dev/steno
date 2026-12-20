@@ -41,7 +41,7 @@ func TestLiveSummaryPromptAndLabels(t *testing.T) {
 	var gotSystem, gotUser string
 	complete := func(_ context.Context, system, user string) (string, error) {
 		gotSystem, gotUser = system, user
-		return "Summary: part one", nil
+		return "**Summary**\nPart one.\n\n**Action items**\n- None.", nil
 	}
 	segs := []LiveSegment{
 		{Channel: ChannelOther, T0Ms: 61000, T1Ms: 62000, Text: "Sounds good."},
@@ -51,7 +51,11 @@ func TestLiveSummaryPromptAndLabels(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(gotSystem, "interim summary") || !strings.Contains(gotSystem, "not final meeting notes") {
+	if !strings.Contains(gotSystem, "interim summary") || !strings.Contains(gotSystem, "not final meeting notes") || !strings.Contains(gotSystem, "omit any section") && !strings.Contains(gotSystem, "Omit any section") {
+		t.Fatalf("system prompt = %q", gotSystem)
+	}
+	if !strings.Contains(gotSystem, "Never use em dashes") {
+		t.Fatalf("system prompt missing em dash rule: %q", gotSystem)
 		t.Fatalf("system prompt = %q", gotSystem)
 	}
 	if !strings.Contains(gotUser, "[00:00] Me: Let's ship it.") || !strings.Contains(gotUser, "[01:01] Other: Sounds good.") {
@@ -60,7 +64,7 @@ func TestLiveSummaryPromptAndLabels(t *testing.T) {
 	if !strings.Contains(gotUser, "Let's ship") || strings.Index(gotUser, "Let's ship") > strings.Index(gotUser, "Sounds good") {
 		t.Fatalf("segments not time ordered: %q", gotUser)
 	}
-	if out != "Summary: part one" {
+	if out != "**Summary**\nPart one." {
 		t.Fatalf("out = %q", out)
 	}
 	if _, err := LiveSummary(context.Background(), nil, segs); err == nil {

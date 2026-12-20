@@ -298,6 +298,7 @@ type CleanupView struct {
 	Enabled   bool   `json:"enabled"`
 	URL       string `json:"url"`
 	Model     string `json:"model"`
+	Style     string `json:"style"`
 	KeyStored bool   `json:"keyStored"`
 }
 
@@ -415,6 +416,10 @@ func (a *App) LoadSettings() SettingsView {
 		return v
 	}
 	v.Cleanup.Enabled = cfg.Cleanup.Enabled
+	v.Cleanup.Style = cfg.Cleanup.Style
+	if v.Cleanup.Style == "" {
+		v.Cleanup.Style = config.CleanupStyleProfessional
+	}
 	name := cleanupProfileName(cfg)
 	if p, ok := cfg.LLMByKey(name); ok {
 		v.Cleanup.URL = p.URL
@@ -487,6 +492,7 @@ type CleanupInput struct {
 	Enabled  bool   `json:"enabled"`
 	URL      string `json:"url"`
 	Model    string `json:"model"`
+	Style    string `json:"style"`
 	APIKey   string `json:"apiKey"`
 	ClearKey bool   `json:"clearKey"`
 }
@@ -499,8 +505,13 @@ func (a *App) SaveCleanup(in CleanupInput) string {
 		return err.Error()
 	}
 	name := cleanupProfileName(cfg)
+	style, err := config.NormalizeCleanupStyle(in.Style)
+	if err != nil {
+		return err.Error()
+	}
 	cfg.Cleanup.Enabled = in.Enabled
 	cfg.Cleanup.Profile = name
+	cfg.Cleanup.Style = style
 
 	url := strings.TrimSpace(in.URL)
 	model := strings.TrimSpace(in.Model)
@@ -859,7 +870,7 @@ func (a *App) DeleteModel() string {
 // TestCleanup runs a sample through the cleanup prompt using the current
 // form values (unsaved URL/model/key allowed, key stays in memory; empty
 // key falls back to the keyring). Returns "error: ..." on failure.
-func (a *App) TestCleanup(sample, url, model, apiKey string) string {
+func (a *App) TestCleanup(sample, url, model, apiKey, style string) string {
 	url = strings.TrimSpace(url)
 	model = strings.TrimSpace(model)
 	if url == "" {
@@ -875,7 +886,7 @@ func (a *App) TestCleanup(sample, url, model, apiKey string) string {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
-	out, err := llm.Clean(ctx, url, model, key, sample)
+	out, err := llm.CleanWithStyle(ctx, url, model, key, style, sample)
 	if err != nil {
 		return "error: " + err.Error()
 	}

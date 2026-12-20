@@ -3,7 +3,7 @@
 //   State() / SetDictation(on) / OpenDictationBar()
 //   LoadSettings()
 //   SaveCleanup(input) / SetCleanupEnabled(enabled) / SaveDictation(input) / SaveHistory(input) / SaveMeetings(input) / SaveAdvanced(input) / SaveDanger(input)
-//   ApplyHotkey(hotkey) / FetchModels(url, apiKey) / TestCleanup(sample, url, model, apiKey)
+//   ApplyHotkey(hotkey) / FetchModels(url, apiKey) / TestCleanup(sample, url, model, apiKey, style)
 //   ListHistory(query, limit) / GetHistory(id) / DeleteHistory(id)
 //   StartMeeting(title) / StopMeeting() / MeetingPreviewState() / SummarizeMeeting(fromStart)
 //   ListMeetings(limit) / GetMeeting(id) / DeleteMeeting(id) / RetryMeetingTranscribe(id)
@@ -339,6 +339,7 @@ $('openBar').addEventListener('click', async () => {
 // ---------------- settings controls ----------------
 const dictModelSelect = makeSelect($('dictModelSelect'));
 const historyModeSelect = makeSelect($('historyModeSelect'));
+const cleanupStyleSelect = makeSelect($('cleanupStyleSelect'));
 const dictationDeviceSelect = makeSelect($('dictationDeviceSelect'));
 const microphoneSelect = makeSelect($('microphoneSelect'));
 const meetingsDeviceSelect = makeSelect($('meetingsDeviceSelect'));
@@ -486,6 +487,10 @@ async function loadSettings() {
     $('enabled').checked = !!v.cleanup.enabled;
     $('url').value = v.cleanup.url || '';
     $('model').value = v.cleanup.model || '';
+    cleanupStyleSelect.setOptions([
+      { value: 'professional', label: 'Professional' },
+      { value: 'natural', label: 'Natural' },
+    ], v.cleanup.style || 'professional');
     // A stored key is never sent back into the UI. An empty field means
     // "keep the saved key", so the placeholder tells the user one is saved.
     $('apikey').placeholder = v.cleanup.keyStored ? 'key saved' : 'API key';
@@ -590,6 +595,7 @@ async function saveCleanup(clearKey) {
       enabled: $('enabled').checked,
       url: $('url').value.trim(),
       model: $('model').value.trim(),
+      style: cleanupStyleSelect.getValue(),
       apiKey: $('apikey').value,
       clearKey: !!clearKey,
     });
@@ -640,7 +646,8 @@ async function testCleanup() {
   res.className = 'result';
   try {
     const out = await window.go.main.App.TestCleanup(
-      $('sample').value, $('url').value.trim(), $('model').value.trim(), $('apikey').value
+      $('sample').value, $('url').value.trim(), $('model').value.trim(),
+      $('apikey').value, cleanupStyleSelect.getValue()
     );
     if (out.startsWith('error: ')) {
       res.textContent = out.slice(7);

@@ -23,14 +23,29 @@ import (
 	"time"
 )
 
-const cleanupSystemPrompt = `You clean up raw speech-to-text dictation transcripts.
+const cleanupCommonRules = `- Remove filler words and verbal tics (um, uh, uh-huh, hmm, er, erm, like/you know when used as filler), repeated or stuttered words (e.g. "I I would"), and false starts.
+- Fix punctuation and capitalization. Break into sensible sentences.
+- Fix obvious homophone or mis-transcription mistakes using the surrounding context, but never invent content.
+- Keep the speaker's meaning, language, names, numbers, technical terms and intent. Do NOT answer questions, summarize, or add anything.
+- Never use em dashes (the U+2014 character). Use commas, colons, parentheses or a plain hyphen instead.
+- Output ONLY the cleaned transcript text, no quotes, no commentary, no markdown.`
+
+func cleanupPrompt(style string) string {
+	switch style {
+	case "natural":
+		return `You lightly clean up raw speech-to-text dictation transcripts.
 
 Rules:
-- Remove filler words and verbal tics (um, uh, uh-huh, hmm, er, erm, like/you know when used as filler) and repeated/stuttered words (e.g. "I I would") and false starts.
-- Fix punctuation and capitalization. Break into sensible sentences.
-- Fix obvious homophone / mis-transcription mistakes using the surrounding context (e.g. a product name repeated in the sentence), but never invent content.
-- Do NOT answer questions in the text, do NOT summarize, do NOT add anything. Keep the speaker's own wording and language.
-- Output ONLY the cleaned transcript text, no quotes, no commentary, no markdown.`
+` + cleanupCommonRules + `
+- Keep the speaker's wording, contractions and informal phrasing. Do not paraphrase or formalize.`
+	default:
+		return `You clean up raw speech-to-text dictation transcripts into clear, professional written text.
+
+Rules:
+` + cleanupCommonRules + `
+- Polish informal spoken contractions and slang into standard written equivalents when natural (for example "gonna" to "going to"), and smooth minor grammatical slips while preserving the speaker's meaning.`
+	}
+}
 
 type chatMessage struct {
 	Role    string `json:"role"`
@@ -124,10 +139,16 @@ func Complete(ctx context.Context, baseURL, model, apiKey, systemPrompt, userPro
 // cleaned text. Never mutates the input; on error the caller should fall
 // back to the raw transcript.
 func Clean(ctx context.Context, baseURL, model, apiKey, text string) (string, error) {
+	return CleanWithStyle(ctx, baseURL, model, apiKey, "professional", text)
+}
+
+// CleanWithStyle runs the cleanup pass with the selected style. Unknown or
+// empty style falls back to the professional default.
+func CleanWithStyle(ctx context.Context, baseURL, model, apiKey, style, text string) (string, error) {
 	if strings.TrimSpace(text) == "" {
 		return text, nil
 	}
-	return Complete(ctx, baseURL, model, apiKey, cleanupSystemPrompt, text)
+	return Complete(ctx, baseURL, model, apiKey, cleanupPrompt(style), text)
 }
 
 // stripThink removes inline think blocks that some DeepSeek-format models

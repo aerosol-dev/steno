@@ -60,7 +60,7 @@ func (a *App) applyMeetingLLM(ctx context.Context, st *store.Store, id string, c
 	var notices []string
 	if cfg.Meetings.CleanupEnabled {
 		a.emitMeetingProgress("ai_cleanup")
-		cleaned, cerr := meetings.CleanSegments(llmCtx, complete, detail.Segments)
+		cleaned, cerr := meetings.CleanSegments(llmCtx, complete, detail.Segments, cfg.Cleanup.Style)
 		if cerr != nil {
 			notices = append(notices, "cleanup skipped")
 		} else if rerr := st.ReplaceSegments(ctx, id, cleaned); rerr != nil {

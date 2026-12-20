@@ -10,12 +10,19 @@ import (
 
 const liveSummaryPrompt = `You write a concise interim summary of one portion of an ongoing meeting.
 
-Include:
-- Summary (brief)
-- Key points
-- Action items (only if clearly present)
+Use these bold section labels:
+**Summary**
+**Key points**
+**Action items**
 
-Do not invent names, decisions, dates or tasks. This is a live snapshot of one time range, not final meeting notes. Do not refer to missing earlier or later context. Output only the summary, no preamble and no markdown fences.`
+Rules:
+- Summary: 1 or 2 sentences.
+- Key points: concise bullets for substantive points only.
+- Action items: only explicit tasks, commitments or next steps. Include an owner or date only when clearly stated.
+- Omit any section that has no content. Never write "None", "N/A", "No action items" or placeholder bullets.
+- Do not invent names, decisions, dates or tasks. This is a live snapshot of one time range, not final meeting notes. Do not refer to missing earlier or later context.
+- Never use em dashes (the U+2014 character). Use commas, colons, parentheses or a plain hyphen instead.
+- Output only the summary, no preamble and no markdown fences.`
 
 // SelectSummaryWindow picks transcript segments for an on-demand summary.
 // fromStart includes every segment from elapsed 0. Otherwise only segments
@@ -79,7 +86,7 @@ func LiveSummary(ctx context.Context, complete CompleteFunc, segs []LiveSegment)
 	if err != nil {
 		return "", err
 	}
-	out = strings.TrimSpace(out)
+	out = trimEmptyNoteSections(out)
 	if out == "" {
 		return "", errors.New("meetings: LLM returned empty summary")
 	}

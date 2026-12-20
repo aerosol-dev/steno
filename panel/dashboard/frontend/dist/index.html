@@ -147,6 +147,17 @@
             <button id="fetchModels" class="ghost" title="Fetch model list from the endpoint">Fetch</button>
           </div>
         </label>
+        <div class="field">
+          <span>Style</span>
+          <div class="select" id="cleanupStyleSelect">
+            <button type="button" class="select-trigger" id="cleanupStyleTrigger" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="cleanupStyleList">
+              <span class="select-value" id="cleanupStyleValue"></span>
+              <svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+            <ul class="listbox" id="cleanupStyleList" role="listbox" hidden></ul>
+          </div>
+          <p class="hint">Professional polishes wording. Natural keeps your words.</p>
+        </div>
         <label class="field">
           <span>API key</span>
           <input id="apikey" type="password" placeholder="API key" autocomplete="off">

@@ -87,7 +87,7 @@ honored on the next load).
   "debug": false,
   "hotkey": "SUPER + SHIFT + D",
   "language": "en",
-  "cleanup": { "enabled": false, "profile": "cleanup" },
+  "cleanup": { "enabled": false, "profile": "cleanup", "style": "professional" },
   "engine": {
     "command": "/mnt/dev/Repos/steno/third_party/whisper.cpp/build/bin/parakeet-cli -m /home/lochis/.local/share/steno/models/ggml-parakeet-tdt-0.6b-v3-q8_0.bin {{.file}}"
   },
@@ -127,7 +127,8 @@ honored on the next load).
   now and falls back to a pending local row when unavailable.
 - `delivery.grace_ms` - pause between finish and the paste chord (0 to 2000,
   default 200). `STENO_GRACE_MS` env still overrides.
-- `cleanup` + `llm[]` - optional LLM cleanup profile. API keys live in the
+- `cleanup` + `llm[]` - optional LLM cleanup profile (`cleanup.style` is
+  `professional` by default, or `natural` to preserve wording). API keys live in the
   OS keyring (`secret-tool`), never in the config file.
 - `STENO_CHORD=auto|uinput|compositor` (env) picks the paste transport.
   `compositor` uses the Hyprland IPC chord only, no `/dev/uinput` access.

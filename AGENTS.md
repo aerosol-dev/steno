@@ -177,7 +177,8 @@ steno.svg is the icon, bar window rule float+pin+no_focus.
   resident bar, hotkey keycaps, "Open dictation bar" button. Settings
   cards: LLM cleanup (toggle saves enabled immediately, Base URL, model
   dropdown fetched from `GET {url}/models` with the key plus editable
-  fallback, keyring API key, Test cleanup using current unsaved form values),
+  fallback, style Professional/Natural default Professional, keyring API key,
+  Test cleanup using current unsaved form values and style),
   Dictation (hotkey per
   environment with Apply on Hyprland, language, model dropdown scanning
   the per-OS data dir `models/*.bin`), History (save mode: Off, On this
@@ -266,8 +267,9 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   names unique + URL ends `/v1`, cleanup profile defaults to "cleanup").
 - **Keys** (`config/config.go`): `debug`, `hotkey`, `language`,
   `model_path` (whispercpp path), `sample_rate` (fixed, hidden),
-  `llm[]` {name,url,model,key_env}, `cleanup.{enabled,profile}` (LLM
-  cleanup pass, profile names an `llm[]` entry, default "cleanup"),
+  `llm[]` {name,url,model,key_env}, `cleanup.{enabled,profile,style}` (LLM
+  cleanup pass, profile names an `llm[]` entry, default "cleanup"; style
+  `professional` default or `natural`),
   `engine.command` (cli bridge, `{{.file}}` placeholder, split on spaces,
   no shell), `history.mode` (off|local|cloud, default local; Settings >
   History), `asr.{mode,dictation,meetings,device,parakeet_model_path,
@@ -290,11 +292,16 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   path.
 - **LLM cleanup (BYOK)**: when `cleanup.enabled`, the final transcript is
   sent to the profile's OpenAI-compatible `/chat/completions` (package
-  `steno/llm`, caller context with a 10 minute cap). The prompt removes fillers/stutters, fixes
-  punctuation/homophones, strips `thinking` blocks, and sends the
-  `x-opencode-session` header for the opencode gateway. Any failure
+  `steno/llm`, caller context with a 10 minute cap). `cleanup.style`
+  defaults to `professional` (clear professional prose, may expand slang
+  like "gonna" to "going to") or `natural` (keep wording/contractions).
+  Both prompts remove fillers/stutters, fix punctuation/clear homophones
+  and forbid em dashes (U+2014), stripping `thinking` blocks; requests send
+  the `x-opencode-session` header for the opencode gateway. Any failure
   delivers the RAW transcript (logged `cleanup skipped/failed`). Live
-  preview is never cleaned. API key resolution at use time: profile's
+  preview is never cleaned. Meeting cleanup uses the same style; meeting
+  notes and live summaries omit empty sections and placeholders such as
+  "None" / "No action items" after generation via `trimEmptyNoteSections`. API key resolution at use time: profile's
   `key_env` env var first, then the OS keyring (package `steno/secrets`,
   Linux = libsecret via `secret-tool`, attributes `service=steno
   account=llm:<profile>`). The dashboard writes it to the keyring only,
@@ -511,8 +518,8 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   `RemoveSessionAudio` cleanup after final transcription;
   `LiveChannel.Finalize` decodes only the uncommitted tail over fullPCM;
   `ReplaceTranscribedSegments`; `notes.go` = optional transcript cleanup
-  prompt/line parser + notes prompt with `CompleteFunc`, raw fallback on
-  error; `summaries.go` = `SelectSummaryWindow` (from start vs after last
+  prompt/line parser (style-aware) + notes prompt with `CompleteFunc`,
+  empty-section trimmer, raw fallback on error; `summaries.go` = `SelectSummaryWindow` (from start vs after last
   saved coverage) + `LiveSummary` interim prompt/segment labels, tests).
   CLI
   `steno meet capture` writes both WAVs, session row, then ASR; `meet

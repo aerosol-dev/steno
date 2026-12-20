@@ -1029,7 +1029,7 @@ func (a *App) cleanupText(text string) (string, error) {
 	// shows "cleaning up" meanwhile). Give cleanup a generous 10 minute cap.
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
-	out, err := llm.Clean(ctx, profile.URL, profile.Model, key, text)
+	out, err := llm.CleanWithStyle(ctx, profile.URL, profile.Model, key, cfg.Cleanup.Style, text)
 	if err != nil {
 		return "", err
 	}

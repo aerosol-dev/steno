@@ -115,3 +115,21 @@ func TestCompleteRespectsContextTimeout(t *testing.T) {
 		t.Fatalf("want context deadline exceeded, got %v", err)
 	}
 }
+
+func TestCleanPromptStyles(t *testing.T) {
+	prof := cleanupPrompt("professional")
+	nat := cleanupPrompt("natural")
+	for _, want := range []string{"professional written text", "Never use em dashes", "U+2014", "gonna"} {
+		if !strings.Contains(prof, want) {
+			t.Fatalf("professional prompt missing %q", want)
+		}
+	}
+	for _, want := range []string{"lightly clean up", "Keep the speaker's wording", "Never use em dashes"} {
+		if !strings.Contains(nat, want) {
+			t.Fatalf("natural prompt missing %q", want)
+		}
+	}
+	if strings.Contains(prof, "\u2014") || strings.Contains(nat, "\u2014") {
+		t.Fatal("prompt contains an actual em dash character")
+	}
+}

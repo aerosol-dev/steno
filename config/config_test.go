@@ -19,7 +19,7 @@ func TestSaveLoadRoundtripCleanup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !got.Cleanup.Enabled || got.Cleanup.Profile != "cleanup" {
+	if !got.Cleanup.Enabled || got.Cleanup.Profile != "cleanup" || got.Cleanup.Style != CleanupStyleProfessional {
 		t.Fatalf("cleanup = %+v", got.Cleanup)
 	}
 	if pr, ok := got.LLMByKey("cleanup"); !ok || pr.URL != "https://api.example.com/v1" || pr.Model != "m1" {
@@ -309,5 +309,23 @@ func TestHistoryModeDefaultAndRoundtrip(t *testing.T) {
 	cfg.History.Mode = "elsewhere"
 	if err := cfg.Validate(); err == nil {
 		t.Fatal("want invalid history mode error")
+	}
+}
+
+func TestCleanupStyleDefaultAndValidation(t *testing.T) {
+	cfg := Defaults()
+	if cfg.Cleanup.Style != CleanupStyleProfessional {
+		t.Fatalf("default style = %q", cfg.Cleanup.Style)
+	}
+	cfg.Cleanup.Style = "Natural"
+	if err := cfg.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Cleanup.Style != CleanupStyleNatural {
+		t.Fatalf("normalized style = %q", cfg.Cleanup.Style)
+	}
+	cfg.Cleanup.Style = "bogus"
+	if err := cfg.Validate(); err == nil {
+		t.Fatal("want invalid cleanup style error")
 	}
 }

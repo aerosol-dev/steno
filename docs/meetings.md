@@ -384,11 +384,15 @@ configured in Settings > Cleanup (URL, model, keyring key or `key_env`):
 - **LLM cleanup** (`meetings.cleanup_enabled`): after final transcription,
   sends numbered transcript lines to the LLM, parses the same numbered line
   shape back into segments, stores cleaned text in `segments.text` and keeps
-  the raw Parakeet text in `segments.raw_text`. Any prompt or parse failure
-  leaves the raw transcript untouched.
+  the raw Parakeet text in `segments.raw_text`. Uses `cleanup.style`
+  (default `professional`, or `natural` to preserve wording) and forbids em
+  dashes. Any prompt or parse failure leaves the raw transcript untouched.
 - **Generate notes** (`meetings.notes_enabled`): after transcription,
   generates concise meeting notes (summary, key points, action items when
   present) from the final transcript and stores them in `sessions.notes`.
+  Empty sections, including `Action items - None`, are omitted by prompt and
+  removed after generation by `trimEmptyNoteSections`; the same rule applies
+  to live summaries. Notes and cleanup also forbid em dashes.
 - Detail view renders notes as styled Markdown (headings, bullets,
   paragraphs, emphasis) with an Edit mode textarea, Save/Cancel and
   Regenerate. Regenerate is explicit opt-in even when automatic notes are

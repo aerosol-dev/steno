@@ -133,6 +133,31 @@ type MeetingsConfig struct {
 type CleanupConfig struct {
 	Enabled bool   `json:"enabled"`
 	Profile string `json:"profile,omitempty"` // llm profile name, default "cleanup"
+	// Style controls how much cleanup edits wording. "professional" (default)
+	// polishes informal speech into clear professional prose; "natural" only
+	// removes fillers/stutters and fixes punctuation.
+	Style string `json:"style,omitempty"`
+}
+
+// Cleanup style values.
+const (
+	CleanupStyleProfessional = "professional"
+	CleanupStyleNatural      = "natural"
+)
+
+// NormalizeCleanupStyle validates and normalizes cleanup.style. Empty means
+// the default professional style.
+func NormalizeCleanupStyle(style string) (string, error) {
+	style = strings.ToLower(strings.TrimSpace(style))
+	if style == "" {
+		return CleanupStyleProfessional, nil
+	}
+	switch style {
+	case CleanupStyleProfessional, CleanupStyleNatural:
+		return style, nil
+	default:
+		return "", fmt.Errorf("cleanup.style must be professional or natural, got %q", style)
+	}
 }
 
 // AsrConfig selects where transcription runs. "local" = whisper.cpp
@@ -236,7 +261,7 @@ func Defaults() *Config {
 		Asr:        AsrConfig{Mode: "local", Dictation: "parakeet", Meetings: "parakeet", Device: "auto", ParakeetModelPath: DefaultParakeetModelPath(), VadSensitivity: 2.2},
 		Meetings:   MeetingsConfig{},
 		History:    HistoryConfig{Mode: "local"},
-		Cleanup:    CleanupConfig{Enabled: false, Profile: "cleanup"},
+		Cleanup:    CleanupConfig{Enabled: false, Profile: "cleanup", Style: CleanupStyleProfessional},
 		Delivery:   DeliveryConfig{GraceMS: 200},
 	}
 }
@@ -336,6 +361,11 @@ func (c *Config) Validate() error {
 	if c.Cleanup.Profile == "" {
 		c.Cleanup.Profile = "cleanup"
 	}
+	style, err := NormalizeCleanupStyle(c.Cleanup.Style)
+	if err != nil {
+		return err
+	}
+	c.Cleanup.Style = style
 	if c.SampleRate != 16000 {
 		return fmt.Errorf("sample_rate must be 16000 in v1 (engine contract), got %d", c.SampleRate)
 	}
