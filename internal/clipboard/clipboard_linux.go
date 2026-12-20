@@ -8,8 +8,9 @@
 // transcript entry deleted from cliphist so dictations don't live forever
 // in clipboard history.
 //
-// Everything here is best-effort: the transcript is on the clipboard from
-// the moment Set succeeds, so a failed paste never loses words.
+// Clipboard reads/writes live in the panel via Wails' in-process GTK
+// clipboard; this package owns the chord transport and cliphist scrub.
+// Everything here is best-effort so a failed paste never loses words.
 
 package clipboard
 
@@ -35,29 +36,6 @@ var terminalClasses = map[string]bool{
 // IsTerminalClass reports whether a window class wants Ctrl+Shift+V.
 func IsTerminalClass(class string) bool {
 	return terminalClasses[class]
-}
-
-// Save reads the current clipboard (best-effort; "" when unreadable).
-func Save() string {
-	out, err := exec.Command("wl-paste").Output()
-	if err != nil {
-		return ""
-	}
-	return string(out)
-}
-
-// Set writes the transcript to the clipboard.
-func Set(text string) error {
-	cmd := exec.Command("wl-copy")
-	cmd.Stdin = strings.NewReader(text)
-	return cmd.Run()
-}
-
-// Restore puts previous content back (best-effort).
-func Restore(prev string) {
-	cmd := exec.Command("wl-copy")
-	cmd.Stdin = strings.NewReader(prev)
-	_ = cmd.Run()
 }
 
 // DeleteCliphistEntry removes the transcript from cliphist history
@@ -162,14 +140,4 @@ func SendPasteChord(terminal bool) error {
 		return fmt.Errorf("paste chord: uinput: %v, compositor: %v, wtype: %w", uerr, cerr, werr)
 	}
 	return nil
-}
-
-// ScheduleAfterlife restores the previous clipboard and scrubs cliphist
-// after a grace period, so the transcript doesn't sit in history forever.
-func ScheduleAfterlife(prev, transcript string) {
-	go func() {
-		time.Sleep(10 * time.Second)
-		Restore(prev)
-		DeleteCliphistEntry(transcript)
-	}()
 }

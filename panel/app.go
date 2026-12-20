@@ -618,10 +618,17 @@ func (a *App) finalText(text string, startedAt time.Time, duration time.Duration
 	// not lose the dictation from History.
 	a.saveDictationHistory(rawText, text, startedAt, duration)
 
-	// Clipboard-only delivery (grill decision: typing retired).
-	prev := clipboard.Save()
-	if err := clipboard.Set(text); err != nil {
-		a.fail("clipboard: " + err.Error())
+	// Clipboard-only delivery (grill decision: typing retired). Use the
+	// in-process GTK clipboard from Wails instead of spawning wl-copy /
+	// wl-paste: wl-clipboard 2.3 creates a transient toplevel window on
+	// Hyprland for its Wayland surface, which flickers focus and tiling.
+	prev, err := runtime.ClipboardGetText(a.ctx)
+	if err != nil {
+		a.fail("clipboard read: " + err.Error())
+		return
+	}
+	if err := runtime.ClipboardSetText(a.ctx, text); err != nil {
+		a.fail("clipboard set: " + err.Error())
 		return
 	}
 
@@ -637,13 +644,24 @@ func (a *App) finalText(text string, startedAt time.Time, duration time.Duration
 		a.fail("paste: " + err.Error() + " - transcript is on your clipboard")
 		return
 	}
-	clipboard.ScheduleAfterlife(prev, text)
+	a.scheduleClipboardAfterlife(prev, text)
 
 	a.setPhase(phaseDone)
 	a.emit("done", map[string]string{"text": text, "pasted": "pasted"})
 	liveLog("delivered ok (chord terminal=%v)", term)
 	time.Sleep(650 * time.Millisecond)
 	a.endSession()
+}
+
+// scheduleClipboardAfterlife restores the clipboard and scrubs the
+// transcript from cliphist after a short delay, using the in-process GTK
+// clipboard again (no wl-copy subprocess).
+func (a *App) scheduleClipboardAfterlife(prev, transcript string) {
+	go func() {
+		time.Sleep(10 * time.Second)
+		_ = runtime.ClipboardSetText(a.ctx, prev)
+		clipboard.DeleteCliphistEntry(transcript)
+	}()
 }
 
 // endSession: hide the bar, drop session state, back to idle. The process

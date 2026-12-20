@@ -151,6 +151,7 @@ So silence gaps never reach the model in the final pass either.
 | **First words wait several seconds on immediate speech** | live window had no quiet frames; p10 of speech × 2.2 exceeded every speech frame, so VAD only fired after a pause lowered the floor | `vad.SpeechThreshold` caps threshold at `MinSpeechPeak` when measured floor is ≤ `MinSpeechPeak`; preserves adaptive threshold for genuine loud floor |
 | **double double / "thing. The wrong things."** | overlap strip compared RAW tail vs LOWERCASED confirmed (capital at edge broke the match) and capped at 4 words (1 s overlap can be 5–6 words) | normalized comparison (`normWord`), cap 12, plural tolerance |
 | **"Thanks for a lot watching" / "staying out"** for "Steno" | Parakeet 0.6b accuracy limit (rare proper nouns, disfluent speech) - not a pipeline bug | future: LLM cleanup profile (DESIGN.md phase 1) with context; hotword support |
+| Destination/tile flicker right before paste, plus brief focus jumps | `wl-copy`/`wl-paste` from wl-clipboard 2.3 maps a transient `io.github.bugaevc.wl-clipboard` toplevel on Hyprland for each clipboard operation | panel uses Wails' in-process GTK clipboard (`ClipboardGetText/SetText`); no wl-clipboard subprocess in the dictation path |
 
 ### Measured evidence (2026-12-17)
 

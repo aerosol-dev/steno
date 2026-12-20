@@ -183,11 +183,14 @@ steno.svg is the icon, bar window rule float+pin+no_focus.
   env first, then keyring account `llm:<profile>`.
 - **Delivery**: clipboard-ONLY (letter-typing retired after a held
   SUPER+SHIFT + synthetic letters fired Hyprland binds = session logout).
-  `wl-copy` → **200ms grace** (`STENO_GRACE_MS` env override) → one uinput
-  ctrl+v chord (terminal classes get ctrl+shift+v) → clipboard restore +
-  cliphist delete after 10s. uinput chord is the only primary transport
-  (compositor `hl.dsp.send_shortcut` and wtype are fallbacks only when
-  uinput fails; running them after uinput pasted twice).
+  In-process Wails/GTK clipboard (`runtime.ClipboardGetText/SetText`, no
+  `wl-copy`/`wl-paste` subprocess: wl-clipboard 2.3 creates a transient
+  Hyprland toplevel that flickers focus/tiling) → **200ms grace**
+  (`STENO_GRACE_MS` env override) → one uinput ctrl+v chord (terminal classes
+  get ctrl+shift+v) → clipboard restore via GTK + cliphist delete after 10s.
+  uinput chord is the only primary transport (compositor
+  `hl.dsp.send_shortcut` and wtype are fallbacks only when uinput fails;
+  running them after uinput pasted twice).
 - **Engine**: in-process parakeet on CPU (Vulkan decodes inside a
   GTK/WebKit process segfault `gtk_main`; the bridge subprocess keeps GPU
   for batch). Model preloaded when the app opens the resident.
@@ -320,7 +323,7 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
 - OS differences behind **build-tag facades**: per-OS files
   (`_linux.go`, `_other.go`): `audio/` (capture: pw-record/parec),
   `paste/` (focused-window queries + focus dispatch), `uinput/` (virtual
-  keyboard + paste chord), `internal/clipboard/` (wl-copy, cliphist,
+  keyboard + paste chord), `internal/clipboard/` (cliphist,
   chord injection), `internal/hotkey/` (Hyprland binds + portal client).
 - `live/` - shared streaming loop (ticks, adaptive VAD, silence gate,
   overlap strip, stable commits, final VAD-segmented decode). Imported by
@@ -660,7 +663,8 @@ and [docs/research/overlay-dictation-architecture.md](docs/research/overlay-dict
   runtime via Hyprland IPC with optional copyable login autostart line,
   `packaging/flatpak` manifest built and verified with org.flatpak.Builder)
   are done. Still Hyprland-only runtime pieces:
-  clipboard (`wl-copy`/`wl-paste`/cliphist), X11 focus/positioning and
+  clipboard (panel uses GTK; `cliphist` scrub only in host),
+  X11 focus/positioning and
   X11 paste chord (`xdotool`), `/dev/uinput` udev rule for non-Flatpak
   installs. Flatpak publication (public source URL, Flathub metadata) and
   AppImage are future work. See `docs/plan-hyprland-ipc.md` and
