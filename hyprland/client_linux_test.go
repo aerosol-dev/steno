@@ -90,7 +90,7 @@ func TestQueries(t *testing.T) {
 		case "j/activewindow":
 			return `{"address":"0xabc","class":"org.example.App","title":"Hi","at":[10,20],"size":[300,200]}`
 		case "j/monitors":
-			return `[{"id":0,"name":"DP-1","x":0,"y":0,"width":1920,"height":1080}]`
+			return `[{"id":0,"name":"DP-1","x":0,"y":0,"width":1920,"height":1080,"scale":1.25,"focused":true}]`
 		case "j/clients":
 			return `[{"address":"0xabc","class":"org.example.App","at":[10,20],"size":[300,200]}]`
 		case "j/version":
@@ -108,7 +108,7 @@ func TestQueries(t *testing.T) {
 		t.Fatalf("ActiveWindow = %+v, err=%v", w, err)
 	}
 	mons, err := c.Monitors(ctx)
-	if err != nil || len(mons) != 1 || mons[0].Width != 1920 || mons[0].Name != "DP-1" {
+	if err != nil || len(mons) != 1 || mons[0].Width != 1920 || mons[0].Name != "DP-1" || !mons[0].Focused || mons[0].Scale != 1.25 {
 		t.Fatalf("Monitors = %+v, err=%v", mons, err)
 	}
 	cls, err := c.Clients(ctx)

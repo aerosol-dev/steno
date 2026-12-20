@@ -31,12 +31,14 @@ type Window struct {
 
 // Monitor is the subset of `j/monitors` fields steno uses.
 type Monitor struct {
-	ID     int    `json:"id"`
-	Name   string `json:"name"`
-	X      int    `json:"x"`
-	Y      int    `json:"y"`
-	Width  int    `json:"width"`
-	Height int    `json:"height"`
+	ID      int     `json:"id"`
+	Name    string  `json:"name"`
+	X       int     `json:"x"`
+	Y       int     `json:"y"`
+	Width   int     `json:"width"`
+	Height  int     `json:"height"`
+	Scale   float64 `json:"scale"`
+	Focused bool    `json:"focused"`
 }
 
 // ClientWindow is the subset of `j/clients` fields steno uses (window

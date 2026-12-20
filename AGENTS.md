@@ -378,7 +378,7 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   Stop & save, Open dashboard, close), thin Wails methods over
   `steno/meetbar` socket.
 - `panel/dashboard/` - the **steno desktop app** (`steno-dashboard`,
-  window title "steno", floating window rule, no fixed size so maximize/fullscreen works): sidebar
+  window title "steno", floating window rule, no fixed size so maximize/fullscreen works; initial size targets 1280x720 clamped to 80% of the focused Hyprland monitor logical size, min 760x520, fallback 960x660 via `window_size.go`): sidebar
   modules = Home (Dictation: resident toggle, hotkey keycaps, "Open
   dictation bar") / History (completed dictations list/search/detail/raw
   toggle/copy/delete, Copy last) / Meetings (saved local meetings:
