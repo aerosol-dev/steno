@@ -512,20 +512,24 @@ int barui_init(int mode) {
     gtk_label_set_xalign(GTK_LABEL(g_phase_label), 0.0f);
     gtk_box_pack_start(GTK_BOX(g_toprow), g_phase_label, FALSE, FALSE, 0);
 
+    GtkWidget *spacer = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+    gtk_widget_set_hexpand(spacer, TRUE);
+    gtk_box_pack_start(GTK_BOX(g_toprow), spacer, TRUE, TRUE, 0);
+
     g_wave = gtk_drawing_area_new();
     gtk_widget_set_size_request(g_wave, 56, 26);
     g_signal_connect(g_wave, "draw", G_CALLBACK(wave_draw_cb), NULL);
-    gtk_box_pack_end(GTK_BOX(g_toprow), g_wave, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(g_toprow), g_wave, FALSE, FALSE, 0);
 
     g_timer = gtk_label_new("0:00");
     css_add_class(g_timer, "timer", TRUE);
-    gtk_box_pack_end(GTK_BOX(g_toprow), g_timer, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(g_toprow), g_timer, FALSE, FALSE, 0);
 
     GtkWidget *quit = gtk_button_new_with_label("✕");
     css_add_class(quit, "quit", TRUE);
     gtk_button_set_relief(GTK_BUTTON(quit), GTK_RELIEF_NONE);
     g_signal_connect(quit, "clicked", G_CALLBACK(close_clicked), NULL);
-    gtk_box_pack_end(GTK_BOX(g_toprow), quit, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(g_toprow), quit, FALSE, FALSE, 0);
 
     GtkWidget *overlay = gtk_overlay_new();
     gtk_box_pack_start(GTK_BOX(g_root), overlay, TRUE, TRUE, 0);
