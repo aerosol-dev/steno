@@ -1,0 +1,651 @@
+#include "barui.h"
+
+#include <gtk/gtk.h>
+#include <gtk-layer-shell.h>
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+extern void goBarUIQuit(void);
+
+enum {
+    BAR_WIDTH = 460,
+    BAR_MIN_HEIGHT = 54,
+    BAR_MAX_HEIGHT = 280,
+    BAR_TOP_ROW = 52,
+    BAR_TEXT_WIDTH = 428,
+};
+
+enum {
+    PHASE_IDLE = 0,
+    PHASE_LOADING,
+    PHASE_RECORDING,
+    PHASE_FINISHING,
+    PHASE_CLEANING,
+    PHASE_DONE,
+    PHASE_ERROR,
+};
+
+enum {
+    POST_PHASE = 1,
+    POST_SNAPSHOT,
+    POST_DONE,
+    POST_FINAL,
+    POST_LEVEL,
+    POST_ELAPSED,
+};
+
+typedef struct {
+    int kind;
+    char *text;
+    char *err;
+    double value;
+    int ivalue;
+} Post;
+
+static GtkWidget *g_window = NULL;
+static GtkWidget *g_root = NULL;
+static GtkWidget *g_toprow = NULL;
+static GtkWidget *g_dot = NULL;
+static GtkWidget *g_phase_label = NULL;
+static GtkWidget *g_wave = NULL;
+static GtkWidget *g_timer = NULL;
+static GtkWidget *g_scroll = NULL;
+static GtkWidget *g_text = NULL;
+static GtkWidget *g_placeholder = NULL;
+static GtkTextBuffer *g_buffer = NULL;
+static GtkTextTag *g_tag_confirmed = NULL;
+static GtkTextTag *g_tag_tail = NULL;
+static GtkTextTag *g_tag_new = NULL;
+static GtkTextTag *g_tag_error = NULL;
+
+static int g_phase = PHASE_IDLE;
+static int g_use_layer = 0;
+static int g_height = BAR_MIN_HEIGHT;
+static int g_elapsed = 0;
+static double g_level = 0.0;
+static double g_bars[8];
+static double g_targets[8];
+static char *g_current_text = NULL;
+static char **g_old_words = NULL;
+static int g_old_word_count = 0;
+static guint g_tick_id = 0;
+static gint64 g_phase_started = 0;
+
+static const char *PHASE_LABELS[] = {
+    "STENO", "LOADING", "STENO", "FINISHING", "CLEANING UP", "DELIVERED", "ERROR",
+};
+
+static void update_placeholder(void);
+static void update_height(void);
+
+static void css_add_class(GtkWidget *w, const char *cls, gboolean on) {
+    if (!w) return;
+    GtkStyleContext *sc = gtk_widget_get_style_context(w);
+    if (on) gtk_style_context_add_class(sc, cls);
+    else gtk_style_context_remove_class(sc, cls);
+}
+
+static void set_phase_state(int ph) {
+    g_phase = ph;
+    g_phase_started = g_get_monotonic_time();
+    if (g_phase_label) gtk_label_set_text(GTK_LABEL(g_phase_label), PHASE_LABELS[ph]);
+    if (g_phase_label) css_add_class(g_phase_label, "rec", ph == PHASE_RECORDING || ph == PHASE_FINISHING || ph == PHASE_CLEANING);
+    if (g_root) css_add_class(g_root, "recording", ph == PHASE_RECORDING);
+    update_placeholder();
+    if (g_wave) gtk_widget_queue_draw(g_wave);
+    if (g_dot) gtk_widget_queue_draw(g_dot);
+}
+
+static void free_old_words(void) {
+    if (g_old_words) {
+        g_strfreev(g_old_words);
+        g_old_words = NULL;
+    }
+    g_old_word_count = 0;
+}
+
+static void set_current_text(const char *text) {
+    g_free(g_current_text);
+    g_current_text = g_strdup(text ? text : "");
+}
+
+static int count_lines_height(const char *text) {
+    if (!text || !*text) return 0;
+    PangoLayout *layout = gtk_widget_create_pango_layout(g_text, text);
+    pango_layout_set_width(layout, BAR_TEXT_WIDTH * PANGO_SCALE);
+    pango_layout_set_wrap(layout, PANGO_WRAP_WORD_CHAR);
+    int w = 0, h = 0;
+    pango_layout_get_pixel_size(layout, &w, &h);
+    g_object_unref(layout);
+    return h;
+}
+
+static void update_placeholder(void) {
+    if (!g_placeholder) return;
+    int empty = (!g_current_text || !*g_current_text);
+    int show = (g_phase == PHASE_RECORDING && empty);
+    if (show) gtk_widget_show(g_placeholder);
+    else gtk_widget_hide(g_placeholder);
+}
+
+static void update_height(void) {
+    if (!g_window) return;
+    int text_h = count_lines_height(g_current_text);
+    if (text_h == 0 && g_phase == PHASE_RECORDING) text_h = 22; /* listening... line */
+    int desired = BAR_TOP_ROW + (text_h > 0 ? text_h + 14 : 2);
+    if (desired < BAR_MIN_HEIGHT) desired = BAR_MIN_HEIGHT;
+    if (desired > BAR_MAX_HEIGHT) desired = BAR_MAX_HEIGHT;
+    if (desired == g_height) return;
+    g_height = desired;
+    gtk_widget_set_size_request(GTK_WIDGET(g_window), BAR_WIDTH, g_height);
+    gtk_window_resize(GTK_WINDOW(g_window), BAR_WIDTH, g_height);
+}
+
+static gboolean scroll_to_bottom_idle(gpointer data) {
+    (void)data;
+    if (!g_scroll) return G_SOURCE_REMOVE;
+    GtkAdjustment *adj = gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(g_scroll));
+    if (!adj) return G_SOURCE_REMOVE;
+    double upper = gtk_adjustment_get_upper(adj);
+    double page = gtk_adjustment_get_page_size(adj);
+    double target = upper - page;
+    if (target < 0) target = 0;
+    gtk_adjustment_set_value(adj, target);
+    return G_SOURCE_REMOVE;
+}
+
+static int split_words(const char *text, char ***out) {
+    char **words = g_new0(char *, 64);
+    int cap = 64, n = 0;
+    const char *p = text ? text : "";
+    while (*p) {
+        while (*p && g_ascii_isspace(*p)) p++;
+        if (!*p) break;
+        const char *start = p;
+        while (*p && !g_ascii_isspace(*p)) p++;
+        if (n >= cap) {
+            cap *= 2;
+            words = g_renew(char *, words, cap);
+        }
+        words[n++] = g_strndup(start, (gsize)(p - start));
+    }
+    *out = words;
+    return n;
+}
+
+static void render_snapshot(const char *snapshot) {
+    if (!g_buffer || !g_text) return;
+
+    GtkAdjustment *adj = gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(g_scroll));
+    gboolean near_bottom = TRUE;
+    if (adj) {
+        double upper = gtk_adjustment_get_upper(adj);
+        double page = gtk_adjustment_get_page_size(adj);
+        double val = gtk_adjustment_get_value(adj);
+        near_bottom = (upper - page - val) < 40.0;
+    }
+
+    char **new_words = NULL;
+    int new_count = split_words(snapshot, &new_words);
+    int pfx = 0;
+    while (pfx < g_old_word_count && pfx < new_count && strcmp(g_old_words[pfx], new_words[pfx]) == 0) pfx++;
+
+    gtk_text_buffer_set_text(g_buffer, "", -1);
+    GtkTextIter end;
+    gtk_text_buffer_get_end_iter(g_buffer, &end);
+    for (int i = 0; i < new_count; i++) {
+        const char *tag = "confirmed";
+        if (i >= pfx) {
+            if (i >= g_old_word_count) tag = "new";
+            else tag = "tail";
+        }
+        gtk_text_buffer_insert_with_tags_by_name(g_buffer, &end, new_words[i], -1, tag, NULL);
+        if (i + 1 < new_count) gtk_text_buffer_insert(g_buffer, &end, " ", -1);
+    }
+
+    free_old_words();
+    g_old_words = new_words;
+    g_old_word_count = new_count;
+    set_current_text(snapshot);
+    update_placeholder();
+    update_height();
+    if (near_bottom) g_idle_add(scroll_to_bottom_idle, NULL);
+}
+
+static void render_done(const char *text, const char *err) {
+    if (!g_buffer) return;
+    free_old_words();
+    gtk_text_buffer_set_text(g_buffer, "", -1);
+    GtkTextIter end;
+    gtk_text_buffer_get_end_iter(g_buffer, &end);
+    const char *body = (err && *err) ? err : (text ? text : "");
+    const char *tag = (err && *err) ? "error" : "confirmed";
+    gtk_text_buffer_insert_with_tags_by_name(g_buffer, &end, body, -1, tag, NULL);
+    set_current_text(body);
+    if (err && *err) set_phase_state(PHASE_ERROR);
+    else set_phase_state(PHASE_DONE);
+    update_placeholder();
+    update_height();
+    g_idle_add(scroll_to_bottom_idle, GINT_TO_POINTER(1));
+}
+
+static void reset_for_recording(void) {
+    free_old_words();
+    gtk_text_buffer_set_text(g_buffer, "", -1);
+    set_current_text("");
+    g_elapsed = 0;
+    if (g_timer) gtk_label_set_text(GTK_LABEL(g_timer), "0:00");
+    update_placeholder();
+    update_height();
+}
+
+static gboolean post_idle(gpointer data) {
+    Post *p = (Post *)data;
+    switch (p->kind) {
+    case POST_PHASE: {
+        const char *ph = p->text ? p->text : "idle";
+        int next = PHASE_IDLE;
+        if (strcmp(ph, "loading") == 0) next = PHASE_LOADING;
+        else if (strcmp(ph, "recording") == 0) next = PHASE_RECORDING;
+        else if (strcmp(ph, "finishing") == 0) next = PHASE_FINISHING;
+        else if (strcmp(ph, "cleaning") == 0) next = PHASE_CLEANING;
+        else if (strcmp(ph, "done") == 0) next = PHASE_DONE;
+        if (next == PHASE_LOADING || next == PHASE_RECORDING) {
+            set_phase_state(next);
+            reset_for_recording();
+        } else if (next == PHASE_IDLE) {
+            set_phase_state(next);
+            reset_for_recording();
+        } else {
+            set_phase_state(next);
+        }
+        break;
+    }
+    case POST_SNAPSHOT:
+        render_snapshot(p->text ? p->text : "");
+        break;
+    case POST_DONE:
+        render_done(p->text, p->err);
+        break;
+    case POST_FINAL:
+        free_old_words();
+        gtk_text_buffer_set_text(g_buffer, "", -1);
+        {
+            GtkTextIter end;
+            gtk_text_buffer_get_end_iter(g_buffer, &end);
+            gtk_text_buffer_insert_with_tags_by_name(g_buffer, &end, p->text ? p->text : "", -1, "confirmed", NULL);
+        }
+        set_current_text(p->text ? p->text : "");
+        update_placeholder();
+        update_height();
+        g_idle_add(scroll_to_bottom_idle, GINT_TO_POINTER(1));
+        break;
+    case POST_LEVEL:
+        g_level = p->value;
+        break;
+    case POST_ELAPSED:
+        g_elapsed = p->ivalue;
+        if (g_timer) {
+            char buf[32];
+            snprintf(buf, sizeof(buf), "%d:%02d", g_elapsed / 60, g_elapsed % 60);
+            gtk_label_set_text(GTK_LABEL(g_timer), buf);
+        }
+        break;
+    }
+    g_free(p->text);
+    g_free(p->err);
+    g_free(p);
+    return G_SOURCE_REMOVE;
+}
+
+static void post_new(int kind, const char *text, const char *err, double value, int ivalue) {
+    Post *p = g_new0(Post, 1);
+    p->kind = kind;
+    p->text = text ? g_strdup(text) : NULL;
+    p->err = err ? g_strdup(err) : NULL;
+    p->value = value;
+    p->ivalue = ivalue;
+    g_idle_add(post_idle, p);
+}
+
+static gboolean dot_draw_cb(GtkWidget *widget, cairo_t *cr, gpointer data) {
+    (void)data;
+    int w = gtk_widget_get_allocated_width(widget);
+    int h = gtk_widget_get_allocated_height(widget);
+    double cx = w / 2.0, cy = h / 2.0, r = 4.0;
+    double alpha = 1.0;
+    double color[3] = {0.75, 0.78, 0.82}; /* dim */
+    gint64 now = g_get_monotonic_time();
+    double pulse = 0.5 + 0.5 * sin((now - g_phase_started) / 300000.0);
+    switch (g_phase) {
+    case PHASE_LOADING:
+        color[0] = 0.847; color[1] = 0.627; color[2] = 0.298;
+        alpha = 0.55 + 0.45 * pulse;
+        break;
+    case PHASE_RECORDING:
+        color[0] = 0.306; color[1] = 0.871; color[2] = 0.639;
+        alpha = 0.55 + 0.45 * pulse;
+        break;
+    case PHASE_FINISHING:
+    case PHASE_CLEANING:
+        color[0] = 0.306; color[1] = 0.871; color[2] = 0.639;
+        alpha = 0.55 + 0.45 * pulse;
+        break;
+    case PHASE_DONE:
+        color[0] = 0.306; color[1] = 0.871; color[2] = 0.639;
+        break;
+    case PHASE_ERROR:
+        color[0] = 0.898; color[1] = 0.282; color[2] = 0.302;
+        break;
+    default:
+        break;
+    }
+    cairo_set_source_rgba(cr, color[0], color[1], color[2], alpha);
+    cairo_arc(cr, cx, cy, r, 0, 2 * G_PI);
+    cairo_fill(cr);
+    return TRUE;
+}
+
+static gboolean wave_draw_cb(GtkWidget *widget, cairo_t *cr, gpointer data) {
+    (void)data;
+    int w = gtk_widget_get_allocated_width(widget);
+    int h = gtk_widget_get_allocated_height(widget);
+    (void)w;
+    double bw = 4.0, gap = 3.0;
+    for (int i = 0; i < 8; i++) {
+        double bh = g_bars[i] * (h - 4.0);
+        if (bh < 3.0) bh = 3.0;
+        double x = i * (bw + gap);
+        double y = (h - bh) / 2.0;
+        double alpha;
+        if (g_phase == PHASE_RECORDING) alpha = 0.35 + g_bars[i] * 0.65;
+        else alpha = 0.28;
+        cairo_set_source_rgba(cr, 0.306, 0.871, 0.639, alpha);
+        cairo_rectangle(cr, x, y, bw, bh);
+        cairo_fill(cr);
+    }
+    return TRUE;
+}
+
+static gboolean tick_cb(gpointer data) {
+    (void)data;
+    gint64 now = g_get_monotonic_time();
+    double t = now / 90000.0;
+    for (int i = 0; i < 8; i++) {
+        if (g_phase == PHASE_RECORDING) {
+            double wiggle = 0.75 + 0.25 * sin(t + i * 1.7);
+            double target = g_level * wiggle;
+            if (target < 0.08) target = 0.08;
+            if (target > 1.0) target = 1.0;
+            g_targets[i] = target;
+            g_bars[i] += (g_targets[i] - g_bars[i]) * 0.35;
+        } else if (g_phase == PHASE_FINISHING || g_phase == PHASE_CLEANING) {
+            g_targets[i] = 0.06;
+            g_bars[i] += (g_targets[i] - g_bars[i]) * 0.08;
+        } else {
+            g_targets[i] = 0.12 + 0.06 * sin(now / 500000.0 + i);
+            g_bars[i] += (g_targets[i] - g_bars[i]) * 0.08;
+        }
+    }
+    if (g_wave) gtk_widget_queue_draw(g_wave);
+    if (g_dot) gtk_widget_queue_draw(g_dot);
+    return G_SOURCE_CONTINUE;
+}
+
+static gboolean show_idle(gpointer data) {
+    (void)data;
+    if (!g_window) return G_SOURCE_REMOVE;
+    gtk_widget_show_all(g_window);
+    update_placeholder();
+    update_height();
+    return G_SOURCE_REMOVE;
+}
+
+static gboolean hide_idle(gpointer data) {
+    (void)data;
+    if (g_window) gtk_widget_hide(g_window);
+    return G_SOURCE_REMOVE;
+}
+
+static gboolean quit_idle(gpointer data) {
+    (void)data;
+    gtk_main_quit();
+    return G_SOURCE_REMOVE;
+}
+
+static void close_clicked(GtkButton *button, gpointer data) {
+    (void)button;
+    (void)data;
+    goBarUIQuit();
+}
+
+static void add_css(void) {
+    GtkCssProvider *css = gtk_css_provider_new();
+    const char *style =
+        "window { background-color: #0d0f13; color: #e8e9ee; font-family: Inter, system-ui, sans-serif; }\n"
+        ".bar { background-color: #0d0f13; border: 1px solid rgba(255,255,255,0.09); border-radius: 14px; }\n"
+        ".bar.recording { background-color: #101412; border-color: rgba(78,222,163,0.40); }\n"
+        ".toprow { min-height: 52px; padding: 0 10px 0 14px; }\n"
+        ".phase { font-size: 10px; font-weight: 600; color: rgba(190,199,210,0.55); }\n"
+        ".phase.rec { color: #4edea3; }\n"
+        ".timer { font-size: 11px; color: rgba(190,199,210,0.55); }\n"
+        "button.quit { background-color: transparent; border: none; color: rgba(190,199,210,0.55); padding: 5px 7px; border-radius: 7px; }\n"
+        "button.quit:hover { color: #e8e9ee; background-color: rgba(255,255,255,0.08); }\n"
+        "textview, textview text { background-color: transparent; color: #e8e9ee; font-size: 12.5px; }\n"
+        ".placeholder { color: rgba(190,199,210,0.55); font-style: italic; font-size: 12.5px; }\n"
+        "scrollbar { background-color: transparent; }\n";
+    gtk_css_provider_load_from_data(css, style, -1, NULL);
+    gtk_style_context_add_provider_for_screen(gdk_screen_get_default(),
+        GTK_STYLE_PROVIDER(css), GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
+    g_object_unref(css);
+}
+
+int barui_init(int mode) {
+    if (!gtk_init_check(NULL, NULL)) {
+        fprintf(stderr, "barui: gtk_init_check failed (no display?)\n");
+        return 2;
+    }
+    int supported = gtk_layer_is_supported() ? 1 : 0;
+    g_use_layer = 0;
+    if (mode == 1) {
+        if (!supported) {
+            fprintf(stderr, "barui: layer-shell requested but this display does not support zwlr_layer_shell_v1\n");
+            return 2;
+        }
+        g_use_layer = 1;
+    } else if (mode == 0) {
+        g_use_layer = supported;
+    }
+    printf("barui: starting mode=%s supported=%d protocol=%u\n",
+        g_use_layer ? "layer" : "plain", supported,
+        supported ? gtk_layer_get_protocol_version() : 0);
+    fflush(stdout);
+
+    add_css();
+    g_window = gtk_window_new(GTK_WINDOW_TOPLEVEL);
+    gtk_window_set_title(GTK_WINDOW(g_window), "steno-live");
+    gtk_window_set_default_size(GTK_WINDOW(g_window), BAR_WIDTH, BAR_MIN_HEIGHT);
+    gtk_window_set_decorated(GTK_WINDOW(g_window), FALSE);
+    gtk_window_set_accept_focus(GTK_WINDOW(g_window), FALSE);
+    gtk_window_set_focus_on_map(GTK_WINDOW(g_window), FALSE);
+    gtk_window_set_keep_above(GTK_WINDOW(g_window), TRUE);
+
+    if (g_use_layer) {
+        gtk_layer_init_for_window(GTK_WINDOW(g_window));
+        gtk_layer_set_namespace(GTK_WINDOW(g_window), "steno");
+        gtk_layer_set_layer(GTK_WINDOW(g_window), GTK_LAYER_SHELL_LAYER_OVERLAY);
+        gtk_layer_set_anchor(GTK_WINDOW(g_window), GTK_LAYER_SHELL_EDGE_TOP, TRUE);
+        gtk_layer_set_margin(GTK_WINDOW(g_window), GTK_LAYER_SHELL_EDGE_TOP, 10);
+        gtk_layer_set_keyboard_mode(GTK_WINDOW(g_window), GTK_LAYER_SHELL_KEYBOARD_MODE_NONE);
+        gtk_layer_set_exclusive_zone(GTK_WINDOW(g_window), 0);
+    } else {
+        int w = 1920;
+        GdkDisplay *display = gdk_display_get_default();
+        if (display) {
+            GdkMonitor *mon = gdk_display_get_primary_monitor(display);
+            if (mon) {
+                GdkRectangle geom;
+                gdk_monitor_get_geometry(mon, &geom);
+                if (geom.width > 0) w = geom.width;
+            }
+        }
+        gtk_window_move(GTK_WINDOW(g_window), (w - BAR_WIDTH) / 2, 10);
+    }
+
+    g_root = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+    css_add_class(g_root, "bar", TRUE);
+    gtk_container_add(GTK_CONTAINER(g_window), g_root);
+
+    g_toprow = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 11);
+    css_add_class(g_toprow, "toprow", TRUE);
+    gtk_box_pack_start(GTK_BOX(g_root), g_toprow, FALSE, FALSE, 0);
+
+    g_dot = gtk_drawing_area_new();
+    gtk_widget_set_size_request(g_dot, 10, 10);
+    g_signal_connect(g_dot, "draw", G_CALLBACK(dot_draw_cb), NULL);
+    gtk_box_pack_start(GTK_BOX(g_toprow), g_dot, FALSE, FALSE, 0);
+
+    g_phase_label = gtk_label_new("STENO");
+    css_add_class(g_phase_label, "phase", TRUE);
+    gtk_label_set_xalign(GTK_LABEL(g_phase_label), 0.0f);
+    gtk_box_pack_start(GTK_BOX(g_toprow), g_phase_label, FALSE, FALSE, 0);
+
+    g_wave = gtk_drawing_area_new();
+    gtk_widget_set_size_request(g_wave, 56, 26);
+    g_signal_connect(g_wave, "draw", G_CALLBACK(wave_draw_cb), NULL);
+    gtk_box_pack_end(GTK_BOX(g_toprow), g_wave, FALSE, FALSE, 0);
+
+    g_timer = gtk_label_new("0:00");
+    css_add_class(g_timer, "timer", TRUE);
+    gtk_box_pack_end(GTK_BOX(g_toprow), g_timer, FALSE, FALSE, 0);
+
+    GtkWidget *quit = gtk_button_new_with_label("✕");
+    css_add_class(quit, "quit", TRUE);
+    gtk_button_set_relief(GTK_BUTTON(quit), GTK_RELIEF_NONE);
+    g_signal_connect(quit, "clicked", G_CALLBACK(close_clicked), NULL);
+    gtk_box_pack_end(GTK_BOX(g_toprow), quit, FALSE, FALSE, 0);
+
+    GtkWidget *overlay = gtk_overlay_new();
+    gtk_box_pack_start(GTK_BOX(g_root), overlay, TRUE, TRUE, 0);
+
+    g_scroll = gtk_scrolled_window_new(NULL, NULL);
+    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(g_scroll), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
+    gtk_scrolled_window_set_overlay_scrolling(GTK_SCROLLED_WINDOW(g_scroll), TRUE);
+    gtk_container_add(GTK_CONTAINER(overlay), g_scroll);
+
+    g_text = gtk_text_view_new();
+    gtk_text_view_set_editable(GTK_TEXT_VIEW(g_text), FALSE);
+    gtk_text_view_set_cursor_visible(GTK_TEXT_VIEW(g_text), FALSE);
+    gtk_text_view_set_wrap_mode(GTK_TEXT_VIEW(g_text), GTK_WRAP_WORD_CHAR);
+    gtk_text_view_set_left_margin(GTK_TEXT_VIEW(g_text), 16);
+    gtk_text_view_set_right_margin(GTK_TEXT_VIEW(g_text), 16);
+    gtk_text_view_set_top_margin(GTK_TEXT_VIEW(g_text), 2);
+    gtk_text_view_set_bottom_margin(GTK_TEXT_VIEW(g_text), 12);
+    gtk_widget_set_can_focus(GTK_WIDGET(g_text), FALSE);
+    gtk_container_add(GTK_CONTAINER(g_scroll), g_text);
+    g_buffer = gtk_text_view_get_buffer(GTK_TEXT_VIEW(g_text));
+    g_tag_confirmed = gtk_text_buffer_create_tag(g_buffer, "confirmed", "foreground", "#e8e9ee", NULL);
+    g_tag_tail = gtk_text_buffer_create_tag(g_buffer, "tail", "foreground", "#9ba3b0", "style", PANGO_STYLE_ITALIC, NULL);
+    g_tag_new = gtk_text_buffer_create_tag(g_buffer, "new", "foreground", "#4edea3", NULL);
+    g_tag_error = gtk_text_buffer_create_tag(g_buffer, "error", "foreground", "#e5484d", NULL);
+    (void)g_tag_confirmed; (void)g_tag_tail; (void)g_tag_new; (void)g_tag_error;
+
+    g_placeholder = gtk_label_new("listening…");
+    css_add_class(g_placeholder, "placeholder", TRUE);
+    gtk_widget_set_halign(g_placeholder, GTK_ALIGN_START);
+    gtk_widget_set_valign(g_placeholder, GTK_ALIGN_START);
+    gtk_widget_set_margin_start(g_placeholder, 16);
+    gtk_widget_set_margin_top(g_placeholder, 2);
+    gtk_overlay_add_overlay(GTK_OVERLAY(overlay), g_placeholder);
+    gtk_widget_set_no_show_all(g_placeholder, TRUE);
+    gtk_widget_hide(g_placeholder);
+
+    for (int i = 0; i < 8; i++) { g_bars[i] = 0.12; g_targets[i] = 0.12; }
+    set_phase_state(PHASE_IDLE);
+    gtk_widget_set_size_request(GTK_WIDGET(g_window), BAR_WIDTH, BAR_MIN_HEIGHT);
+    g_tick_id = g_timeout_add(30, tick_cb, NULL);
+    return 0;
+}
+
+void barui_run(void) {
+    gtk_main();
+    if (g_tick_id) {
+        g_source_remove(g_tick_id);
+        g_tick_id = 0;
+    }
+}
+
+void barui_show(void) { g_idle_add(show_idle, NULL); }
+void barui_hide(void) { g_idle_add(hide_idle, NULL); }
+void barui_exit(void) { g_idle_add(quit_idle, NULL); }
+
+void barui_post_phase(const char *phase) { post_new(POST_PHASE, phase, NULL, 0, 0); }
+void barui_post_snapshot(const char *text) { post_new(POST_SNAPSHOT, text, NULL, 0, 0); }
+void barui_post_done(const char *text, const char *err) { post_new(POST_DONE, text, err, 0, 0); }
+void barui_post_final(const char *text) { post_new(POST_FINAL, text, NULL, 0, 0); }
+void barui_post_level(double level) { post_new(POST_LEVEL, NULL, NULL, level, 0); }
+void barui_post_elapsed(int seconds) { post_new(POST_ELAPSED, NULL, NULL, 0, seconds); }
+
+typedef struct {
+    GMutex mu;
+    GCond cond;
+    gboolean done;
+    gboolean is_set;
+    const char *input;
+    char *result;
+} ClipReq;
+
+static gboolean clip_idle_cb(gpointer data) {
+    ClipReq *req = (ClipReq *)data;
+    GtkClipboard *cb = gtk_clipboard_get(GDK_SELECTION_CLIPBOARD);
+    if (req->is_set) {
+        gtk_clipboard_set_text(cb, req->input, -1);
+        gtk_clipboard_set_text(gtk_clipboard_get(GDK_SELECTION_PRIMARY), req->input, -1);
+    } else {
+        req->result = gtk_clipboard_wait_for_text(cb);
+    }
+    g_mutex_lock(&req->mu);
+    req->done = TRUE;
+    g_cond_signal(&req->cond);
+    g_mutex_unlock(&req->mu);
+    return G_SOURCE_REMOVE;
+}
+
+static void clip_wait(ClipReq *req) {
+    g_mutex_lock(&req->mu);
+    while (!req->done) g_cond_wait(&req->cond, &req->mu);
+    g_mutex_unlock(&req->mu);
+}
+
+char *barui_clipboard_get(void) {
+    ClipReq req;
+    g_mutex_init(&req.mu);
+    g_cond_init(&req.cond);
+    req.done = FALSE;
+    req.is_set = FALSE;
+    req.input = NULL;
+    req.result = NULL;
+    g_idle_add(clip_idle_cb, &req);
+    clip_wait(&req);
+    g_mutex_clear(&req.mu);
+    g_cond_clear(&req.cond);
+    return req.result;
+}
+
+void barui_clipboard_set(const char *text) {
+    ClipReq req;
+    g_mutex_init(&req.mu);
+    g_cond_init(&req.cond);
+    req.done = FALSE;
+    req.is_set = TRUE;
+    req.input = text;
+    req.result = NULL;
+    g_idle_add(clip_idle_cb, &req);
+    clip_wait(&req);
+    g_mutex_clear(&req.mu);
+    g_cond_clear(&req.cond);
+}
+
+void barui_free(void *p) { g_free(p); }
