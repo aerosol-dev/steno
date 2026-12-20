@@ -2,6 +2,13 @@
 
 Versioning uses `0.MINOR.PATCH-beta.N`. Feature milestones bump `MINOR`, bug fixes and small polish bump `PATCH`. `N` increments when re-cutting the same version. Releases before `0.6.1-beta.1` are renamed to match this scheme.
 
+## v0.7.1-beta.1 - X11 drag fix (2026-12-20)
+
+### Movable dictation bar
+
+- Set the X11 WM class to `steno-live` so the fallback window matches the Hyprland float/pin rule and stays a floating bar on XWayland.
+- Added X11 focus tracking and handback after dragging so the destination window keeps keyboard focus on the plain X11 fallback.
+
 ## v0.7.0-beta.1 - Movable dictation bar (2026-12-20)
 
 ### Movable dictation bar
