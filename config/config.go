@@ -3,7 +3,10 @@
 // Precedence (lowest → highest):
 //  1. built-in defaults
 //  2. ~/.config/steno/config.json (or --config path)
-//  3. environment overrides (STENO__DEBUG=1 style, added in a later step)
+//  3. environment overrides (STENO__SECTION__KEY, e.g. STENO__CLEANUP__ENABLED=1)
+//
+// Removed legacy keys (daemon, asr.deliver, asr.overlay) are ignored on load
+// and omitted on the next save.
 //
 // Secrets are deliberately NOT a config-file concern: the config stores
 // references (e.g. keyring entry names), and resolution happens at use time
@@ -15,7 +18,10 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
+	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -62,6 +68,10 @@ type DeliveryConfig struct {
 // Config is steno's whole configuration. Every field needs a default so a
 // missing config file still yields a working Load().
 type Config struct {
+	// Schema is an optional editor hint ($schema) for config.json; it is
+	// preserved across saves and does not affect runtime behavior.
+	Schema string `json:"$schema,omitempty"`
+
 	Debug bool `json:"debug"`
 
 	// ModelPath is the whisper.cpp model path (whispercpp engine). The
@@ -281,25 +291,140 @@ func Load(path string) (*Config, error) {
 	}
 
 	raw, err := os.ReadFile(path)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return cfg, nil
-		}
+	if err != nil && !os.IsNotExist(err) {
 		return nil, fmt.Errorf("read config: %w", err)
 	}
-
-	// Decoder over a file is preferred to Unmarshal for streaming and for
-	// later adding DisallowUnknownFields (a strictness option we may turn on
-	// with the schema work - typos like "hotkeyy" would fail loudly).
-	dec := json.NewDecoder(strings.NewReader(string(raw)))
-	if err := dec.Decode(cfg); err != nil {
-		return nil, fmt.Errorf("parse config %s: %w", path, err)
+	if err == nil {
+		// Decoder over a file is preferred to Unmarshal for streaming and
+		// future strictness options. Unknown historical keys are ignored.
+		dec := json.NewDecoder(strings.NewReader(string(raw)))
+		if err := dec.Decode(cfg); err != nil {
+			return nil, fmt.Errorf("parse config %s: %w", path, err)
+		}
 	}
 
+	if err := applyEnvOverrides(cfg); err != nil {
+		return nil, fmt.Errorf("config env override: %w", err)
+	}
 	if err := cfg.Validate(); err != nil {
 		return nil, fmt.Errorf("invalid config %s: %w", path, err)
 	}
 	return cfg, nil
+}
+
+// applyEnvOverrides applies STENO__SECTION__KEY (or STENO__KEY for a
+// top-level scalar) environment variables onto cfg. Paths match JSON field
+// names case-insensitively. Unknown paths, array fields and malformed scalar
+// values fail loudly instead of silently doing nothing.
+func applyEnvOverrides(cfg *Config) error {
+	var keys []string
+	for _, entry := range os.Environ() {
+		name, _, ok := strings.Cut(entry, "=")
+		if !ok || !strings.HasPrefix(name, "STENO__") {
+			continue
+		}
+		keys = append(keys, name)
+	}
+	sort.Strings(keys)
+	for _, name := range keys {
+		raw := os.Getenv(name)
+		path := strings.ToLower(strings.TrimPrefix(name, "STENO__"))
+		if path == "" {
+			return fmt.Errorf("%s: empty config path", name)
+		}
+		segments := strings.Split(path, "__")
+		value := reflect.ValueOf(cfg).Elem()
+		fieldPath := make([]string, 0, len(segments))
+		for i, segment := range segments {
+			if segment == "" {
+				return fmt.Errorf("%s: empty config path segment", name)
+			}
+			if value.Kind() != reflect.Struct {
+				return fmt.Errorf("%s: %s is not a nested config object", name, strings.Join(fieldPath, "."))
+			}
+			field, ok := fieldByJSONName(value.Type(), segment)
+			if !ok {
+				return fmt.Errorf("%s: unknown config field %q", name, strings.Join(append(fieldPath, segment), "."))
+			}
+			fieldPath = append(fieldPath, segment)
+			value = value.FieldByIndex(field.Index)
+			if field.Type.Kind() == reflect.Struct && i < len(segments)-1 {
+				continue
+			}
+			if i < len(segments)-1 {
+				return fmt.Errorf("%s: %s is not a nested config object", name, strings.Join(fieldPath, "."))
+			}
+			if field.Type.Kind() == reflect.Struct || field.Type.Kind() == reflect.Slice || field.Type.Kind() == reflect.Array || field.Type.Kind() == reflect.Map {
+				return fmt.Errorf("%s: %s does not support environment overrides", name, strings.Join(fieldPath, "."))
+			}
+			if err := setEnvScalar(value, raw); err != nil {
+				return fmt.Errorf("%s: %w", name, err)
+			}
+		}
+	}
+	return nil
+}
+
+func fieldByJSONName(t reflect.Type, name string) (reflect.StructField, bool) {
+	for i := 0; i < t.NumField(); i++ {
+		field := t.Field(i)
+		tag := field.Tag.Get("json")
+		if tag == "" || tag == "-" {
+			continue
+		}
+		jsonName, _, _ := strings.Cut(tag, ",")
+		if strings.EqualFold(jsonName, name) {
+			return field, true
+		}
+	}
+	return reflect.StructField{}, false
+}
+
+func setEnvScalar(v reflect.Value, raw string) error {
+	switch v.Kind() {
+	case reflect.String:
+		v.SetString(raw)
+		return nil
+	case reflect.Bool:
+		b, err := strconv.ParseBool(raw)
+		if err != nil {
+			return fmt.Errorf("expected boolean, got %q", raw)
+		}
+		v.SetBool(b)
+		return nil
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		n, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil {
+			return fmt.Errorf("expected integer, got %q", raw)
+		}
+		if v.OverflowInt(n) {
+			return fmt.Errorf("integer %q out of range", raw)
+		}
+		v.SetInt(n)
+		return nil
+	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
+		n, err := strconv.ParseUint(raw, 10, 64)
+		if err != nil {
+			return fmt.Errorf("expected unsigned integer, got %q", raw)
+		}
+		if v.OverflowUint(n) {
+			return fmt.Errorf("integer %q out of range", raw)
+		}
+		v.SetUint(n)
+		return nil
+	case reflect.Float32, reflect.Float64:
+		f, err := strconv.ParseFloat(raw, 64)
+		if err != nil {
+			return fmt.Errorf("expected number, got %q", raw)
+		}
+		if v.OverflowFloat(f) {
+			return fmt.Errorf("number %q out of range", raw)
+		}
+		v.SetFloat(f)
+		return nil
+	default:
+		return fmt.Errorf("unsupported field type %s", v.Kind())
+	}
 }
 
 // Validate enforces invariants beyond types. Called after every load path.

@@ -78,7 +78,17 @@ make build panel dashboard   # rebuild all binaries into bin/
 ## Config - `~/.config/steno/config.json`
 
 Editable from the steno app's Settings page, or by hand (hand edits are
-honored on the next load).
+honored on the next load). The schema is at
+[`config/config.schema.json`](config/config.schema.json); add `"$schema"`
+to `config.json` for editor completion.
+
+Precedence is built-in defaults, then `~/.config/steno/config.json`, then
+`STENO__SECTION__KEY` environment overrides (for example
+`STENO__CLEANUP__ENABLED=1`, `STENO__DELIVERY__GRACE_MS=150`,
+`STENO__ASR__DEVICE=cpu`). Nested scalar fields use their JSON names; unknown
+fields, array overrides and malformed values fail on load. Removed legacy
+keys `daemon`, `asr.deliver` and `asr.overlay` are ignored and dropped on the
+next save.
 
 ```json
 {

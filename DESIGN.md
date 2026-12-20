@@ -68,13 +68,13 @@ Rules inherited from researched standards:
 - **cgo exists only in `sys/`**, quarantined; engines and everything above call
   bindings only. Pure client/tool builds: `CGO_ENABLED=0`.
 - **Root package holds interfaces only.**
-- **Config**: single JSON file + shipped JSON Schema (draft 2020-12), with a CI
-  test keeping schema and structs in lockstep. Models in
-  `$XDG_DATA_HOME/steno/`, runtime artifacts in `$XDG_RUNTIME_DIR/steno/`,
-  config in `~/.config/steno/config.json` (`$schema` key for IDE completion).
-  Env overrides nested as `STENO__SECTION__KEY`. Secrets (LLM keys, ingest
-  token) resolve from the OS keyring; the config file holds references, not
-  values.
+- **Config**: single JSON file + shipped JSON Schema (draft 2020-12) at
+  `config/config.schema.json`, with a reflection test keeping schema and structs
+  in lockstep. Models in `$XDG_DATA_HOME/steno/`, runtime artifacts in
+  `$XDG_RUNTIME_DIR/steno/`, config in `~/.config/steno/config.json`
+  (`$schema` key for IDE completion). Precedence: defaults, file, then nested
+  scalar `STENO__SECTION__KEY` env overrides. Secrets (LLM keys, ingest token)
+  resolve from the OS keyring; the config file holds references, not values.
 - **Logging**: `slog` → stderr, systemd user unit captures to journald.
   `--debug` flag. No emojis in logs.
 - **Testing**: fake `Transcriber`/`Engine` behind the interfaces; committed

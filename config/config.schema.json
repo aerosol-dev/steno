@@ -1,0 +1,123 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://steno.local/config.schema.json",
+  "title": "steno configuration",
+  "description": "Local-first steno configuration. Missing fields use built-in defaults; environment overrides use STENO__SECTION__KEY and take highest precedence.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "Optional editor schema reference for this config.json."
+    },
+    "debug": {
+      "type": "boolean",
+      "default": false
+    },
+    "model_path": {
+      "type": "string",
+      "description": "Whisper.cpp model path (whispercpp engine); dictation uses asr.parakeet_model_path."
+    },
+    "hotkey": {
+      "type": "string",
+      "description": "Compositor-facing dictation shortcut, for example SUPER + SHIFT + D."
+    },
+    "sample_rate": {
+      "type": "integer",
+      "const": 16000,
+      "description": "Fixed at 16000 Hz in v1."
+    },
+    "language": {
+      "type": "string",
+      "default": "en"
+    },
+    "llm": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/LLMProfile" },
+      "description": "Named OpenAI-compatible profiles. API keys are not stored here; use the OS keyring or key_env."
+    },
+    "cleanup": { "$ref": "#/$defs/CleanupConfig" },
+    "engine": { "$ref": "#/$defs/EngineConfig" },
+    "asr": { "$ref": "#/$defs/AsrConfig" },
+    "meetings": { "$ref": "#/$defs/MeetingsConfig" },
+    "history": { "$ref": "#/$defs/HistoryConfig" },
+    "delivery": { "$ref": "#/$defs/DeliveryConfig" }
+  },
+  "$defs": {
+    "LLMProfile": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string" },
+        "url": { "type": "string" },
+        "model": { "type": "string" },
+        "key_env": { "type": "string", "description": "Optional environment variable holding the API key." }
+      }
+    },
+    "CleanupConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean", "default": false },
+        "profile": { "type": "string", "default": "cleanup" },
+        "style": { "type": "string", "enum": ["professional", "natural"], "default": "professional" }
+      }
+    },
+    "EngineConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "command": { "type": "string", "description": "Batch CLI engine command containing the {{.file}} placeholder." }
+      }
+    },
+    "AsrConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": { "type": "string", "enum": ["local", "cloud"], "default": "local" },
+        "dictation": { "type": "string", "enum": ["parakeet", "whispercpp", "cloud"], "default": "parakeet" },
+        "meetings": { "type": "string", "enum": ["parakeet", "whispercpp", "cloud"], "default": "parakeet" },
+        "device": { "type": "string", "enum": ["auto", "gpu", "cpu"], "default": "auto" },
+        "dictation_device": { "type": "string", "enum": ["", "auto", "gpu", "cpu"] },
+        "meetings_device": { "type": "string", "enum": ["", "auto", "gpu", "cpu"] },
+        "parakeet_model_path": { "type": "string" },
+        "vad_sensitivity": { "type": "number", "minimum": 1, "maximum": 6, "default": 2.2 }
+      }
+    },
+    "MeetingsConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "microphone_device": { "type": "string" },
+        "system_audio_device": { "type": "string" },
+        "mic_muted_by_default": { "type": "boolean", "default": false },
+        "auto_detect": { "type": "boolean", "default": false },
+        "live_preview_ms": {
+          "type": "integer",
+          "default": 0,
+          "description": "0 means auto (1000 ms GPU or 2000 ms CPU).",
+          "oneOf": [
+            { "const": 0 },
+            { "minimum": 500, "maximum": 10000 }
+          ]
+        },
+        "cleanup_enabled": { "type": "boolean", "default": false },
+        "notes_enabled": { "type": "boolean", "default": false }
+      }
+    },
+    "HistoryConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": { "type": "string", "enum": ["off", "local", "cloud"], "default": "local" }
+      }
+    },
+    "DeliveryConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "grace_ms": { "type": "integer", "minimum": 0, "maximum": 2000, "default": 200 }
+      }
+    }
+  }
+}

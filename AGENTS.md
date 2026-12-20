@@ -257,9 +257,13 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
 
 - **File**: `~/.config/steno/config.json` - package `steno/config`
   (`config/`, moved out of `internal/` so the panel/settings apps can
-  import it; `Load`, `Save`, `Validate`): Defaults → file overlay; a
-  **missing file is fine** (defaults apply), a **malformed file is an
-  error** (typos must not silently no-op).
+  import it; `Load`, `Save`, `Validate`): Defaults → file overlay →
+  `STENO__SECTION__KEY` scalar env overrides (case-insensitive JSON names,
+  unknown fields/array overrides/malformed values fail). A **missing file is
+  fine** (defaults apply), a **malformed file is an error** (typos must not
+  silently no-op). Schema is `config/config.schema.json`; `config.schema_test.go`
+  reflects the Go structs and fails on drift. `Config.Schema` (`$schema`)
+  is preserved for IDE completion.
   `Validate()` enforces invariants (engine command needs `{{.file}}`,
   asr.mode local|cloud, engines parakeet|whispercpp|cloud, sample_rate
   16000, delivery.grace_ms 0-2000, asr.vad_sensitivity 1-6, LLM profile
@@ -317,10 +321,11 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   at startup for parakeet model path + language, per finalize for
   cleanup and grace, per session for VAD sensitivity. `-model` and
   `-language` flags override config.
-- **Not built yet**: DESIGN.md asks for a shipped JSON Schema + CI sync
-  test (config structs ↔ schema) - no schema file or sync test exists in
-  this repo yet. Env override nesting `STENO__SECTION__KEY` is also not
-  wired in `config.go` (comment says "added in a later step").
+- **Config contract**: shipped `config/config.schema.json` (draft 2020-12)
+  and reflection sync test (`config/schema_test.go`) are in place; nested
+  `STENO__SECTION__KEY` env overrides are wired in `config.Load`
+  (`config/env_test.go`). Removed legacy keys remain ignored on load and
+  dropped on save.
 - **Secrets** (LLM keys, ingest token) resolve from the OS keyring
   (`steno/secrets`) / env (`key_env`); never write secret values into
   config or logs. Linux keyring = gnome-keyring via `secret-tool`.
@@ -705,7 +710,5 @@ and [docs/research/overlay-dictation-architecture.md](docs/research/overlay-dict
   table.
 - Layer-shell overlay remains a future roadmap idea (`#9`, standalone GTK
   overlay, no Wails); the unused Wails binding was removed in `#14`.
-- Config JSON Schema + sync test (DESIGN.md requirement, not built yet).
-  `STENO__SECTION__KEY` env overrides not wired.
 - Meetings (phase 2): dual capture, channel labels, SQLite store, Ingest
   v2 queue; recorder v1 untouched until acceptance.
