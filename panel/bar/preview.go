@@ -6,6 +6,22 @@ import (
 	"time"
 )
 
+var previewWords = []string{
+	"So", "in", "the", "overlay", "you", "should", "see", "your", "words",
+	"appear", "live",
+}
+
+// previewSnapshots returns clean progressive prefixes for the scripted
+// preview. No overlapping rolling tail is re-emitted: every snapshot only
+// adds new words, matching a real live-preview snapshot string.
+func previewSnapshots() []string {
+	out := make([]string, 0, len(previewWords))
+	for i := range previewWords {
+		out = append(out, strings.Join(previewWords[:i+1], " "))
+	}
+	return out
+}
+
 // Preview replays a scripted fake session for design review; it never
 // touches capture or the engine.
 func (c *Controller) Preview() {
@@ -14,30 +30,18 @@ func (c *Controller) Preview() {
 	time.Sleep(700 * time.Millisecond)
 	emit("state", map[string]string{"phase": "recording"})
 
-	sentence := []string{"so", "so in", "so in the", "so in the overlay",
-		"so in the overlay you", "so in the overlay you should",
-		"so in the overlay you should see", "so in the overlay you should see your",
-		"so in the overlay you should see your words", "so in the overlay you should see your words appear",
-		"so in the overlay you should see your words appear live."}
-
-	confirmed := ""
-	for i := range sentence {
-		partial := strings.Join(sentence[max(0, i-2):i+1], " ")
-		emit("live", map[string]string{"confirmed": confirmed, "partial": partial})
+	snapshots := previewSnapshots()
+	for _, snapshot := range snapshots {
+		emit("live", snapshot)
 		emit("wave", fakeBars())
 		time.Sleep(650 * time.Millisecond)
-		if i%3 == 2 {
-			confirmed = strings.Join(sentence[:i+1], " ")
-			emit("live", map[string]string{"confirmed": confirmed, "partial": ""})
-		}
 	}
-	emit("live", map[string]string{"confirmed": strings.Join(sentence, " "), "partial": ""})
 	emit("state", map[string]string{"phase": "finishing"})
 	emit("wave", flatBars())
 	time.Sleep(1400 * time.Millisecond)
 	emit("state", map[string]string{"phase": "done"})
 	emit("final", map[string]any{
-		"text":   strings.Join(sentence, " "),
+		"text":   strings.Join(previewWords, " "),
 		"pasted": true,
 	})
 	select {}

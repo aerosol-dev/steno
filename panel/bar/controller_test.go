@@ -351,3 +351,24 @@ func TestControllerEmptyTranscriptNotifiesAndDoesNotPaste(t *testing.T) {
 		t.Fatalf("notifications = %#v", notifies)
 	}
 }
+
+func TestPreviewSnapshotsAreCleanPrefixes(t *testing.T) {
+	snaps := previewSnapshots()
+	if len(snaps) == 0 {
+		t.Fatal("no preview snapshots")
+	}
+	prev := 0
+	for _, snap := range snaps {
+		words := strings.Fields(snap)
+		if len(words) <= prev {
+			t.Fatalf("snapshot did not grow: %q", snap)
+		}
+		prev = len(words)
+		if strings.Contains(snap, "so so") || strings.Contains(snap, "the the") {
+			t.Fatalf("preview snapshot repeated words: %q", snap)
+		}
+	}
+	if snaps[len(snaps)-1] != strings.Join(previewWords, " ") {
+		t.Fatalf("final preview snapshot = %q", snaps[len(snaps)-1])
+	}
+}
