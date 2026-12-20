@@ -30,11 +30,32 @@ Every binary embeds `git describe --tags --always --dirty` + UTC build time
 (via ldflags). Verify what you're running:
 
 ```bash
-./bin/steno version        # → steno v0.0.5-beta.1 (built …)
+./bin/steno version        # → steno v0.6.1-beta.1 (built …)
 ```
 
 The resident bar logs session stages to `/run/user/1000/steno/live.log`
 (or the Flatpak runtime path) - `./bin/steno version` identifies the binary.
+
+## Release versioning
+
+Versions follow `0.MINOR.PATCH-beta.N` while steno is in beta.
+
+- **Minor** (`0.7.0-beta.1`): a feature milestone, meaning a planned batch of
+  new user-facing capability or a platform milestone. This release line
+  bumped from `0.5.0` to `0.6.0` for the native GTK dictation bar, Dictation
+  History, meeting summaries and Linux portability groundwork.
+- **Patch** (`0.6.1-beta.1`): bug fixes, crash fixes, regressions, small UI
+  polish, performance fixes or dependency safety updates that do not add a
+  new feature. Batch several small fixes into one patch release instead of
+  cutting a release for every fix.
+- **Beta number** (`-beta.N`): increments only when re-cutting the same
+  version, for example a corrected packaging bundle or metadata refresh.
+  Reset it to `beta.1` when the minor or patch changes.
+- **No release**: docs-only changes, tests, CI, refactors with no user-visible
+  effect and work folded into the next feature milestone.
+- **Major** (`1.0.0`): reserve for the first stable release once the core
+  Linux/Hyprland experience is feature complete and verified. Pre-1.0
+  breaking changes ride the next minor.
 
 ## Churn checklist (after code changes)
 

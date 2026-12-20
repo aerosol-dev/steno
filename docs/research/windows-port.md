@@ -4,7 +4,7 @@ Status: research notes and plan (2026-12-18). No Windows build is shipped.
 Update: Phase 0 replaced `hyprctl` execs in panel/paste with the Linux-only
 `steno/hyprland` IPC client (stubbed on other OSes). Windows still needs the
 panel platform facade described below.
-Scope: bring "everything that works currently" (v0.0.1-beta.1 feature set on
+Scope: bring "everything that works currently" (v0.1.0-beta.1 feature set on
 Linux/Hyprland) to Windows 10/11 x64: the steno app (Home + Settings), a warm
 resident dictation bar with live preview, local Parakeet transcription,
 clipboard + paste delivery, optional LLM cleanup, and login autostart.

@@ -15,7 +15,7 @@ the resident dictation bar, both cgo engines, the Parakeet model download and
 every runtime tool it shells out to, so a machine with no Go, no whisper.cpp
 build and no parakeet install can run it.
 
-Current release target remains Hyprland on Linux/Wayland (`v0.0.1-beta.1`).
+Current release target remains Hyprland on Linux/Wayland (`v0.1.0-beta.1`).
 A Flatpak does not remove the Hyprland requirement yet, it removes the
 build-from-source and missing-tool requirements for steno itself.
 

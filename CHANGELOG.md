@@ -1,13 +1,15 @@
 # Changelog
 
-## v0.0.6-beta.2 - Close button hover fix (2026-12-20)
+Versioning uses `0.MINOR.PATCH-beta.N`. Feature milestones bump `MINOR`, bug fixes and small polish bump `PATCH`. `N` increments when re-cutting the same version. Releases before `0.6.1-beta.1` are renamed to match this scheme.
+
+## v0.6.1-beta.1 - Close button hover fix (2026-12-20)
 
 ### Styling
 
 - Fixed the close button turning into a bright white square on hover in the Flatpak/Adwaita GTK theme.
 - The quit button now explicitly clears theme background images, borders and shadows in normal, hover, active, checked and focus states.
 
-## v0.0.6-beta.1 - Native bar, history, summaries, Linux portability (2026-12-20)
+## v0.6.0-beta.1 - Native bar, history, summaries, Linux portability (2026-12-20)
 
 ### Native dictation bar
 
@@ -53,6 +55,6 @@
 - Removed dormant daemon, portal hotkey, record child flow and Wails layer-shell code.
 - Deferred auto-school Ingest v2 and auth to the dedicated later milestone. Core dictation, meetings, history, cleanup and notes do not depend on auto-school.
 
-## v0.0.5-beta.1 - Tray, meet bar and call detection (2026-12-19)
+## v0.5.0-beta.1 - Tray, meet bar and call detection (2026-12-19)
 
 See the GitHub release notes for the previous beta.

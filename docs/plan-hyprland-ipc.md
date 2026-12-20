@@ -193,7 +193,7 @@ tests. `wl-copy` / `wl-paste` remain until the packaging step bundles them.
 7. Update docs (`AGENTS.md`, `docs/platform-integration.md`,
    `docs/live-preview.md`) to say Hyprland IPC instead of `hyprctl`.
 
-Acceptance: same dictation behavior as `v0.0.1-beta.1`, zero runtime shell
+Acceptance: same dictation behavior as `v0.1.0-beta.1`, zero runtime shell
 calls to `hyprctl`, `go test ./...` and `golangci-lint run` green.
 
 ### Phase 1: self-contained packaging prep (landed 2026-12-18)
