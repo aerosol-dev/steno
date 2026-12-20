@@ -248,7 +248,7 @@ func GrabShortcut(modTokens []string, key string, onTrigger func()) (func() erro
 		closeOnce.Do(func() {
 			close(done)
 			for _, g := range grabbed {
-				_ = xproto.UngrabKey(c, keycode, root, g).Check()
+				_ = xproto.UngrabKey(c, keycode, root, g)
 			}
 			c.Close()
 		})
@@ -407,7 +407,7 @@ func FocusWindow(addr string) error {
 			Type:   activeAtom,
 			Data:   xproto.ClientMessageDataUnionData32New([]uint32{1, 0, 0, 0, 0}),
 		}
-		_ = xproto.SendEvent(c, false, root,
+		_ = xproto.SendEventChecked(c, false, root,
 			xproto.EventMaskSubstructureRedirect|xproto.EventMaskSubstructureNotify,
 			string(msg.Bytes())).Check()
 	}
