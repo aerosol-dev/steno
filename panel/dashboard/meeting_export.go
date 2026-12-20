@@ -75,9 +75,10 @@ func (a *App) ExportMeeting(id, format string) MeetingExportResult {
 		pattern = "*.txt"
 	}
 	path, err := wailsruntime.SaveFileDialog(a.ctx, wailsruntime.SaveDialogOptions{
-		DefaultFilename: defaultName,
-		Title:           "Export meeting",
-		Filters:         []wailsruntime.FileFilter{{DisplayName: display, Pattern: pattern}},
+		DefaultFilename:      defaultName,
+		Title:                "Export meeting",
+		Filters:              []wailsruntime.FileFilter{{DisplayName: display, Pattern: pattern}},
+		CanCreateDirectories: true,
 	})
 	if err != nil {
 		return MeetingExportResult{Error: "export dialog: " + err.Error()}
