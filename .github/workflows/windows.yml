@@ -94,7 +94,10 @@ jobs:
         run: |
           $version = (git describe --tags --always --dirty 2>$null)
           if (-not $version) { $version = '0.0.0' }
-          & ./packaging/windows/build-msi.ps1 -BinDir ./bin -OutDir ./dist/windows -Version $version
+          $script = Join-Path $PWD 'packaging\windows\build-msi.ps1'
+          $binDir = Join-Path $PWD 'bin'
+          $outDir = Join-Path $PWD 'dist\windows'
+          & pwsh -NoProfile -ExecutionPolicy Bypass -File $script -BinDir $binDir -OutDir $outDir -Version $version
 
       - name: Upload Windows artifact
         uses: actions/upload-artifact@v4
