@@ -761,16 +761,22 @@ and [docs/research/overlay-dictation-architecture.md](docs/research/overlay-dict
 ## Open items
 
 - **Windows port** (plan in [docs/plan-windows-port.md](docs/plan-windows-port.md), research in [docs/research/windows-port.md](docs/research/windows-port.md)):
-  Phase 0 compile skeleton landed (`eb800b6`, `9055c76`): Windows
-  `CGO_ENABLED=0` builds all five exes (`sto`/`steno`, `steno-asr-worker`,
-  `steno-dashboard`, `steno-meetbar`, `steno-live`). `panel/winbar` is a
-  minimal Wails skeleton, `sys/parakeet` and `sys/whispercpp` have
-  `windows && !cgo` stubs, and livecontrol AF_UNIX is tested on Windows.
-  CI has separate `Linux build` and `Windows build` workflows. Tracked
-  missing `panel/meetbar/frontend/dist` and winbar frontend. Still needed:
-  real WASAPI capture, Win32 clipboard/SendInput, RegisterHotKey, Credential
-  Manager, tray/lifecycle, Windows engine DLLs, MSI packaging and meetings.
-  Next sub-issue #51. macOS is not scoped yet.
+  Phases 0-2 landed (`eb800b6`, `9055c76`, `9ba4412`, `7183bd2`). Windows
+  `CGO_ENABLED=0` builds all five exes (`steno`, `steno-asr-worker`,
+  `steno-dashboard`, `steno-meetbar`, `steno-live`) and CI has separate
+  `Linux build` and `Windows build` workflows. Windows paths now use
+  `%APPDATA%\steno` for config, `%LOCALAPPDATA%\steno` for data and
+  `%LOCALAPPDATA%\steno\run` for runtime sockets via `runtimedir`.
+  Added Windows single instance, detached helpers, Wails quit lifecycle,
+  `Shell_NotifyIconW` tray, `RegisterHotKey` backend, Win32 clipboard with
+  history exclusion, `SendInput` paste, foreground window/focus helpers and
+  Credential Manager secrets. Windows runner tests cover AF_UNIX sockets,
+  config paths, platform info, shortcut/terminal helpers and credential
+  round-trip. `panel/winbar` is still a minimal Wails skeleton and engine
+  packages are still non-cgo stubs. Still needed: real WASAPI capture
+  (#53), Windows bar controller integration (#54), engine DLLs and worker
+  (#55), MSI packaging (#56), meetings (#57), polish (#58) and signing
+  (#59). macOS is not scoped yet.
 - **Portability / packaging**: Phase 0 (Hyprland IPC client, no hyprctl
   spawns, `STENO_CHORD=compositor` chord without uinput) and Phase 1
   (model resolver/downloader, Flatpak hotkey bound automatically at
