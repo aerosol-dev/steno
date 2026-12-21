@@ -195,6 +195,14 @@ func (c *Controller) defaultBuildEngine() (steno.Engine, error) {
 	return engines.BuildDictationASR(cfg)
 }
 
+func logEngineBackend(eng steno.Engine) {
+	if b, ok := eng.(interface{ Backend() string }); ok && b.Backend() != "" {
+		Logf("engine backend: %s", b.Backend())
+	} else {
+		Logf("engine backend: cpu (in-process)")
+	}
+}
+
 // preloadEngine loads the model once; sessions reuse it.
 func (c *Controller) preloadEngine() {
 	eng, err := c.buildEngine()
@@ -210,6 +218,7 @@ func (c *Controller) preloadEngine() {
 		Logf("engine preload failed (sessions will retry): %v", err)
 		return
 	}
+	logEngineBackend(eng)
 	c.mu.Lock()
 	c.tx = tx
 	c.mu.Unlock()

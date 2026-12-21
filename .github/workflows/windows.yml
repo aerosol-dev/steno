@@ -34,6 +34,10 @@ jobs:
             mingw-w64-x86_64-gcc
             mingw-w64-x86_64-cmake
             mingw-w64-x86_64-ninja
+            mingw-w64-x86_64-vulkan-headers
+            mingw-w64-x86_64-vulkan-loader
+            mingw-w64-x86_64-spirv-headers
+            mingw-w64-x86_64-shaderc
 
       - name: Build engine DLLs and Windows binaries
         shell: msys2 {0}

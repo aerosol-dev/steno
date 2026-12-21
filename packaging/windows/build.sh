@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the Windows engine DLLs (CPU) and all steno executables.
+# Build the Windows engine DLLs (CPU + Vulkan) and all steno executables.
 # Run from MSYS2 MinGW64 on Windows with Go, CMake, Ninja and GCC on PATH.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -14,7 +14,7 @@ cmake -S third_party/whisper.cpp -B "$ENGINE_BUILD" -G Ninja \
   -DCMAKE_BUILD_TYPE=Release \
   -DBUILD_SHARED_LIBS=ON \
   -DGGML_NATIVE=OFF \
-  -DGGML_VULKAN=OFF \
+  -DGGML_VULKAN=ON \
   -DWHISPER_BUILD_TESTS=OFF \
   -DWHISPER_BUILD_EXAMPLES=OFF
 cmake --build "$ENGINE_BUILD" --config Release -j"$(nproc)"
@@ -24,7 +24,7 @@ cp third_party/whisper.cpp/ggml/include/*.h "$ENGINE_DIST/include/"
 find "$ENGINE_BUILD" -name '*.dll.a' -exec cp -f {} "$ENGINE_DIST/lib/" \;
 find "$ENGINE_BUILD" -name '*.dll' -exec cp -f {} "$ENGINE_DIST/bin/" \;
 
-for dll in libgcc_s_seh-1.dll libstdc++-6.dll libwinpthread-1.dll libgomp-1.dll; do
+for dll in libgcc_s_seh-1.dll libstdc++-6.dll libwinpthread-1.dll libgomp-1.dll vulkan-1.dll; do
   if [ -f "/mingw64/bin/$dll" ]; then
     cp -f "/mingw64/bin/$dll" "$ENGINE_DIST/bin/"
   fi
