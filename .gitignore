@@ -4,3 +4,4 @@ answers.log
 .flatpak-builder/
 build-flatpak/
 dist/
+build/

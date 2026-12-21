@@ -1,0 +1,122 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="*"
+           Name="steno"
+           Language="1033"
+           Codepage="1252"
+           Version="$(var.ProductVersion)"
+           Manufacturer="Aerosol"
+           UpgradeCode="E6B4D7E2-6C1F-4A83-9D5B-2F8B7C1D9A41">
+    <Package InstallerVersion="500"
+             Compressed="yes"
+             InstallScope="perUser"
+             InstallPrivileges="limited"
+             Platform="x64"
+             Description="Local speech-to-text dictation and meetings"
+             Comments="$(var.DisplayVersion)" />
+    <MajorUpgrade DowngradeErrorMessage="A newer version of steno is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <Icon Id="steno.ico" SourceFile="$(var.IconPath)" />
+    <Property Id="ARPPRODUCTICON" Value="steno.ico" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/aerosol-dev/steno" />
+    <Property Id="WIXUI_INSTALLDIR" Value="INSTALLFOLDER" />
+    <Property Id="WixUILicenseRtf" Value="$(var.LicensePath)" />
+
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="LocalAppDataFolder">
+        <Directory Id="ProgramsFolder" Name="Programs">
+          <Directory Id="INSTALLFOLDER" Name="steno" />
+        </Directory>
+      </Directory>
+      <Directory Id="ProgramMenuFolder" />
+    </Directory>
+
+    <Feature Id="MainFeature"
+             Title="steno"
+             Description="The steno app, speech engine and command line tools."
+             Level="1"
+             Display="expand"
+             Absent="disallow">
+      <ComponentGroupRef Id="MainFiles" />
+      <ComponentRef Id="StartMenuShortcut" />
+    </Feature>
+    <Feature Id="StartupFeature"
+             Title="Start with Windows"
+             Description="Start steno when you sign in."
+             Level="1">
+      <ComponentRef Id="StartupRun" />
+    </Feature>
+
+    <UIRef Id="WixUI_FeatureTree" />
+  </Product>
+
+  <Fragment>
+    <DirectoryRef Id="ProgramMenuFolder">
+      <Component Id="StartMenuShortcut" Guid="*">
+        <Shortcut Id="StenoShortcut"
+                  Name="steno"
+                  Description="Local speech-to-text"
+                  Target="[INSTALLFOLDER]steno-dashboard.exe"
+                  WorkingDirectory="INSTALLFOLDER"
+                  Icon="steno.ico" />
+        <RegistryValue Root="HKCU" Key="Software\Aerosol\steno" Name="StartMenuShortcut" Type="integer" Value="1" KeyPath="yes" />
+        <RemoveFolder Id="RemoveInstallFolder" Directory="INSTALLFOLDER" On="uninstall" />
+      </Component>
+    </DirectoryRef>
+
+    <DirectoryRef Id="INSTALLFOLDER">
+      <Component Id="StartupRun" Guid="*">
+        <RegistryValue Root="HKCU"
+                       Key="Software\Microsoft\Windows\CurrentVersion\Run"
+                       Name="steno"
+                       Type="string"
+                       Value="&quot;[INSTALLFOLDER]steno-dashboard.exe&quot;"
+                       KeyPath="yes" />
+      </Component>
+    </DirectoryRef>
+
+    <ComponentGroup Id="MainFiles" Directory="INSTALLFOLDER">
+      <Component Id="Cmp_steno_dashboard" Guid="*">
+        <File Id="File_steno_dashboard" Source="$(var.BinDir)\steno-dashboard.exe" KeyPath="yes" />
+      </Component>
+      <Component Id="Cmp_steno_live" Guid="*">
+        <File Id="File_steno_live" Source="$(var.BinDir)\steno-live.exe" KeyPath="yes" />
+      </Component>
+      <Component Id="Cmp_steno_meetbar" Guid="*">
+        <File Id="File_steno_meetbar" Source="$(var.BinDir)\steno-meetbar.exe" KeyPath="yes" />
+      </Component>
+      <Component Id="Cmp_steno_worker" Guid="*">
+        <File Id="File_steno_worker" Source="$(var.BinDir)\steno-asr-worker.exe" KeyPath="yes" />
+      </Component>
+      <Component Id="Cmp_steno_cli" Guid="*">
+        <File Id="File_steno_cli" Source="$(var.BinDir)\steno.exe" KeyPath="yes" />
+      </Component>
+      <Component Id="Cmp_parakeet_dll" Guid="*">
+        <File Id="File_parakeet_dll" Source="$(var.BinDir)\libparakeet.dll" KeyPath="yes" />
+      </Component>
+      <Component Id="Cmp_whisper_dll" Guid="*">
+        <File Id="File_whisper_dll" Source="$(var.BinDir)\libwhisper.dll" KeyPath="yes" />
+      </Component>
+      <Component Id="Cmp_ggml_dll" Guid="*">
+        <File Id="File_ggml_dll" Source="$(var.BinDir)\ggml.dll" KeyPath="yes" />
+      </Component>
+      <Component Id="Cmp_ggml_base_dll" Guid="*">
+        <File Id="File_ggml_base_dll" Source="$(var.BinDir)\ggml-base.dll" KeyPath="yes" />
+      </Component>
+      <Component Id="Cmp_ggml_cpu_dll" Guid="*">
+        <File Id="File_ggml_cpu_dll" Source="$(var.BinDir)\ggml-cpu.dll" KeyPath="yes" />
+      </Component>
+      <Component Id="Cmp_libgcc_dll" Guid="*">
+        <File Id="File_libgcc_dll" Source="$(var.BinDir)\libgcc_s_seh-1.dll" KeyPath="yes" />
+      </Component>
+      <Component Id="Cmp_libstdcpp_dll" Guid="*">
+        <File Id="File_libstdcpp_dll" Source="$(var.BinDir)\libstdc++-6.dll" KeyPath="yes" />
+      </Component>
+      <Component Id="Cmp_libwinpthread_dll" Guid="*">
+        <File Id="File_libwinpthread_dll" Source="$(var.BinDir)\libwinpthread-1.dll" KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+  </Fragment>
+</Wix>

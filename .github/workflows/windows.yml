@@ -16,6 +16,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
+          fetch-depth: 0
 
       - uses: actions/setup-go@v5
         with:
@@ -77,11 +78,31 @@ jobs:
             exit 1
           fi
 
+      - name: Install WiX Toolset
+        shell: pwsh
+        run: |
+          choco install wixtoolset -y --no-progress
+          $wix = Get-ChildItem 'C:\Program Files (x86)' -Filter 'WiX Toolset*' -Directory -ErrorAction SilentlyContinue |
+            Sort-Object Name -Descending | Select-Object -First 1
+          if (-not $wix) { throw 'WiX Toolset v3 installation not found' }
+          $bin = Join-Path $wix.FullName 'bin'
+          Write-Host "WiX bin: $bin"
+          Add-Content -Path $env:GITHUB_PATH -Value $bin
+
+      - name: Build MSI and portable zip
+        shell: pwsh
+        run: |
+          $version = (git describe --tags --always --dirty 2>$null)
+          if (-not $version) { $version = '0.0.0' }
+          & ./packaging/windows/build-msi.ps1 -BinDir ./bin -OutDir ./dist/windows -Version $version
+
       - name: Upload Windows artifact
         uses: actions/upload-artifact@v4
         with:
           name: steno-windows
           path: |
+            dist/windows/*.msi
+            dist/windows/*.zip
             bin/*.exe
             bin/*.dll
           if-no-files-found: error
