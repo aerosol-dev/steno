@@ -59,6 +59,7 @@ Work tracking rules:
 | [docs/history.md](docs/history.md) | Dictation History: save timing, raw versus cleaned text, off/local/cloud modes with pending fallback, store schema/queries, History UI, dashboard bindings and tests. |
 | [docs/research/flatpak-packaging.md](docs/research/flatpak-packaging.md) | Flatpak packaging research: what to bundle (engines, wl-clipboard, libsecret, model), sandbox facts (`/dev/uinput`, `xdg-run/hypr`, network, autostart), proposed manifest/finish-args, three integration decisions. |
 | [docs/research/windows-port.md](docs/research/windows-port.md) | Windows port research: current stub audit, Win32 facades (WASAPI, RegisterHotKey, clipboard/SendInput, Credential Manager, Run key, named pipe), engine DLL builds, Wails packaging and phasing. |
+| [docs/plan-windows-port.md](docs/plan-windows-port.md) | Windows 11 port plan: one source tree with Windows-tag facades, separate `panel/winbar` Wails bar, Windows CI runner, engine DLLs, MSI via WiX, phasing and Linux build guardrails. |
 | [third_party/PIN.md](third_party/PIN.md) | Vendored toolchain (whisper.cpp / parakeet), versions, rebuild commands. |
 | Ingest v2 (external) | `auto-school/docs/planning/recorder-decoupling-plan.md` §3, `auto-school-recorder/README.md` (repo family at `/mnt/dev/Repos/`). |
 
@@ -759,7 +760,7 @@ and [docs/research/overlay-dictation-architecture.md](docs/research/overlay-dict
 
 ## Open items
 
-- **Windows port** (planned in [docs/research/windows-port.md](docs/research/windows-port.md)):
+- **Windows port** (plan in [docs/plan-windows-port.md](docs/plan-windows-port.md), research in [docs/research/windows-port.md](docs/research/windows-port.md)):
   detection, key names (`SUPER` maps to `WIN`), per-OS data dirs and docs
   are in place. Still needed: compile skeleton, WASAPI capture,
   RegisterHotKey loop, Win32 clipboard/SendInput delivery, Credential
