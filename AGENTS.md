@@ -779,8 +779,10 @@ and [docs/research/overlay-dictation-architecture.md](docs/research/overlay-dict
   warm start, live events, resize cap and position persistence (#54).
   `packaging/windows/build.sh` builds MinGW engine DLLs (CPU shared libs)
   and links cgo Windows binaries including `steno-asr-worker.exe` (#55).
-  Remaining: MSI packaging (#56), meetings (#57), polish (#58) and signing
-  (#59). macOS is not scoped yet.
+  MSI packaging landed in `6a9847c` (#56): WiX per-user MSI, Start Menu
+  shortcut, optional startup feature, bundled DLLs, icon and portable zip
+  in `.github/workflows/windows.yml`. Remaining: meetings (#57), polish
+  (#58) and signing (#59). macOS is not scoped yet.
 - **Portability / packaging**: Phase 0 (Hyprland IPC client, no hyprctl
   spawns, `STENO_CHORD=compositor` chord without uinput) and Phase 1
   (model resolver/downloader, Flatpak hotkey bound automatically at
