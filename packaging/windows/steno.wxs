@@ -77,7 +77,7 @@
     </DirectoryRef>
 
     <ComponentGroup Id="MainFiles" Directory="INSTALLFOLDER">
-      <Component Id="MainFiles" Guid="*">
+      <Component Id="MainFiles" Guid="A7E3C1D2-5B4F-4A6E-9C8D-1F2E3A4B5C6D">
         <RegistryValue Root="HKCU" Key="Software\Aerosol\steno" Name="InstallDir" Type="string" Value="[INSTALLFOLDER]" KeyPath="yes" />
         <RemoveFolder Id="RemoveInstallFolder" Directory="INSTALLFOLDER" On="uninstall" />
         <RemoveFolder Id="RemoveProgramsFolder" Directory="ProgramsFolder" On="uninstall" />
