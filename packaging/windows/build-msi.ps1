@@ -6,25 +6,32 @@ param(
 $ErrorActionPreference = 'Stop'
 
 function Find-WixBin {
-  $candidates = @(
-    $env:WIX,
-    'C:\Program Files (x86)\WiX Toolset v3.14\bin',
-    'C:\Program Files (x86)\WiX Toolset v3.11\bin',
-    'C:\Program Files (x86)\WiX Toolset v3.10\bin',
-    'C:\Program Files\WiX Toolset v3.14\bin'
-  ) | Where-Object { $_ -and (Test-Path (Join-Path $_ 'candle.exe')) }
-  if ($candidates.Count -gt 0) { return $candidates[0] }
-  $found = Get-ChildItem 'C:\Program Files (x86)' -Filter 'WiX Toolset*' -Directory -ErrorAction SilentlyContinue |
-    Sort-Object Name -Descending |
-    ForEach-Object { Join-Path $_.FullName 'bin' } |
-    Where-Object { Test-Path (Join-Path $_ 'candle.exe') } |
-    Select-Object -First 1
-  if ($found) { return $found }
+  $cmd = Get-Command candle.exe -ErrorAction SilentlyContinue
+  if ($cmd) { return (Split-Path -Parent $cmd.Source) }
+  $roots = @(
+    (Join-Path ${env:ProgramFiles(x86)} 'WiX Toolset v3.14\bin'),
+    (Join-Path ${env:ProgramFiles(x86)} 'WiX Toolset v3.11\bin'),
+    (Join-Path $env:ProgramFiles 'WiX Toolset v3.14\bin')
+  )
+  foreach ($root in $roots) {
+    if ($root -and (Test-Path (Join-Path $root 'candle.exe'))) { return $root }
+  }
+  $base = ${env:ProgramFiles(x86)}
+  if ($base) {
+    $found = Get-ChildItem -Path $base -Filter 'WiX Toolset*' -Directory -ErrorAction SilentlyContinue |
+      Sort-Object Name -Descending |
+      ForEach-Object { Join-Path $_.FullName 'bin' } |
+      Where-Object { Test-Path (Join-Path $_ 'candle.exe') } |
+      Select-Object -First 1
+    if ($found) { return $found }
+  }
   throw 'WiX v3 candle.exe not found'
 }
 
 $wixBin = Find-WixBin
+Write-Host "WiX bin: $wixBin"
 $candle = Join-Path $wixBin 'candle.exe'
+if (-not (Test-Path $candle)) { throw "candle.exe not found at $candle" }
 $light = Join-Path $wixBin 'light.exe'
 $binAbs = (Resolve-Path $BinDir).Path
 $outAbs = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutDir)
