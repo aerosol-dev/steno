@@ -1,0 +1,462 @@
+//go:build windows
+
+// Windows capture: WASAPI shared-mode microphone or render-endpoint
+// loopback. The capture thread is locked to one OS thread, initializes COM
+// in the multithreaded apartment and converts the shared mix format to the
+// project wire format (16 kHz mono s16le).
+package audio
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"runtime"
+	"strings"
+	"sync"
+	"time"
+	"unsafe"
+
+	"github.com/go-ole/go-ole"
+	"github.com/moutend/go-wca/pkg/wca"
+)
+
+const (
+	loopbackPrefix    = "loopback:"
+	wasapiBufferTicks = 1_000_000 // 100 ms in REFERENCE_TIME units
+	wasapiPollEvery   = 10 * time.Millisecond
+)
+
+func comInit() (func(), error) {
+	err := ole.CoInitializeEx(0, ole.COINIT_MULTITHREADED)
+	if err != nil {
+		if oe, ok := err.(*ole.OleError); ok {
+			switch oe.Code() {
+			case 1: // S_FALSE: already initialized on this thread
+				return ole.CoUninitialize, nil
+			case 0x80010106: // RPC_E_CHANGED_MODE
+				return func() {}, nil
+			}
+		}
+		return nil, fmt.Errorf("audio: CoInitializeEx: %w", err)
+	}
+	return ole.CoUninitialize, nil
+}
+
+func runCOM[T any](fn func() (T, error)) (T, error) {
+	type result struct {
+		value T
+		err   error
+	}
+	ch := make(chan result, 1)
+	go func() {
+		runtime.LockOSThread()
+		defer runtime.UnlockOSThread()
+		cleanup, err := comInit()
+		if err != nil {
+			ch <- result{err: err}
+			return
+		}
+		defer cleanup()
+		v, err := fn()
+		ch <- result{value: v, err: err}
+	}()
+	r := <-ch
+	return r.value, r.err
+}
+
+func splitDevice(device string) (loopback bool, id string) {
+	device = strings.TrimSpace(device)
+	if strings.HasPrefix(device, loopbackPrefix) {
+		return true, strings.TrimPrefix(device, loopbackPrefix)
+	}
+	return false, device
+}
+
+func newDeviceEnumerator() (*wca.IMMDeviceEnumerator, error) {
+	var enumerator *wca.IMMDeviceEnumerator
+	if err := wca.CoCreateInstance(
+		wca.CLSID_MMDeviceEnumerator,
+		0,
+		wca.CLSCTX_ALL,
+		wca.IID_IMMDeviceEnumerator,
+		&enumerator,
+	); err != nil {
+		return nil, fmt.Errorf("audio: create device enumerator: %w", err)
+	}
+	if enumerator == nil {
+		return nil, errors.New("audio: device enumerator is nil")
+	}
+	return enumerator, nil
+}
+
+func deviceID(device *wca.IMMDevice) (string, error) {
+	var id string
+	if err := device.GetId(&id); err != nil {
+		return "", err
+	}
+	if strings.TrimSpace(id) == "" {
+		return "", errors.New("audio: empty endpoint id")
+	}
+	return id, nil
+}
+
+func deviceFriendlyName(device *wca.IMMDevice, fallback string) string {
+	var store *wca.IPropertyStore
+	if err := device.OpenPropertyStore(wca.STGM_READ, &store); err != nil || store == nil {
+		return fallback
+	}
+	defer store.Release()
+	var pv wca.PROPVARIANT
+	if err := store.GetValue(&wca.PKEY_Device_FriendlyName, &pv); err != nil {
+		return fallback
+	}
+	if pv.VT == ole.VT_LPWSTR || pv.VT == ole.VT_BSTR {
+		if name := strings.TrimSpace(pv.String()); name != "" {
+			return name
+		}
+		return fallback
+	}
+	_ = ole.VariantClear(&pv.VARIANT)
+	return fallback
+}
+
+type endpointInfo struct {
+	id        string
+	label     string
+	isDefault bool
+}
+
+func enumerateEndpoints(flow uint32) ([]endpointInfo, error) {
+	return runCOM(func() ([]endpointInfo, error) {
+		enumerator, err := newDeviceEnumerator()
+		if err != nil {
+			return nil, err
+		}
+		defer enumerator.Release()
+
+		defaultID := ""
+		var def *wca.IMMDevice
+		if err := enumerator.GetDefaultAudioEndpoint(flow, wca.DEVICE_STATE_ACTIVE, &def); err == nil && def != nil {
+			if id, idErr := deviceID(def); idErr == nil {
+				defaultID = id
+			}
+			def.Release()
+		}
+
+		var collection *wca.IMMDeviceCollection
+		if err := enumerator.EnumAudioEndpoints(flow, wca.DEVICE_STATE_ACTIVE, &collection); err != nil {
+			return nil, fmt.Errorf("audio: enumerate endpoints: %w", err)
+		}
+		defer collection.Release()
+		var count uint32
+		if err := collection.GetCount(&count); err != nil {
+			return nil, err
+		}
+		out := make([]endpointInfo, 0, count)
+		for i := uint32(0); i < count; i++ {
+			var dev *wca.IMMDevice
+			if err := collection.Item(i, &dev); err != nil || dev == nil {
+				continue
+			}
+			id, idErr := deviceID(dev)
+			if idErr != nil {
+				dev.Release()
+				continue
+			}
+			label := deviceFriendlyName(dev, id)
+			out = append(out, endpointInfo{id: id, label: label, isDefault: id == defaultID})
+			dev.Release()
+		}
+		return out, nil
+	})
+}
+
+func defaultEndpointID(flow uint32) (string, error) {
+	return runCOM(func() (string, error) {
+		enumerator, err := newDeviceEnumerator()
+		if err != nil {
+			return "", err
+		}
+		defer enumerator.Release()
+		var device *wca.IMMDevice
+		if err := enumerator.GetDefaultAudioEndpoint(flow, wca.DEVICE_STATE_ACTIVE, &device); err != nil {
+			return "", fmt.Errorf("audio: default endpoint: %w", err)
+		}
+		if device == nil {
+			return "", errors.New("audio: no default endpoint")
+		}
+		defer device.Release()
+		return deviceID(device)
+	})
+}
+
+func selectEndpoint(enumerator *wca.IMMDeviceEnumerator, flow uint32, id string) (*wca.IMMDevice, error) {
+	if strings.TrimSpace(id) == "" {
+		var device *wca.IMMDevice
+		if err := enumerator.GetDefaultAudioEndpoint(flow, wca.DEVICE_STATE_ACTIVE, &device); err != nil {
+			return nil, fmt.Errorf("audio: default endpoint: %w", err)
+		}
+		if device == nil {
+			return nil, errors.New("audio: no default endpoint")
+		}
+		return device, nil
+	}
+	var collection *wca.IMMDeviceCollection
+	if err := enumerator.EnumAudioEndpoints(flow, wca.DEVICE_STATE_ACTIVE, &collection); err != nil {
+		return nil, fmt.Errorf("audio: enumerate endpoints: %w", err)
+	}
+	defer collection.Release()
+	var count uint32
+	if err := collection.GetCount(&count); err != nil {
+		return nil, err
+	}
+	for i := uint32(0); i < count; i++ {
+		var device *wca.IMMDevice
+		if err := collection.Item(i, &device); err != nil || device == nil {
+			continue
+		}
+		got, err := deviceID(device)
+		if err == nil && got == id {
+			return device, nil
+		}
+		device.Release()
+	}
+	return nil, fmt.Errorf("audio: endpoint not found: %s", id)
+}
+
+type captureSession struct {
+	stopCh   chan struct{}
+	stopOnce sync.Once
+	done     chan struct{}
+	mu       sync.Mutex
+	err      error
+}
+
+func startCapture(ctx context.Context, opts Options, sink func([]byte) error) (*captureSession, error) {
+	opts.fillDefaults()
+	if opts.SampleRate != 16000 || opts.Channels != 1 {
+		return nil, fmt.Errorf("audio: WASAPI capture outputs 16 kHz mono, got %d Hz %d channels", opts.SampleRate, opts.Channels)
+	}
+	s := &captureSession{
+		stopCh: make(chan struct{}),
+		done:   make(chan struct{}),
+	}
+	ready := make(chan error, 1)
+	var readyOnce sync.Once
+	sendReady := func(err error) {
+		readyOnce.Do(func() { ready <- err })
+	}
+	go func() {
+		runtime.LockOSThread()
+		defer runtime.UnlockOSThread()
+		err := runWasapiCapture(ctx, opts, sink, s.stopCh, sendReady)
+		s.mu.Lock()
+		s.err = err
+		s.mu.Unlock()
+		close(s.done)
+		sendReady(err)
+	}()
+	if err := <-ready; err != nil {
+		<-s.done
+		return nil, err
+	}
+	return s, nil
+}
+
+func (s *captureSession) resultErr() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.err
+}
+
+func (s *captureSession) stop() error {
+	s.stopOnce.Do(func() { close(s.stopCh) })
+	<-s.done
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.err
+}
+
+func runWasapiCapture(ctx context.Context, opts Options, sink func([]byte) error, stopCh <-chan struct{}, ready func(error)) error {
+	cleanup, err := comInit()
+	if err != nil {
+		return err
+	}
+	defer cleanup()
+
+	enumerator, err := newDeviceEnumerator()
+	if err != nil {
+		return err
+	}
+	defer enumerator.Release()
+
+	loopback, endpointID := splitDevice(opts.Device)
+	flow := uint32(wca.ECapture)
+	if loopback {
+		flow = uint32(wca.ERender)
+	}
+	device, err := selectEndpoint(enumerator, flow, endpointID)
+	if err != nil {
+		return err
+	}
+	defer device.Release()
+
+	var client *wca.IAudioClient
+	if err := device.Activate(wca.IID_IAudioClient, wca.CLSCTX_ALL, nil, &client); err != nil {
+		return fmt.Errorf("audio: activate audio client: %w", err)
+	}
+	if client == nil {
+		return errors.New("audio: audio client is nil")
+	}
+	defer client.Release()
+
+	var wfx *wca.WAVEFORMATEX
+	if err := client.GetMixFormat(&wfx); err != nil || wfx == nil {
+		if err != nil {
+			return fmt.Errorf("audio: get mix format: %w", err)
+		}
+		return errors.New("audio: mix format is nil")
+	}
+	format := wasapiMixFormat{
+		rate:       int(wfx.NSamplesPerSec),
+		channels:   int(wfx.NChannels),
+		bits:       int(wfx.WBitsPerSample),
+		blockAlign: int(wfx.NBlockAlign),
+		tag:        wfx.WFormatTag,
+	}
+	flags := uint32(0)
+	if loopback {
+		flags |= wca.AUDCLNT_STREAMFLAGS_LOOPBACK
+	}
+	if err := client.Initialize(
+		wca.AUDCLNT_SHAREMODE_SHARED,
+		flags,
+		wca.REFERENCE_TIME(wasapiBufferTicks),
+		0,
+		wfx,
+		nil,
+	); err != nil {
+		ole.CoTaskMemFree(uintptr(unsafe.Pointer(wfx)))
+		return fmt.Errorf("audio: initialize audio client: %w", err)
+	}
+	ole.CoTaskMemFree(uintptr(unsafe.Pointer(wfx)))
+
+	isFloat, err := format.isFloat()
+	if err != nil {
+		return err
+	}
+	converter, err := newPCMConverter(format.rate, format.channels, format.bits, isFloat, opts.SampleRate)
+	if err != nil {
+		return err
+	}
+	if format.blockAlign != format.channels*(format.bits/8) {
+		return fmt.Errorf("audio: unsupported mix block align %d for %d channels of %d-bit", format.blockAlign, format.channels, format.bits)
+	}
+
+	var capture *wca.IAudioCaptureClient
+	if err := client.GetService(wca.IID_IAudioCaptureClient, &capture); err != nil {
+		return fmt.Errorf("audio: get capture client: %w", err)
+	}
+	if capture == nil {
+		return errors.New("audio: capture client is nil")
+	}
+	defer capture.Release()
+
+	if err := client.Start(); err != nil {
+		return fmt.Errorf("audio: start capture: %w", err)
+	}
+	defer client.Stop()
+	ready(nil)
+
+	ticker := time.NewTicker(wasapiPollEvery)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-stopCh:
+			if tail := converter.Flush(); len(tail) > 0 {
+				if err := sink(tail); err != nil {
+					return err
+				}
+			}
+			return nil
+		default:
+		}
+		if err := drainCapturePackets(capture, converter, format.blockAlign, sink); err != nil {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-stopCh:
+			if tail := converter.Flush(); len(tail) > 0 {
+				if err := sink(tail); err != nil {
+					return err
+				}
+			}
+			return nil
+		case <-ticker.C:
+		}
+	}
+}
+
+type wasapiMixFormat struct {
+	rate       int
+	channels   int
+	bits       int
+	blockAlign int
+	tag        uint16
+}
+
+func (f wasapiMixFormat) isFloat() (bool, error) {
+	switch f.tag {
+	case 3: // WAVE_FORMAT_IEEE_FLOAT
+		return true, nil
+	case 1: // WAVE_FORMAT_PCM
+		return false, nil
+	case 0xFFFE: // WAVE_FORMAT_EXTENSIBLE
+		// Windows shared-mode mix format is IEEE float 32-bit in practice.
+		if f.bits == 32 {
+			return true, nil
+		}
+		if f.bits == 16 {
+			return false, nil
+		}
+	}
+	return false, fmt.Errorf("audio: unsupported WASAPI mix format tag=%#x bits=%d", f.tag, f.bits)
+}
+
+func drainCapturePackets(capture *wca.IAudioCaptureClient, converter *pcmConverter, blockAlign int, sink func([]byte) error) error {
+	for {
+		var next uint32
+		if err := capture.GetNextPacketSize(&next); err != nil {
+			return fmt.Errorf("audio: capture packet size: %w", err)
+		}
+		if next == 0 {
+			return nil
+		}
+		var data *byte
+		var frames, flags uint32
+		if err := capture.GetBuffer(&data, &frames, &flags, nil, nil); err != nil {
+			return fmt.Errorf("audio: capture buffer: %w", err)
+		}
+		var pcm []byte
+		size := int(frames) * blockAlign
+		if flags&wca.AUDCLNT_BUFFERFLAGS_SILENT != 0 || data == nil || size == 0 {
+			pcm = make([]byte, size)
+		} else {
+			pcm = unsafe.Slice(data, size)
+		}
+		out := converter.Feed(pcm)
+		if len(out) > 0 {
+			if err := sink(out); err != nil {
+				_ = capture.ReleaseBuffer(frames)
+				return err
+			}
+		}
+		if err := capture.ReleaseBuffer(frames); err != nil {
+			return fmt.Errorf("audio: release capture buffer: %w", err)
+		}
+	}
+}

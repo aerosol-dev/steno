@@ -1,0 +1,98 @@
+package audio
+
+import (
+	"encoding/binary"
+	"math"
+	"testing"
+)
+
+func float32Frames(rate, channels, frames int, left, right float32) []byte {
+	out := make([]byte, 0, frames*channels*4)
+	var b [4]byte
+	for i := 0; i < frames; i++ {
+		binary.LittleEndian.PutUint32(b[:], math.Float32bits(left))
+		out = append(out, b[:]...)
+		if channels > 1 {
+			binary.LittleEndian.PutUint32(b[:], math.Float32bits(right))
+			out = append(out, b[:]...)
+		}
+	}
+	return out
+}
+
+func s16Frames(values []int16) []byte {
+	out := make([]byte, len(values)*2)
+	for i, v := range values {
+		binary.LittleEndian.PutUint16(out[i*2:], uint16(v))
+	}
+	return out
+}
+
+func TestPCMConverter48kStereoFloatTo16kMono(t *testing.T) {
+	c, err := newPCMConverter(48000, 2, 32, true, 16000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw := float32Frames(48000, 2, 48000, 0.4, 0.2) // 1 second
+	var out []byte
+	// Feed in uneven chunks to exercise partial-frame handling.
+	for len(raw) > 0 {
+		n := 777
+		if n > len(raw) {
+			n = len(raw)
+		}
+		out = append(out, c.Feed(raw[:n])...)
+		raw = raw[n:]
+	}
+	out = append(out, c.Flush()...)
+	if len(out) < 31998 || len(out) > 32002 {
+		t.Fatalf("output bytes = %d, want about 32000", len(out))
+	}
+	got := int16(binary.LittleEndian.Uint16(out[:2]))
+	want := int16(math.Round(0.3 * 32767))
+	if diff := int(got) - int(want); diff < -2 || diff > 2 {
+		t.Fatalf("first sample = %d, want about %d", got, want)
+	}
+}
+
+func TestPCMConverter44100MonoS16To16k(t *testing.T) {
+	c, err := newPCMConverter(44100, 1, 16, false, 16000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	samples := make([]int16, 44100)
+	for i := range samples {
+		samples[i] = int16(1000 * math.Sin(2*math.Pi*440*float64(i)/44100))
+	}
+	out := c.Feed(s16Frames(samples))
+	out = append(out, c.Flush()...)
+	if len(out) < 31990 || len(out) > 32010 {
+		t.Fatalf("output bytes = %d, want about 32000", len(out))
+	}
+}
+
+func TestPCMConverter16kPassthrough(t *testing.T) {
+	c, err := newPCMConverter(16000, 1, 16, false, 16000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := s16Frames([]int16{0, 1000, -1000, 32767, -32768})
+	out := c.Feed(in)
+	out = append(out, c.Flush()...)
+	if len(out) != len(in) {
+		t.Fatalf("output bytes = %d, want %d", len(out), len(in))
+	}
+	for i := 0; i < len(in); i += 2 {
+		got := int16(binary.LittleEndian.Uint16(out[i:]))
+		want := int16(binary.LittleEndian.Uint16(in[i:]))
+		if diff := int(got) - int(want); diff < -2 || diff > 2 {
+			t.Fatalf("sample %d = %d, want %d", i/2, got, want)
+		}
+	}
+}
+
+func TestPCMConverterRejectsUnsupportedWidth(t *testing.T) {
+	if _, err := newPCMConverter(48000, 2, 24, false, 16000); err == nil {
+		t.Fatal("24-bit converter unexpectedly succeeded")
+	}
+}

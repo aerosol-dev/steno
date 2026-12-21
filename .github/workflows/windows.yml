@@ -51,7 +51,7 @@ jobs:
           go test -tags "desktop,production" -run '^$' ./dashboard ./bar
 
       - name: Run Windows facade tests
-        run: go test ./livecontrol ./dashboardinstance ./platform ./config ./meetbar ./secrets ./internal/clipboard ./internal/hotkey ./paste ./vad ./live ./store ./llm
+        run: go test ./audio ./livecontrol ./dashboardinstance ./platform ./config ./meetbar ./secrets ./internal/clipboard ./internal/hotkey ./paste ./vad ./live ./store ./llm
 
       - name: CLI smoke
         run: .\bin\steno.exe version

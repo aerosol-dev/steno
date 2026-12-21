@@ -1,3 +1,5 @@
+//go:build !windows
+
 // Streaming capture: chunks arrive via Read as the subprocess produces
 // them - the StdoutPipe + reader pattern (the one audio.go deferred to
 // "phase 3": we process audio WHILE it's being captured instead of after).

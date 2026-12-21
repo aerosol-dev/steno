@@ -1,4 +1,4 @@
-//go:build !linux
+//go:build !linux && !windows
 
 // Non-Linux capture is intentionally unimplemented until the Linux path has
 // proven the shared pipeline. The error is a real value (ErrUnsupportedOS)
