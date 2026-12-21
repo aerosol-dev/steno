@@ -108,6 +108,46 @@ func TestPCMConverterGainRaisesQuietSpeech(t *testing.T) {
 	}
 }
 
+func TestPCMConverterAGCNormalizesQuietSpeech(t *testing.T) {
+	c, err := newPCMConverter(16000, 1, 32, true, 16000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.EnableAGC()
+	const n = 16000
+	raw := make([]byte, 0, n*4)
+	var b [4]byte
+	for i := 0; i < n; i++ {
+		v := float32(0.01 * math.Sin(2*math.Pi*220*float64(i)/16000))
+		binary.LittleEndian.PutUint32(b[:], math.Float32bits(v))
+		raw = append(raw, b[:]...)
+	}
+	out := c.Feed(raw)
+	out = append(out, c.Flush()...)
+	if len(out) < 16000 {
+		t.Fatalf("output bytes = %d", len(out))
+	}
+	start := len(out) - 3200*2 // last 200 ms
+	var maxAbs int
+	var sum float64
+	for i := start; i+1 < len(out); i += 2 {
+		v := int(int16(binary.LittleEndian.Uint16(out[i : i+2])))
+		abs := v
+		if abs < 0 {
+			abs = -abs
+		}
+		if abs > maxAbs {
+			maxAbs = abs
+		}
+		sum += float64(v) * float64(v)
+	}
+	peak := float64(maxAbs) / 32768
+	rms := math.Sqrt(sum/3200) / 32768
+	if peak < 0.12 || peak > 0.35 || rms < 0.05 {
+		t.Fatalf("AGC peak=%.3f rms=%.3f, want peak 0.12-0.35 and rms >= 0.05", peak, rms)
+	}
+}
+
 func TestPCMConverterPeakDownmixKeepsLoudestChannel(t *testing.T) {
 	c, err := newPCMConverter(16000, 2, 32, true, 16000)
 	if err != nil {

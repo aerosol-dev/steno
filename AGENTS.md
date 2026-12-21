@@ -790,8 +790,8 @@ and [docs/research/overlay-dictation-architecture.md](docs/research/overlay-dict
   cancels/hides while the resident and hotkey stay active. Windows hotkey
   input accepts displayed WIN/CMD aliases. WASAPI parses the extensible
   SubFormat GUID, prefers the communications capture endpoint, uses
-  peak-channel downmix and a 3x microphone preamp, and logs endpoint,
-  format, gain and capture peak to live.log.
+  peak-channel downmix and AGC up to 40x on microphone capture, and logs
+  endpoint, format, preamp and capture peak to live.log.
   `packaging/windows/build.sh` builds MinGW engine DLLs (CPU shared libs)
   and links cgo Windows binaries including `steno-asr-worker.exe` (#55).
   MSI packaging landed in `6a9847c` (#56): WiX per-user MSI, Start Menu

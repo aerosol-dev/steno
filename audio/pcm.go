@@ -22,6 +22,15 @@ type pcmConverter struct {
 	raw         []byte
 	peakDownmix bool
 	gain        float32
+	agc         bool
+	agcEnv      float64
+	agcGain     float32
+	agcTarget   float64
+	agcMin      float64
+	agcMax      float64
+	agcEnvDecay float64
+	agcAttack   float64
+	agcRelease  float64
 }
 
 func newPCMConverter(srcRate, channels, bits int, isFloat bool, dstRate int) (*pcmConverter, error) {
@@ -69,6 +78,56 @@ func (c *pcmConverter) SetGain(gain float32) {
 	if gain > 0 {
 		c.gain = gain
 	}
+}
+
+// EnableAGC normalizes the microphone level to a target peak. Quiet
+// far-field speech is raised up to maxGain while loud close speech is
+// attenuated smoothly, keeping the VAD energy gate reachable regardless of
+// microphone gain.
+func (c *pcmConverter) EnableAGC() {
+	c.agc = true
+	c.agcTarget = 0.25
+	c.agcMin = 0.25
+	c.agcMax = 40
+	c.agcGain = 1
+	c.agcEnv = 0
+	rate := float64(c.dstRate)
+	c.agcEnvDecay = math.Exp(-1 / (0.35 * rate))
+	c.agcAttack = 1 - math.Exp(-1/(0.03*rate))
+	c.agcRelease = 1 - math.Exp(-1/(0.15*rate))
+}
+
+func (c *pcmConverter) applyAGC(v float32) float32 {
+	abs := float64(v)
+	if abs < 0 {
+		abs = -abs
+	}
+	if abs > c.agcEnv {
+		c.agcEnv = abs
+	} else {
+		c.agcEnv *= c.agcEnvDecay
+	}
+	target := c.agcMax
+	if c.agcEnv > 1e-5 {
+		target = c.agcTarget / c.agcEnv
+	}
+	if target < c.agcMin {
+		target = c.agcMin
+	} else if target > c.agcMax {
+		target = c.agcMax
+	}
+	alpha := c.agcRelease
+	if target < float64(c.agcGain) {
+		alpha = c.agcAttack
+	}
+	c.agcGain += float32((target - float64(c.agcGain)) * alpha)
+	out := float64(v) * float64(c.agcGain)
+	if out > 1 {
+		out = math.Tanh(out)
+	} else if out < -1 {
+		out = -math.Tanh(-out)
+	}
+	return float32(out)
 }
 
 func (c *pcmConverter) Feed(data []byte) []byte {
@@ -121,7 +180,12 @@ func (c *pcmConverter) resample(flush bool) []byte {
 		if i+1 < len(c.pending) {
 			v = v*(1-float32(frac)) + c.pending[i+1]*float32(frac)
 		}
-		out = appendS16(out, v*c.gain)
+		if c.agc {
+			v = c.applyAGC(v)
+		} else {
+			v *= c.gain
+		}
+		out = appendS16(out, v)
 		c.nextOut += c.ratio
 	}
 	drop := int(c.nextOut)

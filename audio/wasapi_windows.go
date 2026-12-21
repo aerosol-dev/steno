@@ -360,16 +360,16 @@ func runWasapiCapture(ctx context.Context, opts Options, sink func([]byte) error
 	}
 	format := parseWasapiMixFormat(wfx)
 	downmix := "average"
-	gain := float32(1)
+	preamp := "unity"
 	if !loopback {
 		downmix = "peak"
-		gain = 3 // software microphone preamp for dictation levels
+		preamp = "agc(max 40x)"
 	}
 	if Debugf != nil {
 		epID, _ := deviceID(device)
 		epName := deviceFriendlyName(device, epID)
-		Debugf("audio: capture endpoint %q (%s) tag=%#x cbSize=%d channels=%d rate=%d bits=%d block=%d subformat=%d downmix=%s gain=%.1f",
-			epName, epID, wfx.WFormatTag, wfx.CbSize, wfx.NChannels, wfx.NSamplesPerSec, wfx.WBitsPerSample, wfx.NBlockAlign, format.subFormat, downmix, gain)
+		Debugf("audio: capture endpoint %q (%s) tag=%#x cbSize=%d channels=%d rate=%d bits=%d block=%d subformat=%d downmix=%s preamp=%s",
+			epName, epID, wfx.WFormatTag, wfx.CbSize, wfx.NChannels, wfx.NSamplesPerSec, wfx.WBitsPerSample, wfx.NBlockAlign, format.subFormat, downmix, preamp)
 	}
 	flags := uint32(0)
 	if loopback {
@@ -398,7 +398,7 @@ func runWasapiCapture(ctx context.Context, opts Options, sink func([]byte) error
 	}
 	if !loopback {
 		converter.SetPeakDownmix(true)
-		converter.SetGain(gain)
+		converter.EnableAGC()
 	}
 	if format.blockAlign != format.channels*(format.bits/8) {
 		return fmt.Errorf("audio: unsupported mix block align %d for %d channels of %d-bit", format.blockAlign, format.channels, format.bits)
