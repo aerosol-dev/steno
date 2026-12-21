@@ -86,6 +86,7 @@ func (e *Engine) Load(ctx context.Context) (steno.Transcriber, error) {
 func (e *Engine) startLocked(ctx context.Context) error {
 	args := []string{"-model", e.ModelPath, "-device", e.Device}
 	cmd := exec.Command(e.WorkerPath, args...)
+	configureWorkerCmd(cmd)
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return err

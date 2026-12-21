@@ -13,6 +13,7 @@ mkdir -p "$ENGINE_DIST/include" "$ENGINE_DIST/lib" "$ENGINE_DIST/bin" "$ROOT/bin
 cmake -S third_party/whisper.cpp -B "$ENGINE_BUILD" -G Ninja \
   -DCMAKE_BUILD_TYPE=Release \
   -DBUILD_SHARED_LIBS=ON \
+  -DGGML_NATIVE=OFF \
   -DGGML_VULKAN=OFF \
   -DWHISPER_BUILD_TESTS=OFF \
   -DWHISPER_BUILD_EXAMPLES=OFF
