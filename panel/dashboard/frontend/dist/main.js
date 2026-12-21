@@ -510,7 +510,9 @@ async function loadSettings() {
     cleanupStyleSelect.setOptions([
       { value: 'professional', label: 'Professional' },
       { value: 'natural', label: 'Natural' },
+      { value: 'super_casual', label: 'Super casual' },
     ], v.cleanup.style || 'professional');
+    $('summarizeBullets').checked = !!v.cleanup.summarizeBullets;
     // A stored key is never sent back into the UI. An empty field means
     // "keep the saved key", so the placeholder tells the user one is saved.
     $('apikey').placeholder = v.cleanup.keyStored ? 'key saved' : 'API key';
@@ -616,6 +618,7 @@ async function saveCleanup(clearKey) {
       url: $('url').value.trim(),
       model: $('model').value.trim(),
       style: cleanupStyleSelect.getValue(),
+      summarizeBullets: $('summarizeBullets').checked,
       apiKey: $('apikey').value,
       clearKey: !!clearKey,
     });
@@ -667,7 +670,7 @@ async function testCleanup() {
   try {
     const out = await window.go.main.App.TestCleanup(
       $('sample').value, $('url').value.trim(), $('model').value.trim(),
-      $('apikey').value, cleanupStyleSelect.getValue()
+      $('apikey').value, cleanupStyleSelect.getValue(), $('summarizeBullets').checked
     );
     if (out.startsWith('error: ')) {
       res.textContent = out.slice(7);

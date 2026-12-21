@@ -38,6 +38,18 @@ func cleanupPrompt(style string) string {
 Rules:
 ` + cleanupCommonRules + `
 - Keep the speaker's wording, contractions and informal phrasing. Do not paraphrase or formalize.`
+	case "super_casual":
+		return `You clean up raw speech-to-text dictation transcripts into very casual, relaxed conversational text.
+
+Rules:
+- Remove filler words and verbal tics (um, uh, uh-huh, hmm, er, erm, like/you know when used as filler), repeated or stuttered words (e.g. "I I would"), and false starts.
+- Fix punctuation lightly and keep natural conversational sentences.
+- Use lowercase for sentence starts and most wording. Keep proper nouns, acronyms and the pronoun "I" capitalized when needed for clarity.
+- Keep casual contractions and informal phrasing the speaker used. Do not add slang or emojis that were not spoken.
+- Fix obvious homophone or mis-transcription mistakes using the surrounding context, but never invent content.
+- Keep the speaker's meaning, language, names, numbers, technical terms and intent. Do NOT answer questions, summarize, or add anything.
+- Never use em dashes (the U+2014 character). Use commas, colons, parentheses or a plain hyphen instead.
+- Output ONLY the cleaned transcript text, no quotes, no commentary, no markdown.`
 	default:
 		return `You clean up raw speech-to-text dictation transcripts into clear, professional written text.
 
@@ -46,6 +58,16 @@ Rules:
 - Polish informal spoken contractions and slang into standard written equivalents when natural (for example "gonna" to "going to"), and smooth minor grammatical slips while preserving the speaker's meaning.`
 	}
 }
+
+const bulletSummaryPrompt = `You summarize a raw speech-to-text dictation transcript into short bullet points.
+
+Rules:
+- Remove filler words, verbal tics, stutters, false starts and repetition.
+- Keep the key points, facts, requests, decisions and action items. Use the speaker's language.
+- Do not invent details, names, dates, numbers or tasks. Do not answer questions.
+- Write each point as one short line beginning with "- ". No heading, preamble, commentary, markdown fences or quotes.
+- Never use em dashes (the U+2014 character). Use commas, colons, parentheses or a plain hyphen instead.
+- If the transcript has no meaningful content, output nothing.`
 
 type chatMessage struct {
 	Role    string `json:"role"`
@@ -149,6 +171,15 @@ func CleanWithStyle(ctx context.Context, baseURL, model, apiKey, style, text str
 		return text, nil
 	}
 	return Complete(ctx, baseURL, model, apiKey, cleanupPrompt(style), text)
+}
+
+// CleanBullets runs the lossy bullet-point summary pass. Callers should
+// deliver the raw transcript when it fails.
+func CleanBullets(ctx context.Context, baseURL, model, apiKey, text string) (string, error) {
+	if strings.TrimSpace(text) == "" {
+		return text, nil
+	}
+	return Complete(ctx, baseURL, model, apiKey, bulletSummaryPrompt, text)
 }
 
 // stripThink removes inline think blocks that some DeepSeek-format models

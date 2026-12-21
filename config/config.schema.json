@@ -60,7 +60,8 @@
       "properties": {
         "enabled": { "type": "boolean", "default": false },
         "profile": { "type": "string", "default": "cleanup" },
-        "style": { "type": "string", "enum": ["professional", "natural"], "default": "professional" }
+        "style": { "type": "string", "enum": ["professional", "natural", "super_casual"], "default": "professional" },
+        "summarize_bullets": { "type": "boolean", "default": false }
       }
     },
     "EngineConfig": {

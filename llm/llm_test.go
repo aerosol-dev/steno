@@ -119,6 +119,7 @@ func TestCompleteRespectsContextTimeout(t *testing.T) {
 func TestCleanPromptStyles(t *testing.T) {
 	prof := cleanupPrompt("professional")
 	nat := cleanupPrompt("natural")
+	superCasual := cleanupPrompt("super_casual")
 	for _, want := range []string{"professional written text", "Never use em dashes", "U+2014", "gonna"} {
 		if !strings.Contains(prof, want) {
 			t.Fatalf("professional prompt missing %q", want)
@@ -129,7 +130,25 @@ func TestCleanPromptStyles(t *testing.T) {
 			t.Fatalf("natural prompt missing %q", want)
 		}
 	}
-	if strings.Contains(prof, "\u2014") || strings.Contains(nat, "\u2014") {
-		t.Fatal("prompt contains an actual em dash character")
+	for _, want := range []string{"very casual", "lowercase for sentence starts", "proper nouns", "Do not add slang", "Never use em dashes"} {
+		if !strings.Contains(superCasual, want) {
+			t.Fatalf("super casual prompt missing %q", want)
+		}
+	}
+	for _, prompt := range []string{prof, nat, superCasual} {
+		if strings.Contains(prompt, "\u2014") {
+			t.Fatal("prompt contains an actual em dash character")
+		}
+	}
+}
+
+func TestBulletSummaryPrompt(t *testing.T) {
+	for _, want := range []string{"short bullet points", `beginning with "- "`, "Do not invent", "Never use em dashes", "U+2014", "output nothing"} {
+		if !strings.Contains(bulletSummaryPrompt, want) {
+			t.Fatalf("bullet summary prompt missing %q", want)
+		}
+	}
+	if strings.Contains(bulletSummaryPrompt, "\u2014") {
+		t.Fatal("bullet summary prompt contains an actual em dash character")
 	}
 }

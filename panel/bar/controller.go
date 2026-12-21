@@ -477,7 +477,13 @@ func cleanupText(text string) (string, error) {
 	Logf("cleanup via %s model %s (profile %s, key from %s)", profile.URL, profile.Model, profile.Name, source)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
-	out, err := llm.CleanWithStyle(ctx, profile.URL, profile.Model, key, cfg.Cleanup.Style, text)
+	var out string
+	if cfg.Cleanup.SummarizeBullets {
+		Logf("cleanup summary: bullets")
+		out, err = llm.CleanBullets(ctx, profile.URL, profile.Model, key, text)
+	} else {
+		out, err = llm.CleanWithStyle(ctx, profile.URL, profile.Model, key, cfg.Cleanup.Style, text)
+	}
 	if err != nil {
 		return "", err
 	}

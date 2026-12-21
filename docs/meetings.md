@@ -403,8 +403,11 @@ configured in Settings > Cleanup (URL, model, keyring key or `key_env`):
   sends numbered transcript lines to the LLM, parses the same numbered line
   shape back into segments, stores cleaned text in `segments.text` and keeps
   the raw Parakeet text in `segments.raw_text`. Uses `cleanup.style`
-  (default `professional`, or `natural` to preserve wording) and forbids em
-  dashes. Any prompt or parse failure leaves the raw transcript untouched.
+  (default `professional`, `natural` to preserve wording, or `super_casual`
+  for relaxed lowercase conversational text) and forbids em dashes. The
+  dictation-only `cleanup.summarize_bullets` option does not apply to meeting
+  cleanup or notes. Any prompt or parse failure leaves the raw transcript
+  untouched.
 - **Generate notes** (`meetings.notes_enabled`): after transcription,
   generates concise meeting notes (summary, key points, action items when
   present) from the final transcript and stores them in `sessions.notes`.

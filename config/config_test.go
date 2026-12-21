@@ -324,8 +324,35 @@ func TestCleanupStyleDefaultAndValidation(t *testing.T) {
 	if cfg.Cleanup.Style != CleanupStyleNatural {
 		t.Fatalf("normalized style = %q", cfg.Cleanup.Style)
 	}
+	cfg.Cleanup.Style = "Super_Casual"
+	if err := cfg.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Cleanup.Style != CleanupStyleSuperCasual {
+		t.Fatalf("normalized super casual style = %q", cfg.Cleanup.Style)
+	}
 	cfg.Cleanup.Style = "bogus"
 	if err := cfg.Validate(); err == nil {
 		t.Fatal("want invalid cleanup style error")
+	}
+}
+
+func TestCleanupSummarizeBulletsDefaultAndRoundtrip(t *testing.T) {
+	cfg := Defaults()
+	if cfg.Cleanup.SummarizeBullets {
+		t.Fatal("summarize bullets should default off")
+	}
+	cfg.Cleanup.SummarizeBullets = true
+	cfg.Cleanup.Style = CleanupStyleSuperCasual
+	path := filepath.Join(t.TempDir(), "config.json")
+	if err := Save(path, cfg); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.Cleanup.SummarizeBullets || got.Cleanup.Style != CleanupStyleSuperCasual {
+		t.Fatalf("cleanup roundtrip = %+v", got.Cleanup)
 	}
 }

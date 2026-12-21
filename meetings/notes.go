@@ -26,16 +26,24 @@ Rules:
 - Output only those clean lines, no commentary and no markdown fences.`
 
 func meetingCleanupPrompt(style string) string {
-	if style == "natural" {
+	switch style {
+	case "natural":
 		return `You lightly clean up a raw meeting transcript.
 
 ` + meetingCleanupCommonRules + `
 - Keep the speaker's wording, contractions and informal phrasing. Do not paraphrase or formalize.`
-	}
-	return `You clean up a raw meeting transcript into clear, professional written text.
+	case "super_casual":
+		return `You clean up a raw meeting transcript into very casual, relaxed conversational text.
+
+` + meetingCleanupCommonRules + `
+- Use lowercase for sentence starts and most wording. Keep proper nouns, acronyms and the pronoun "I" capitalized when needed for clarity.
+- Keep casual contractions and informal phrasing the speaker used. Do not add slang or emojis that were not spoken.`
+	default:
+		return `You clean up a raw meeting transcript into clear, professional written text.
 
 ` + meetingCleanupCommonRules + `
 - Polish informal spoken contractions and slang into standard written equivalents when natural (for example "gonna" to "going to"), and smooth minor grammatical slips while preserving the speaker's meaning.`
+	}
 }
 
 const meetingNotesPrompt = `You write concise meeting notes from a transcript with channel labels (Me = local microphone, Other = system audio / other participants) and timestamps.

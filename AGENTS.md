@@ -196,8 +196,10 @@ fallback a drag click can focus the bar, then hands focus back on release.
   resident bar, hotkey keycaps, "Open dictation bar" button. Settings
   cards: LLM cleanup (toggle saves enabled immediately, Base URL, model
   dropdown fetched from `GET {url}/models` with the key plus editable
-  fallback, style Professional/Natural default Professional, keyring API key,
-  Test cleanup using current unsaved form values and style),
+  fallback, style Professional/Natural/Super casual default Professional,
+  Summarize as bullets toggle with a visible amber warning box (lossy,
+  dictation only, no meeting cleanup), keyring API key, Test cleanup using
+  current unsaved form values, style and bullet toggle),
   Dictation (hotkey per
   environment with Apply on Hyprland, language, model dropdown scanning
   the per-OS data dir `models/*.bin`), History (save mode: Off, On this
@@ -297,9 +299,11 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   names unique + URL ends `/v1`, cleanup profile defaults to "cleanup").
 - **Keys** (`config/config.go`): `debug`, `hotkey`, `language`,
   `model_path` (whispercpp path), `sample_rate` (fixed, hidden),
-  `llm[]` {name,url,model,key_env}, `cleanup.{enabled,profile,style}` (LLM
-  cleanup pass, profile names an `llm[]` entry, default "cleanup"; style
-  `professional` default or `natural`),
+  `llm[]` {name,url,model,key_env}, `cleanup.{enabled,profile,style,
+  summarize_bullets}` (LLM cleanup pass, profile names an `llm[]` entry,
+  default "cleanup"; style `professional` default, `natural` or
+  `super_casual`; `summarize_bullets` default false, dictation-only lossy
+  bullet summary),
   `engine.command` (cli bridge, `{{.file}}` placeholder, split on spaces,
   no shell), `history.mode` (off|local|cloud, default local; Settings >
   History), `asr.{mode,dictation,meetings,device,parakeet_model_path,
@@ -324,12 +328,18 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   sent to the profile's OpenAI-compatible `/chat/completions` (package
   `steno/llm`, caller context with a 10 minute cap). `cleanup.style`
   defaults to `professional` (clear professional prose, may expand slang
-  like "gonna" to "going to") or `natural` (keep wording/contractions).
-  Both prompts remove fillers/stutters, fix punctuation/clear homophones
-  and forbid em dashes (U+2014), stripping `thinking` blocks; requests send
-  the `x-opencode-session` header for the opencode gateway. Any failure
-  delivers the RAW transcript (logged `cleanup skipped/failed`). Live
-  preview is never cleaned. Meeting cleanup uses the same style; meeting
+  like "gonna" to "going to"), `natural` (keep wording/contractions) or
+  `super_casual` (relaxed conversational tone, lowercase sentence starts and
+  most wording, proper nouns/acronyms preserved, no invented slang). All
+  prompts remove fillers/stutters, fix clear homophones and forbid em dashes
+  (U+2014), stripping `thinking` blocks; requests send the
+  `x-opencode-session` header for the opencode gateway. When
+  `cleanup.summarize_bullets` is on, dictation uses `llm.CleanBullets`
+  instead, outputting short `- ` bullet points; the Settings UI shows an
+  amber warning box that it rewrites into a summary and may drop details.
+  Bullet summary is dictation-only: meeting cleanup and notes stay separate.
+  Any failure delivers the RAW transcript (logged `cleanup skipped/failed`).
+  Live preview is never cleaned. Meeting cleanup uses the same style; meeting
   notes and live summaries omit empty sections and placeholders such as
   "None" / "No action items" after generation via `trimEmptyNoteSections`. API key resolution at use time: profile's
   `key_env` env var first, then the OS keyring (package `steno/secrets`,

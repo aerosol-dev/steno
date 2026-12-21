@@ -15,6 +15,7 @@ func TestLoadEnvOverridesFileAndDefaults(t *testing.T) {
 	}
 	t.Setenv("STENO__CLEANUP__ENABLED", "true")
 	t.Setenv("STENO__CLEANUP__STYLE", "natural")
+	t.Setenv("STENO__CLEANUP__SUMMARIZE_BULLETS", "true")
 	t.Setenv("STENO__DELIVERY__GRACE_MS", "222")
 	t.Setenv("STENO__DEBUG", "1")
 	t.Setenv("STENO__LANGUAGE", "nl")
@@ -29,7 +30,7 @@ func TestLoadEnvOverridesFileAndDefaults(t *testing.T) {
 	if !loaded.Debug || loaded.Language != "nl" {
 		t.Fatalf("top-level env override = debug=%v language=%q", loaded.Debug, loaded.Language)
 	}
-	if !loaded.Cleanup.Enabled || loaded.Cleanup.Style != CleanupStyleNatural {
+	if !loaded.Cleanup.Enabled || loaded.Cleanup.Style != CleanupStyleNatural || !loaded.Cleanup.SummarizeBullets {
 		t.Fatalf("cleanup env override = %+v", loaded.Cleanup)
 	}
 	if loaded.Delivery.GraceMS != 222 {

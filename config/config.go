@@ -145,14 +145,19 @@ type CleanupConfig struct {
 	Profile string `json:"profile,omitempty"` // llm profile name, default "cleanup"
 	// Style controls how much cleanup edits wording. "professional" (default)
 	// polishes informal speech into clear professional prose; "natural" only
-	// removes fillers/stutters and fixes punctuation.
+	// removes fillers/stutters and fixes punctuation; "super_casual" uses
+	// relaxed conversational wording with lowercase sentence starts.
 	Style string `json:"style,omitempty"`
+	// SummarizeBullets replaces dictation cleanup with a short bullet-point
+	// summary. This is lossy and applies to dictation only, not meetings.
+	SummarizeBullets bool `json:"summarize_bullets,omitempty"`
 }
 
 // Cleanup style values.
 const (
 	CleanupStyleProfessional = "professional"
 	CleanupStyleNatural      = "natural"
+	CleanupStyleSuperCasual  = "super_casual"
 )
 
 // NormalizeCleanupStyle validates and normalizes cleanup.style. Empty means
@@ -163,10 +168,10 @@ func NormalizeCleanupStyle(style string) (string, error) {
 		return CleanupStyleProfessional, nil
 	}
 	switch style {
-	case CleanupStyleProfessional, CleanupStyleNatural:
+	case CleanupStyleProfessional, CleanupStyleNatural, CleanupStyleSuperCasual:
 		return style, nil
 	default:
-		return "", fmt.Errorf("cleanup.style must be professional or natural, got %q", style)
+		return "", fmt.Errorf("cleanup.style must be professional, natural or super_casual, got %q", style)
 	}
 }
 

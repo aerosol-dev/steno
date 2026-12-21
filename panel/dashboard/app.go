@@ -353,11 +353,12 @@ func (a *App) OpenDictationBar() DictationState {
 
 // CleanupView is the LLM cleanup card (single "cleanup" profile).
 type CleanupView struct {
-	Enabled   bool   `json:"enabled"`
-	URL       string `json:"url"`
-	Model     string `json:"model"`
-	Style     string `json:"style"`
-	KeyStored bool   `json:"keyStored"`
+	Enabled          bool   `json:"enabled"`
+	URL              string `json:"url"`
+	Model            string `json:"model"`
+	Style            string `json:"style"`
+	SummarizeBullets bool   `json:"summarizeBullets"`
+	KeyStored        bool   `json:"keyStored"`
 }
 
 // DictationView is the dictation card.
@@ -478,6 +479,7 @@ func (a *App) LoadSettings() SettingsView {
 	if v.Cleanup.Style == "" {
 		v.Cleanup.Style = config.CleanupStyleProfessional
 	}
+	v.Cleanup.SummarizeBullets = cfg.Cleanup.SummarizeBullets
 	name := cleanupProfileName(cfg)
 	if p, ok := cfg.LLMByKey(name); ok {
 		v.Cleanup.URL = p.URL
@@ -547,12 +549,13 @@ func (a *App) LoadSettings() SettingsView {
 // CleanupInput is the LLM cleanup card save payload. APIKey empty keeps
 // the stored key; ClearKey removes it from the keyring.
 type CleanupInput struct {
-	Enabled  bool   `json:"enabled"`
-	URL      string `json:"url"`
-	Model    string `json:"model"`
-	Style    string `json:"style"`
-	APIKey   string `json:"apiKey"`
-	ClearKey bool   `json:"clearKey"`
+	Enabled          bool   `json:"enabled"`
+	URL              string `json:"url"`
+	Model            string `json:"model"`
+	Style            string `json:"style"`
+	SummarizeBullets bool   `json:"summarizeBullets"`
+	APIKey           string `json:"apiKey"`
+	ClearKey         bool   `json:"clearKey"`
 }
 
 // SaveCleanup persists cleanup settings and the keyring entry. Empty
@@ -570,6 +573,7 @@ func (a *App) SaveCleanup(in CleanupInput) string {
 	cfg.Cleanup.Enabled = in.Enabled
 	cfg.Cleanup.Profile = name
 	cfg.Cleanup.Style = style
+	cfg.Cleanup.SummarizeBullets = in.SummarizeBullets
 
 	url := strings.TrimSpace(in.URL)
 	model := strings.TrimSpace(in.Model)
@@ -925,7 +929,7 @@ func (a *App) DeleteModel() string {
 // TestCleanup runs a sample through the cleanup prompt using the current
 // form values (unsaved URL/model/key allowed, key stays in memory; empty
 // key falls back to the keyring). Returns "error: ..." on failure.
-func (a *App) TestCleanup(sample, url, model, apiKey, style string) string {
+func (a *App) TestCleanup(sample, url, model, apiKey, style string, summarizeBullets bool) string {
 	url = strings.TrimSpace(url)
 	model = strings.TrimSpace(model)
 	if url == "" {
@@ -941,7 +945,13 @@ func (a *App) TestCleanup(sample, url, model, apiKey, style string) string {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
-	out, err := llm.CleanWithStyle(ctx, url, model, key, style, sample)
+	var out string
+	var err error
+	if summarizeBullets {
+		out, err = llm.CleanBullets(ctx, url, model, key, sample)
+	} else {
+		out, err = llm.CleanWithStyle(ctx, url, model, key, style, sample)
+	}
 	if err != nil {
 		return "error: " + err.Error()
 	}

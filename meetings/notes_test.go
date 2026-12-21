@@ -102,6 +102,14 @@ func TestCleanSegmentsStylePrompts(t *testing.T) {
 			t.Fatalf("professional prompt missing %q: %q", want, got)
 		}
 	}
+	if _, err := CleanSegments(context.Background(), complete, segs, "super_casual"); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"very casual", "lowercase for sentence starts", "Never use em dashes"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("super casual prompt missing %q: %q", want, got)
+		}
+	}
 }
 
 func TestTrimEmptyNoteSections(t *testing.T) {
