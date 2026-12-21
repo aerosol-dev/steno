@@ -91,6 +91,40 @@ func TestPCMConverter16kPassthrough(t *testing.T) {
 	}
 }
 
+func TestPCMConverterGainRaisesQuietSpeech(t *testing.T) {
+	c, err := newPCMConverter(16000, 1, 32, true, 16000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.SetGain(3)
+	out := c.Feed(float32Frames(16000, 1, 2, 0.005, 0))
+	if len(out) < 2 {
+		t.Fatalf("output bytes = %d", len(out))
+	}
+	got := int16(binary.LittleEndian.Uint16(out[:2]))
+	want := int16(math.Round(0.015 * 32767))
+	if diff := int(got) - int(want); diff < -3 || diff > 3 {
+		t.Fatalf("gained sample = %d, want about %d", got, want)
+	}
+}
+
+func TestPCMConverterPeakDownmixKeepsLoudestChannel(t *testing.T) {
+	c, err := newPCMConverter(16000, 2, 32, true, 16000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.SetPeakDownmix(true)
+	raw := float32Frames(16000, 2, 2, 0.04, 0.4)
+	out := c.Feed(raw)
+	if len(out) < 4 {
+		t.Fatalf("output bytes = %d", len(out))
+	}
+	first := int16(binary.LittleEndian.Uint16(out[:2]))
+	if diff := int(first) - int(int16(math.Round(0.4*32767))); diff < -2 || diff > 2 {
+		t.Fatalf("peak downmix sample = %d, want about %d", first, int16(math.Round(0.4*32767)))
+	}
+}
+
 func TestPCMConverter32BitPCMModerateLevel(t *testing.T) {
 	c, err := newPCMConverter(16000, 1, 32, false, 16000)
 	if err != nil {

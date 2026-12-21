@@ -304,12 +304,13 @@ func (c *Controller) sleep(d time.Duration) {
 }
 
 // Quit handles the bar close button: cancel an active session, otherwise
-// exit the process.
+// hide the bar. The resident process and hotkey stay alive; only the
+// dashboard resident switch (the quit socket command) stops the bar.
 func (c *Controller) Quit() {
 	c.mu.Lock()
 	busy := c.busy
 	c.mu.Unlock()
-	Logf("bar quit requested (busy=%v)", busy)
+	Logf("bar close requested (busy=%v)", busy)
 	if busy {
 		select {
 		case c.cancelCh <- struct{}{}:
@@ -318,7 +319,7 @@ func (c *Controller) Quit() {
 		return
 	}
 	if c.ui != nil {
-		c.ui.Exit()
+		c.ui.Hide()
 	}
 }
 

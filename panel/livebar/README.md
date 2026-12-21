@@ -31,7 +31,7 @@ Use `-device`, `-model` and `-language` to override resident options.
   the surface expands as the scripted transcript grows.
 - Confirm the bar never takes keyboard focus from the focused app.
 - Press the close button: during a session it cancels and hides, when idle
-  it exits only the bar process.
+  it hides the bar. The resident process and hotkey stay active.
 - Drag the six-dot grip on the top row. Confirm the bar moves, stays
   clamped to the monitor and saves `bar-position.ini` under the data dir.
 - Restart the bar with the same data dir and confirm the saved position is

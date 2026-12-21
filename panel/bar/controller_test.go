@@ -310,24 +310,29 @@ func TestControllerCommandsAndQuit(t *testing.T) {
 	ui.mu.Unlock()
 
 	c.Quit()
-	_, _, _, _, _, exits := ui.snapshot()
-	if exits != 1 {
-		t.Fatalf("idle Quit exits = %d, want 1", exits)
+	_, _, hides, _, _, exits := ui.snapshot()
+	if hides != 1 || exits != 0 {
+		t.Fatalf("idle Quit hides=%d exits=%d, want 1/0", hides, exits)
 	}
 
-	// Busy Quit sends cancel rather than exiting.
+	// Busy Quit sends cancel rather than exiting or hiding early.
 	c.mu.Lock()
 	c.busy = true
 	c.mu.Unlock()
 	c.Quit()
-	_, _, _, _, _, exits = ui.snapshot()
-	if exits != 1 {
-		t.Fatalf("busy Quit exits = %d, want still 1", exits)
+	_, _, hides, _, _, exits = ui.snapshot()
+	if hides != 1 || exits != 0 {
+		t.Fatalf("busy Quit hides=%d exits=%d, want 1/0", hides, exits)
 	}
 	select {
 	case <-c.cancelCh:
 	default:
 		t.Fatal("busy Quit did not signal cancel")
+	}
+	c.HandleCommand(livecontrol.Cmd{Cmd: "quit"})
+	_, _, _, _, _, exits = ui.snapshot()
+	if exits != 1 {
+		t.Fatalf("quit command exits = %d, want 1", exits)
 	}
 }
 

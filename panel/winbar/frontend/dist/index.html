@@ -15,14 +15,9 @@
       display: flex; flex-direction: column;
       width: 100%; height: 100%;
       background: #0d0f13;
-      border-radius: 14px;
-      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.09);
       overflow: hidden;
     }
-    #bar.recording {
-      background: #101412;
-      box-shadow: inset 0 0 0 1px rgba(78, 222, 163, 0.40);
-    }
+    #bar.recording { background: #101412; }
     .toprow {
       display: flex; align-items: center; gap: 11px;
       height: 52px; min-height: 52px;
@@ -295,7 +290,7 @@
       ev.preventDefault();
       ev.stopPropagation();
       const fallback = function () {
-        if (window.runtime && window.runtime.Quit) window.runtime.Quit();
+        if (window.runtime && window.runtime.WindowHide) window.runtime.WindowHide();
       };
       try {
         if (window.go && window.go.main && window.go.main.App && window.go.main.App.CloseBar) {

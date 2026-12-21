@@ -128,8 +128,10 @@ line copied from Settings). The Flatpak id migrated from
 copies old config, SQLite meetings and models, rewrites config paths and moves
 the autostart entry before first launch. Opening the app warms the resident bar
 (`steno-live`) hidden (model loaded, socket up). Closing the app stops the
-bar. The bar never runs standalone, and bar ✕ stops only the bar (Home
-stays open, toggle off). Hotkey SUPER+SHIFT+D opens dictation while the
+bar. The bar never runs standalone; bar ✕ cancels a session or hides the
+bar while the resident and hotkey stay active (Home stays on). Only the
+dashboard resident switch or quitting the app stops the bar.
+Hotkey SUPER+SHIFT+D opens dictation while the
 app is running: `steno record` sends `livecontrol.SendToggle` over
 `$XDG_RUNTIME_DIR/steno/live.sock`, and does nothing when the app is not
 running. The Hyprland autostart block is retired (installer strips legacy
@@ -742,14 +744,15 @@ SUPER+SHIFT+D toggles
 dictation (bind → `steno record`). Socket:
 `echo '{"cmd":"status"}' | socat - UNIX-CONNECT:$XDG_RUNTIME_DIR/steno/live.sock`
 (`start`/`finish`/`toggle`/`cancel`/`resize`/`status`/`quit`).
-Logs: `tail -f $XDG_RUNTIME_DIR/steno/live.log`. Close: ✕ button or
-`pkill -x steno-live`. Session-scoped runtime state (socket, log, lock).
+Logs: `tail -f $XDG_RUNTIME_DIR/steno/live.log`. Close: ✕ hides or cancels
+the bar (resident stays up); switch Home dictation off or `pkill -x
+steno-live` to stop it. Session-scoped runtime state (socket, log, lock).
 
 ## Decisions log (grill 2026-12-17)
 
-Persistent bar visible whenever steno runs, ✕ the only close, hotkey
-dictates (toggle via socket, resident owns start/finish, hotkey starts the
-resident if it is off). Clipboard-only
+Persistent bar visible whenever steno runs, ✕ cancels or hides without
+stopping the resident, hotkey dictates (toggle via socket, resident owns
+start/finish, hotkey starts the resident if it is off). Clipboard-only
 delivery (typing retired), grace ~200ms before paste chord (STENO_GRACE_MS
 tunable), terminal-class chord detection, clipboard save/restore +
 cliphist delete. No focus re-check before delivery (user owns focus at
@@ -781,6 +784,14 @@ and [docs/research/overlay-dictation-architecture.md](docs/research/overlay-dict
   shared PCM converter to 16 kHz mono s16le and pure unit tests.
   `panel/winbar` is now the Wails bar with Controller integration, hidden
   warm start, live events, resize cap and position persistence (#54).
+  The bound struct is exported `App` so JS reaches ResizeWindow/CloseBar
+  at `window.go.main.App`; the bar expands to 280 px with scrolling
+  transcript, has no CSS border (relies on the DWM frame), and its ✕ only
+  cancels/hides while the resident and hotkey stay active. Windows hotkey
+  input accepts displayed WIN/CMD aliases. WASAPI parses the extensible
+  SubFormat GUID, prefers the communications capture endpoint, uses
+  peak-channel downmix and a 3x microphone preamp, and logs endpoint,
+  format, gain and capture peak to live.log.
   `packaging/windows/build.sh` builds MinGW engine DLLs (CPU shared libs)
   and links cgo Windows binaries including `steno-asr-worker.exe` (#55).
   MSI packaging landed in `6a9847c` (#56): WiX per-user MSI, Start Menu

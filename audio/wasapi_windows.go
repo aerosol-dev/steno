@@ -8,6 +8,7 @@ package audio
 
 import (
 	"context"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"runtime"
@@ -358,11 +359,17 @@ func runWasapiCapture(ctx context.Context, opts Options, sink func([]byte) error
 		return errors.New("audio: mix format is nil")
 	}
 	format := parseWasapiMixFormat(wfx)
+	downmix := "average"
+	gain := float32(1)
+	if !loopback {
+		downmix = "peak"
+		gain = 3 // software microphone preamp for dictation levels
+	}
 	if Debugf != nil {
 		epID, _ := deviceID(device)
 		epName := deviceFriendlyName(device, epID)
-		Debugf("audio: capture endpoint %q (%s) tag=%#x cbSize=%d channels=%d rate=%d bits=%d block=%d subformat=%d",
-			epName, epID, wfx.WFormatTag, wfx.CbSize, wfx.NChannels, wfx.NSamplesPerSec, wfx.WBitsPerSample, wfx.NBlockAlign, format.subFormat)
+		Debugf("audio: capture endpoint %q (%s) tag=%#x cbSize=%d channels=%d rate=%d bits=%d block=%d subformat=%d downmix=%s gain=%.1f",
+			epName, epID, wfx.WFormatTag, wfx.CbSize, wfx.NChannels, wfx.NSamplesPerSec, wfx.WBitsPerSample, wfx.NBlockAlign, format.subFormat, downmix, gain)
 	}
 	flags := uint32(0)
 	if loopback {
@@ -389,6 +396,10 @@ func runWasapiCapture(ctx context.Context, opts Options, sink func([]byte) error
 	if err != nil {
 		return err
 	}
+	if !loopback {
+		converter.SetPeakDownmix(true)
+		converter.SetGain(gain)
+	}
 	if format.blockAlign != format.channels*(format.bits/8) {
 		return fmt.Errorf("audio: unsupported mix block align %d for %d channels of %d-bit", format.blockAlign, format.channels, format.bits)
 	}
@@ -406,6 +417,25 @@ func runWasapiCapture(ctx context.Context, opts Options, sink func([]byte) error
 		return fmt.Errorf("audio: start capture: %w", err)
 	}
 	defer client.Stop()
+	var peak int
+	rawSink := sink
+	sink = func(pcm []byte) error {
+		for i := 0; i+1 < len(pcm); i += 2 {
+			v := int(int16(binary.LittleEndian.Uint16(pcm[i : i+2])))
+			if v < 0 {
+				v = -v
+			}
+			if v > peak {
+				peak = v
+			}
+		}
+		return rawSink(pcm)
+	}
+	defer func() {
+		if Debugf != nil {
+			Debugf("audio: capture peak sample %d (%.4f full scale)", peak, float64(peak)/32768)
+		}
+	}()
 	ready(nil)
 
 	ticker := time.NewTicker(wasapiPollEvery)

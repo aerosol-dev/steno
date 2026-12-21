@@ -11,15 +11,17 @@ import (
 // keeps partial input frames, the resampler position and pending mono
 // samples across calls.
 type pcmConverter struct {
-	srcRate  int
-	dstRate  int
-	channels int
-	bits     int
-	isFloat  bool
-	ratio    float64
-	nextOut  float64
-	pending  []float32
-	raw      []byte
+	srcRate     int
+	dstRate     int
+	channels    int
+	bits        int
+	isFloat     bool
+	ratio       float64
+	nextOut     float64
+	pending     []float32
+	raw         []byte
+	peakDownmix bool
+	gain        float32
 }
 
 func newPCMConverter(srcRate, channels, bits int, isFloat bool, dstRate int) (*pcmConverter, error) {
@@ -39,6 +41,7 @@ func newPCMConverter(srcRate, channels, bits int, isFloat bool, dstRate int) (*p
 		bits:     bits,
 		isFloat:  isFloat,
 		ratio:    float64(srcRate) / float64(dstRate),
+		gain:     1,
 	}, nil
 }
 
@@ -56,16 +59,46 @@ func (c *pcmConverter) decodeSample(b []byte) float32 {
 }
 
 // Feed consumes raw mix-format bytes and returns converted s16le mono PCM.
+// SetPeakDownmix selects the channel with the largest absolute sample
+// instead of averaging channels. Microphone arrays can leave most channels
+// quiet or carry independent capsules; averaging can lose most of the level.
+func (c *pcmConverter) SetPeakDownmix(on bool) { c.peakDownmix = on }
+
+// SetGain applies a linear preamp before s16 sample clamping.
+func (c *pcmConverter) SetGain(gain float32) {
+	if gain > 0 {
+		c.gain = gain
+	}
+}
+
 func (c *pcmConverter) Feed(data []byte) []byte {
 	c.raw = append(c.raw, data...)
 	frameSize := c.frameBytes()
 	for len(c.raw) >= frameSize {
-		var sum float32
-		for ch := 0; ch < c.channels; ch++ {
-			off := ch * c.bytesPerSample()
-			sum += c.decodeSample(c.raw[off : off+c.bytesPerSample()])
+		if c.peakDownmix && c.channels > 1 {
+			best := float32(0)
+			bestAbs := float32(-1)
+			for ch := 0; ch < c.channels; ch++ {
+				off := ch * c.bytesPerSample()
+				v := c.decodeSample(c.raw[off : off+c.bytesPerSample()])
+				abs := v
+				if abs < 0 {
+					abs = -abs
+				}
+				if abs > bestAbs {
+					bestAbs = abs
+					best = v
+				}
+			}
+			c.pending = append(c.pending, best)
+		} else {
+			var sum float32
+			for ch := 0; ch < c.channels; ch++ {
+				off := ch * c.bytesPerSample()
+				sum += c.decodeSample(c.raw[off : off+c.bytesPerSample()])
+			}
+			c.pending = append(c.pending, sum/float32(c.channels))
 		}
-		c.pending = append(c.pending, sum/float32(c.channels))
 		c.raw = c.raw[frameSize:]
 	}
 	return c.resample(false)
@@ -88,7 +121,7 @@ func (c *pcmConverter) resample(flush bool) []byte {
 		if i+1 < len(c.pending) {
 			v = v*(1-float32(frac)) + c.pending[i+1]*float32(frac)
 		}
-		out = appendS16(out, v)
+		out = appendS16(out, v*c.gain)
 		c.nextOut += c.ratio
 	}
 	drop := int(c.nextOut)

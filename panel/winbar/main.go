@@ -34,7 +34,8 @@ const (
 	barTopMargin = 100
 )
 
-type winApp struct {
+// App is exported so Wails exposes its methods at window.go.main.App.
+type App struct {
 	ctx     context.Context
 	ctl     *bar.Controller
 	ui      *winUI
@@ -42,7 +43,7 @@ type winApp struct {
 }
 
 type winUI struct {
-	app *winApp
+	app *App
 	mu  sync.Mutex
 
 	exiting bool
@@ -61,7 +62,7 @@ func main() {
 	flag.Parse()
 
 	ui := &winUI{width: barWidth, height: barMinHeight}
-	app := &winApp{ui: ui, preview: *preview}
+	app := &App{ui: ui, preview: *preview}
 	ui.app = app
 	app.ctl = bar.New(bar.Options{
 		Preview:   *preview,
@@ -92,7 +93,7 @@ func main() {
 	}
 }
 
-func (a *winApp) startup(ctx context.Context) {
+func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
 	a.ui.prepareWindow()
 	a.ctl.Start()
@@ -106,12 +107,12 @@ func (a *winApp) startup(ctx context.Context) {
 	}
 }
 
-func (a *winApp) shutdown(context.Context) {
+func (a *App) shutdown(context.Context) {
 	a.ctl.Shutdown()
 }
 
 // SavePosition persists the current bar top-left position after a drag.
-func (a *winApp) SavePosition() {
+func (a *App) SavePosition() {
 	if a.ctx == nil {
 		return
 	}
@@ -122,7 +123,7 @@ func (a *winApp) SavePosition() {
 }
 
 // ResizeWindow changes the bar height and keeps the top-left anchor.
-func (a *winApp) ResizeWindow(height int) {
+func (a *App) ResizeWindow(height int) {
 	if height < barMinHeight {
 		height = barMinHeight
 	}
@@ -138,8 +139,9 @@ func (a *winApp) ResizeWindow(height int) {
 	}
 }
 
-// CloseBar is the frontend close button: cancel a session or exit idle.
-func (a *winApp) CloseBar() {
+// CloseBar is the frontend close button: cancel a session or hide the bar.
+// The resident process and hotkey stay active.
+func (a *App) CloseBar() {
 	bar.Logf("close button clicked")
 	a.ctl.Quit()
 }
