@@ -772,11 +772,13 @@ and [docs/research/overlay-dictation-architecture.md](docs/research/overlay-dict
   history exclusion, `SendInput` paste, foreground window/focus helpers and
   Credential Manager secrets. Windows runner tests cover AF_UNIX sockets,
   config paths, platform info, shortcut/terminal helpers and credential
-  round-trip. `panel/winbar` is still a minimal Wails skeleton and engine
-  packages are still non-cgo stubs. Still needed: real WASAPI capture
-  (#53), Windows bar controller integration (#54), engine DLLs and worker
-  (#55), MSI packaging (#56), meetings (#57), polish (#58) and signing
-  (#59). macOS is not scoped yet.
+  round-trip. WASAPI capture and device enumeration landed in `72a7fbe`
+  (#53): Windows-only `audio` Recorder/Stream, `loopback:` render sources,
+  shared PCM converter to 16 kHz mono s16le and pure unit tests.
+  `panel/winbar` is still a minimal Wails skeleton and engine packages are
+  still non-cgo stubs. Still needed: real Windows bar controller
+  integration (#54), engine DLLs and worker (#55), MSI packaging (#56),
+  meetings (#57), polish (#58) and signing (#59). macOS is not scoped yet.
 - **Portability / packaging**: Phase 0 (Hyprland IPC client, no hyprctl
   spawns, `STENO_CHORD=compositor` chord without uinput) and Phase 1
   (model resolver/downloader, Flatpak hotkey bound automatically at
