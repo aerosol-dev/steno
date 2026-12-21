@@ -449,9 +449,13 @@ func cleanupText(text string) (string, error) {
 	if !cfg.Cleanup.Enabled {
 		return "", nil
 	}
-	profile, ok := cfg.LLMByKey(cfg.Cleanup.Profile)
+	name := strings.TrimSpace(cfg.Cleanup.Profile)
+	if name == "" {
+		return "", fmt.Errorf("cleanup not configured (open steno settings)")
+	}
+	profile, ok := cfg.LLMByKey(name)
 	if !ok {
-		return "", fmt.Errorf("cleanup profile %q not configured (open steno settings)", cfg.Cleanup.Profile)
+		return "", fmt.Errorf("cleanup profile %q not configured (open steno settings)", name)
 	}
 	key := ""
 	source := ""

@@ -198,14 +198,17 @@ fallback a drag click can focus the bar, then hands focus back on release.
   cards: LLM cleanup (toggle saves enabled immediately; style
   Professional/Natural/Super casual default Professional; Summarize as
   bullets toggle with a visible amber warning box (lossy, dictation only,
-  no meeting cleanup); Provider section shows a provider dropdown of
-  `llm[]` profiles plus "+ Add provider...", a collapsed summary line and
-  an Edit/Done editor containing an always-editable provider name, Base URL,
-  model dropdown fetched from `GET {url}/models` with editable fallback,
-  keyring API key and Remove stored key; Save persists the selected/edited
-  provider as `cleanup.profile`, creates a new `llm[]` entry when named and
-  supports renaming an existing provider (moving its keyring key when
-  present); provider summary uses plain lines without middle-dot separators;
+  no meeting cleanup); Provider section shows only actual `llm[]` profiles
+  plus "+ Add provider..." and a disabled "No provider configured" placeholder
+  when none is selected; there is no implicit `cleanup` profile. A collapsed
+  summary line and Edit/Done editor hold an always-editable provider name,
+  Base URL, model dropdown fetched from `GET {url}/models` with editable
+  fallback, keyring API key and Remove stored key; new providers require an
+  explicit name and URL; Save persists the selected/edited provider as
+  `cleanup.profile`, creates a new `llm[]` entry when named and supports
+  renaming an existing provider (moving its keyring key when present);
+  enabling cleanup requires a selected provider with URL and model; provider
+  summary uses plain lines without middle-dot separators;
   Test cleanup uses current unsaved form values, style, bullet toggle and
   edits from the open provider form),
   Dictation (hotkey per
@@ -304,14 +307,15 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   `Validate()` enforces invariants (engine command needs `{{.file}}`,
   asr.mode local|cloud, engines parakeet|whispercpp|cloud, sample_rate
   16000, delivery.grace_ms 0-2000, asr.vad_sensitivity 1-6, LLM profile
-  names unique + URL ends `/v1`, cleanup profile defaults to "cleanup").
+  names unique + URL ends `/v1`; `cleanup.profile` is empty until a provider
+  is configured, existing explicit `cleanup` profiles still work).
 - **Keys** (`config/config.go`): `debug`, `hotkey`, `language`,
   `model_path` (whispercpp path), `sample_rate` (fixed, hidden),
   `llm[]` {name,url,model,key_env}, `cleanup.{enabled,profile,style,
-  summarize_bullets}` (LLM cleanup pass, profile names an `llm[]` entry,
-  default "cleanup"; style `professional` default, `natural` or
-  `super_casual`; `summarize_bullets` default false, dictation-only lossy
-  bullet summary),
+  summarize_bullets}` (LLM cleanup pass, profile names an actual `llm[]`
+  entry and is empty until one is added; style `professional` default,
+  `natural` or `super_casual`; `summarize_bullets` default false,
+  dictation-only lossy bullet summary),
   `engine.command` (cli bridge, `{{.file}}` placeholder, split on spaces,
   no shell), `history.mode` (off|local|cloud, default local; Settings >
   History), `asr.{mode,dictation,meetings,device,parakeet_model_path,

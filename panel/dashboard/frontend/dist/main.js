@@ -565,17 +565,12 @@ async function loadSettings() {
     ], v.cleanup.style || 'professional');
     $('summarizeBullets').checked = !!v.cleanup.summarizeBullets;
     cleanupProviders = (v.cleanup.providers || []).slice();
-    if (!cleanupProviders.length) {
-      cleanupProviders = [{
-        name: v.cleanup.provider || 'cleanup',
-        url: v.cleanup.url || '',
-        model: v.cleanup.model || '',
-        keyStored: !!v.cleanup.keyStored,
-      }];
-    }
     const providerOpts = cleanupProviders.map((p) => ({ value: p.name, label: p.name }));
+    const activeProvider = v.cleanup.provider || '';
+    if (!activeProvider) {
+      providerOpts.unshift({ value: '', label: 'No provider configured', disabled: true });
+    }
     providerOpts.push({ value: '__add__', label: '+ Add provider...' });
-    const activeProvider = v.cleanup.provider || cleanupProviders[0].name;
     providerSelect.setOptions(providerOpts, activeProvider);
     loadProviderForm(activeProvider);
     setProviderEditor(false);

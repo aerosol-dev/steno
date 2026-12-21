@@ -95,7 +95,7 @@ next save.
   "debug": false,
   "hotkey": "SUPER + SHIFT + D",
   "language": "en",
-  "cleanup": { "enabled": false, "profile": "cleanup", "style": "professional", "summarize_bullets": false },
+  "cleanup": { "enabled": false, "style": "professional", "summarize_bullets": false },
   "engine": {
     "command": "/mnt/dev/Repos/steno/third_party/whisper.cpp/build/bin/parakeet-cli -m /home/lochis/.local/share/steno/models/ggml-parakeet-tdt-0.6b-v3-q8_0.bin {{.file}}"
   },
@@ -135,12 +135,14 @@ next save.
   now and falls back to a pending local row when unavailable.
 - `delivery.grace_ms` - pause between finish and the paste chord (0 to 2000,
   default 200). `STENO_GRACE_MS` env still overrides.
-- `cleanup` + `llm[]` - optional LLM cleanup profile. `cleanup.style` is
-  `professional` (default), `natural` (preserve wording) or `super_casual`
-  (relaxed lowercase conversational tone). `cleanup.summarize_bullets`
-  replaces dictation cleanup with a lossy short bullet summary and applies to
-  dictation only, not meetings. API keys live in the OS keyring
-  (`secret-tool`), never in the config file.
+- `cleanup` + `llm[]` - optional LLM cleanup profile. `cleanup.profile`
+  names an actual `llm[]` entry and is empty until you add a provider in
+  Settings > Cleanup. There is no implicit `cleanup` provider.
+  `cleanup.style` is `professional` (default), `natural` (preserve wording)
+  or `super_casual` (relaxed lowercase conversational tone).
+  `cleanup.summarize_bullets` replaces dictation cleanup with a lossy short
+  bullet summary and applies to dictation only, not meetings. API keys live
+  in the OS keyring (`secret-tool`), never in the config file.
 - `STENO_CHORD=auto|uinput|compositor` (env) picks the paste transport.
   `compositor` uses the Hyprland IPC chord only, no `/dev/uinput` access.
 

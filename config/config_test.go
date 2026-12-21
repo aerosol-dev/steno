@@ -11,6 +11,7 @@ func TestSaveLoadRoundtripCleanup(t *testing.T) {
 	p := filepath.Join(dir, "config.json")
 	cfg := Defaults()
 	cfg.Cleanup.Enabled = true
+	cfg.Cleanup.Profile = "cleanup"
 	cfg.LLM = append(cfg.LLM, LLMProfile{Name: "cleanup", URL: "https://api.example.com/v1", Model: "m1"})
 	if err := Save(p, cfg); err != nil {
 		t.Fatal(err)
@@ -36,6 +37,19 @@ func TestValidateRejectsBadCleanupProfile(t *testing.T) {
 	cfg.LLM[0].URL = "https://api.example.com"
 	if err := cfg.Validate(); err == nil {
 		t.Fatal("want error for URL without /v1")
+	}
+}
+
+func TestDefaultsCleanupHasNoImplicitProfile(t *testing.T) {
+	cfg := Defaults()
+	if cfg.Cleanup.Profile != "" {
+		t.Fatalf("default cleanup profile = %q, want empty", cfg.Cleanup.Profile)
+	}
+	if err := cfg.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Cleanup.Profile != "" {
+		t.Fatalf("Validate invented cleanup profile %q", cfg.Cleanup.Profile)
 	}
 }
 
@@ -67,6 +81,9 @@ func TestLoadKeepsNewDefaultsWhenAbsent(t *testing.T) {
 	}
 	if got.Asr.ParakeetModelPath == "" {
 		t.Fatal("parakeet model path empty")
+	}
+	if got.Cleanup.Profile != "" {
+		t.Fatalf("cleanup profile = %q, want empty without a provider", got.Cleanup.Profile)
 	}
 }
 

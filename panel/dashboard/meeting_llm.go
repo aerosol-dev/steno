@@ -22,6 +22,9 @@ type MeetingNotesResult struct {
 
 func meetingLLMCompleter(cfg *config.Config) (meetings.CompleteFunc, error) {
 	name := cleanupProfileName(cfg)
+	if name == "" {
+		return nil, fmt.Errorf("AI cleanup not set up in Settings > Cleanup")
+	}
 	p, ok := cfg.LLMByKey(name)
 	if !ok || strings.TrimSpace(p.URL) == "" || strings.TrimSpace(p.Model) == "" {
 		return nil, fmt.Errorf("AI cleanup not set up in Settings > Cleanup (profile %q)", name)

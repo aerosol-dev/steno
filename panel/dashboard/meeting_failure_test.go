@@ -156,6 +156,7 @@ func TestApplyMeetingLLMFailureKeepsRawTranscript(t *testing.T) {
 	defer srv.Close()
 	t.Setenv("STENO_TEST_LLM_KEY", "test-key")
 	cfg := config.Defaults()
+	cfg.Cleanup.Profile = "cleanup"
 	cfg.LLM = append(cfg.LLM, config.LLMProfile{
 		Name: "cleanup", URL: srv.URL + "/v1", Model: "test-model", KeyEnv: "STENO_TEST_LLM_KEY",
 	})

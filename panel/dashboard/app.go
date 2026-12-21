@@ -433,10 +433,39 @@ type SettingsView struct {
 }
 
 func cleanupProfileName(cfg *config.Config) string {
-	if cfg.Cleanup.Profile != "" {
-		return cfg.Cleanup.Profile
+	return strings.TrimSpace(cfg.Cleanup.Profile)
+}
+
+// buildCleanupView renders configured LLM profiles without creating a
+// synthetic placeholder. A selection only appears when cleanup.profile
+// names an actual llm[] entry.
+func buildCleanupView(cfg *config.Config, hasKey func(string) bool) CleanupView {
+	v := CleanupView{
+		Enabled:          cfg.Cleanup.Enabled,
+		Style:            cfg.Cleanup.Style,
+		SummarizeBullets: cfg.Cleanup.SummarizeBullets,
 	}
-	return "cleanup"
+	if v.Style == "" {
+		v.Style = config.CleanupStyleProfessional
+	}
+	name := cleanupProfileName(cfg)
+	activeUsable := false
+	for _, p := range cfg.LLM {
+		stored := hasKey != nil && hasKey(p.Name)
+		pv := CleanupProviderView{Name: p.Name, URL: p.URL, Model: p.Model, KeyStored: stored}
+		v.Providers = append(v.Providers, pv)
+		if name != "" && p.Name == name {
+			v.Provider = p.Name
+			v.URL = p.URL
+			v.Model = p.Model
+			v.KeyStored = stored
+			activeUsable = strings.TrimSpace(p.URL) != "" && strings.TrimSpace(p.Model) != ""
+		}
+	}
+	if !activeUsable {
+		v.Enabled = false
+	}
+	return v
 }
 
 // localModels scans the models directory for dictation model files.
@@ -480,36 +509,10 @@ func (a *App) LoadSettings() SettingsView {
 		v.Error = err.Error()
 		return v
 	}
-	v.Cleanup.Enabled = cfg.Cleanup.Enabled
-	v.Cleanup.Style = cfg.Cleanup.Style
-	if v.Cleanup.Style == "" {
-		v.Cleanup.Style = config.CleanupStyleProfessional
-	}
-	v.Cleanup.SummarizeBullets = cfg.Cleanup.SummarizeBullets
-	name := cleanupProfileName(cfg)
-	v.Cleanup.Provider = name
-	activeFound := false
-	for _, p := range cfg.LLM {
-		pv := CleanupProviderView{Name: p.Name, URL: p.URL, Model: p.Model}
-		if k, kerr := secrets.Get("llm:" + p.Name); kerr == nil && k != "" {
-			pv.KeyStored = true
-		}
-		v.Cleanup.Providers = append(v.Cleanup.Providers, pv)
-		if p.Name == name {
-			activeFound = true
-			v.Cleanup.URL = p.URL
-			v.Cleanup.Model = p.Model
-			v.Cleanup.KeyStored = pv.KeyStored
-		}
-	}
-	if !activeFound {
-		pv := CleanupProviderView{Name: name}
-		if k, kerr := secrets.Get("llm:" + name); kerr == nil && k != "" {
-			pv.KeyStored = true
-			v.Cleanup.KeyStored = true
-		}
-		v.Cleanup.Providers = append(v.Cleanup.Providers, pv)
-	}
+	v.Cleanup = buildCleanupView(cfg, func(name string) bool {
+		k, kerr := secrets.Get("llm:" + name)
+		return kerr == nil && k != ""
+	})
 	v.Dictation.Hotkey = platform.HotkeyDisplay(cfg.Hotkey)
 	v.Dictation.Language = cfg.Language
 	v.Dictation.ModelPath = cfg.Asr.ParakeetModelPath
@@ -597,10 +600,6 @@ func (a *App) SaveCleanup(in CleanupInput) string {
 	if name == "" {
 		name = oldName
 	}
-	if oldName == "" && name == "" {
-		oldName = cleanupProfileName(cfg)
-		name = oldName
-	}
 	if name == "" || name == "__add__" {
 		return "Provider name is required"
 	}
@@ -619,32 +618,34 @@ func (a *App) SaveCleanup(in CleanupInput) string {
 			}
 		}
 	}
+	renamed := false
 	if idx >= 0 {
 		if oldName != name {
 			if _, exists := cfg.LLMByKey(name); exists {
 				return "Provider name already exists"
 			}
 			cfg.LLM[idx].Name = name
+			renamed = true
 		}
 		if url != "" {
 			cfg.LLM[idx].URL = url
 		}
 		cfg.LLM[idx].Model = model
 	} else {
-		if oldName == "" || oldName != name {
-			if _, exists := cfg.LLMByKey(name); exists {
-				return "Provider name already exists"
-			}
+		if _, exists := cfg.LLMByKey(name); exists {
+			return "Provider name already exists"
 		}
-		if url == "" && name != cleanupProfileName(cfg) {
+		if url == "" {
 			return "Base URL is required for a new provider"
 		}
+		cfg.LLM = append(cfg.LLM, config.LLMProfile{Name: name, URL: url, Model: model})
+		idx = len(cfg.LLM) - 1
 	}
 	if in.Enabled {
-		if url == "" {
+		if strings.TrimSpace(cfg.LLM[idx].URL) == "" {
 			return "Base URL is required to enable cleanup"
 		}
-		if model == "" {
+		if strings.TrimSpace(cfg.LLM[idx].Model) == "" {
 			return "Model is required to enable cleanup"
 		}
 	}
@@ -652,13 +653,9 @@ func (a *App) SaveCleanup(in CleanupInput) string {
 	cfg.Cleanup.Profile = name
 	cfg.Cleanup.Style = style
 	cfg.Cleanup.SummarizeBullets = in.SummarizeBullets
-	if idx < 0 && url != "" {
-		cfg.LLM = append(cfg.LLM, config.LLMProfile{Name: name, URL: url, Model: model})
-	}
 	if err := config.Save("", cfg); err != nil {
 		return err.Error()
 	}
-	renamed := idx >= 0 && oldName != "" && oldName != name
 	if in.ClearKey {
 		if err := secrets.Delete("llm:" + name); err != nil {
 			return "keyring delete: " + err.Error()
@@ -691,6 +688,13 @@ func (a *App) SetCleanupEnabled(enabled bool) string {
 	cfg, err := config.Load("")
 	if err != nil {
 		return err.Error()
+	}
+	if enabled {
+		name := cleanupProfileName(cfg)
+		p, ok := cfg.LLMByKey(name)
+		if name == "" || !ok || strings.TrimSpace(p.URL) == "" || strings.TrimSpace(p.Model) == "" {
+			return "Add an AI provider first"
+		}
 	}
 	cfg.Cleanup.Enabled = enabled
 	if err := config.Save("", cfg); err != nil {
@@ -913,8 +917,10 @@ func resolveKey(apiKey string) string {
 		return k
 	}
 	if cfg, err := config.Load(""); err == nil {
-		if k, kerr := secrets.Get("llm:" + cleanupProfileName(cfg)); kerr == nil {
-			return k
+		if name := cleanupProfileName(cfg); name != "" {
+			if k, kerr := secrets.Get("llm:" + name); kerr == nil {
+				return k
+			}
 		}
 	}
 	return ""

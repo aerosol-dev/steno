@@ -16,6 +16,7 @@ func TestSetCleanupEnabledPreservesConfig(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	cfg := config.Defaults()
 	cfg.Cleanup.Enabled = true
+	cfg.Cleanup.Profile = "cleanup"
 	cfg.LLM = append(cfg.LLM, config.LLMProfile{
 		Name: "cleanup", URL: "https://api.example.com/v1", Model: "m1",
 	})
@@ -53,7 +54,18 @@ func TestSaveCleanupStyle(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	a := &App{}
-	if errStr := a.SaveCleanup(CleanupInput{Style: "natural"}); errStr != "" {
+	if errStr := a.SaveCleanup(CleanupInput{
+		ProviderName: "main",
+		URL:          "https://api.example.com/v1",
+		Model:        "m1",
+	}); errStr != "" {
+		t.Fatalf("add provider: %s", errStr)
+	}
+	if errStr := a.SaveCleanup(CleanupInput{
+		Provider: "main", ProviderName: "main",
+		URL: "https://api.example.com/v1", Model: "m1",
+		Style: "natural",
+	}); errStr != "" {
 		t.Fatalf("save natural: %s", errStr)
 	}
 	got, err := config.Load("")
@@ -63,7 +75,11 @@ func TestSaveCleanupStyle(t *testing.T) {
 	if got.Cleanup.Style != config.CleanupStyleNatural {
 		t.Fatalf("style = %q, want natural", got.Cleanup.Style)
 	}
-	if errStr := a.SaveCleanup(CleanupInput{Style: "super_casual", SummarizeBullets: true}); errStr != "" {
+	if errStr := a.SaveCleanup(CleanupInput{
+		Provider: "main", ProviderName: "main",
+		URL: "https://api.example.com/v1", Model: "m1",
+		Style: "super_casual", SummarizeBullets: true,
+	}); errStr != "" {
 		t.Fatalf("save super casual: %s", errStr)
 	}
 	got, err = config.Load("")
@@ -73,8 +89,93 @@ func TestSaveCleanupStyle(t *testing.T) {
 	if got.Cleanup.Style != config.CleanupStyleSuperCasual || !got.Cleanup.SummarizeBullets {
 		t.Fatalf("got style=%q summarize=%v, want super_casual true", got.Cleanup.Style, got.Cleanup.SummarizeBullets)
 	}
-	if errStr := a.SaveCleanup(CleanupInput{Style: "bogus"}); errStr == "" {
+	if errStr := a.SaveCleanup(CleanupInput{
+		Provider: "main", ProviderName: "main",
+		URL: "https://api.example.com/v1", Model: "m1",
+		Style: "bogus",
+	}); errStr == "" {
 		t.Fatal("want invalid cleanup style error")
+	}
+}
+
+func TestSaveCleanupDoesNotInventProvider(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	a := &App{}
+	if errStr := a.SaveCleanup(CleanupInput{Style: "natural"}); errStr == "" {
+		t.Fatal("want provider name error when no provider is selected")
+	}
+	if errStr := a.SaveCleanup(CleanupInput{Provider: "cleanup"}); errStr == "" {
+		t.Fatal("want new provider validation when only the old implicit name is sent")
+	}
+	got, err := config.Load("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.LLM) != 0 || got.Cleanup.Profile != "" || got.Cleanup.Enabled {
+		t.Fatalf("provider invented from empty form: llm=%+v cleanup=%+v", got.LLM, got.Cleanup)
+	}
+}
+
+func TestSaveCleanupCannotEnableWithoutModel(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	a := &App{}
+	if errStr := a.SaveCleanup(CleanupInput{
+		ProviderName: "main",
+		URL:          "https://api.example.com/v1",
+		Model:        "",
+		Enabled:      true,
+	}); errStr == "" {
+		t.Fatal("want model error when enabling cleanup")
+	}
+	got, err := config.Load("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.LLM) != 0 || got.Cleanup.Enabled || got.Cleanup.Profile != "" {
+		t.Fatalf("failed enable saved state: llm=%+v cleanup=%+v", got.LLM, got.Cleanup)
+	}
+}
+
+func TestSetCleanupEnabledRequiresProvider(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	a := &App{}
+	if errStr := a.SetCleanupEnabled(true); errStr == "" {
+		t.Fatal("want error enabling cleanup without a provider")
+	}
+	got, err := config.Load("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Cleanup.Enabled {
+		t.Fatal("cleanup enabled without a provider")
+	}
+}
+
+func TestBuildCleanupViewOmitsSyntheticProvider(t *testing.T) {
+	fresh := config.Defaults()
+	v := buildCleanupView(fresh, nil)
+	if v.Provider != "" || len(v.Providers) != 0 || v.Enabled {
+		t.Fatalf("fresh cleanup view = %+v", v)
+	}
+	stale := config.Defaults()
+	stale.Cleanup.Profile = "cleanup"
+	stale.Cleanup.Enabled = true
+	v = buildCleanupView(stale, nil)
+	if v.Provider != "" || len(v.Providers) != 0 || v.Enabled {
+		t.Fatalf("stale cleanup view synthesized provider: %+v", v)
+	}
+	legacy := config.Defaults()
+	legacy.Cleanup.Profile = "cleanup"
+	legacy.Cleanup.Enabled = true
+	legacy.LLM = append(legacy.LLM, config.LLMProfile{
+		Name: "cleanup", URL: "https://api.example.com/v1", Model: "m1",
+	})
+	v = buildCleanupView(legacy, nil)
+	if v.Provider != "cleanup" || len(v.Providers) != 1 || !v.Enabled || v.URL != "https://api.example.com/v1" {
+		t.Fatalf("legacy explicit cleanup view = %+v", v)
 	}
 }
 

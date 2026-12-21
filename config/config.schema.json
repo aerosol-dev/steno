@@ -59,7 +59,7 @@
       "additionalProperties": false,
       "properties": {
         "enabled": { "type": "boolean", "default": false },
-        "profile": { "type": "string", "default": "cleanup" },
+        "profile": { "type": "string", "description": "Selected llm[] profile name. Empty until configured." },
         "style": { "type": "string", "enum": ["professional", "natural", "super_casual"], "default": "professional" },
         "summarize_bullets": { "type": "boolean", "default": false }
       }

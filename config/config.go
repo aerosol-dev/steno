@@ -138,11 +138,11 @@ type MeetingsConfig struct {
 // CleanupConfig controls the optional LLM cleanup pass over the final
 // dictation transcript (design: BYOK profile assigned per feature).
 // Enabled=false keeps the raw Parakeet text. Profile names an entry in
-// LLM (default "cleanup"). The API key never lives here - it resolves
-// from the OS keyring (secrets.Get) or the profile's KeyEnv variable.
+// LLM and is empty until the user adds one. The API key never lives here -
+// it resolves from the OS keyring (secrets.Get) or the profile's KeyEnv.
 type CleanupConfig struct {
 	Enabled bool   `json:"enabled"`
-	Profile string `json:"profile,omitempty"` // llm profile name, default "cleanup"
+	Profile string `json:"profile,omitempty"` // selected llm profile, empty until configured
 	// Style controls how much cleanup edits wording. "professional" (default)
 	// polishes informal speech into clear professional prose; "natural" only
 	// removes fillers/stutters and fixes punctuation; "super_casual" uses
@@ -283,7 +283,7 @@ func Defaults() *Config {
 		Asr:        AsrConfig{Mode: "local", Dictation: "parakeet", Meetings: "parakeet", Device: "auto", ParakeetModelPath: DefaultParakeetModelPath(), VadSensitivity: 2.2},
 		Meetings:   MeetingsConfig{},
 		History:    HistoryConfig{Mode: "local"},
-		Cleanup:    CleanupConfig{Enabled: false, Profile: "cleanup", Style: CleanupStyleProfessional},
+		Cleanup:    CleanupConfig{Enabled: false, Style: CleanupStyleProfessional},
 		Delivery:   DeliveryConfig{GraceMS: 200},
 	}
 }
@@ -495,9 +495,7 @@ func (c *Config) Validate() error {
 	if c.Language == "" {
 		c.Language = "en"
 	}
-	if c.Cleanup.Profile == "" {
-		c.Cleanup.Profile = "cleanup"
-	}
+	c.Cleanup.Profile = strings.TrimSpace(c.Cleanup.Profile)
 	style, err := NormalizeCleanupStyle(c.Cleanup.Style)
 	if err != nil {
 		return err
