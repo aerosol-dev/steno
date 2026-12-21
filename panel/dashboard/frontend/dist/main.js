@@ -510,7 +510,9 @@ function providerSummaryText(name) {
   const model = $('model').value.trim();
   const p = providerByName(name);
   const key = $('apikey').value.trim() ? 'key entered' : (p && p.keyStored ? 'key saved' : 'no key');
-  return url + (model ? ' · ' + model : '') + ' · ' + key;
+  const lines = [url];
+  if (model || key) lines.push([model, key].filter(Boolean).join(', '));
+  return lines.join('\n');
 }
 
 function updateProviderSummary() {
@@ -525,7 +527,6 @@ function setProviderEditor(open) {
 function loadProviderForm(name) {
   const adding = name === '__add__';
   const p = providerByName(name);
-  $('providerNameField').classList.toggle('hidden', !adding);
   $('providerName').value = adding ? '' : (p ? p.name : name);
   $('url').value = adding ? '' : (p ? p.url || '' : '');
   $('model').value = adding ? '' : (p ? p.model || '' : '');
@@ -674,7 +675,8 @@ async function saveCleanup(clearKey) {
   const btn = $('saveCleanup');
   btn.disabled = true;
   const selectedProvider = providerSelect.getValue();
-  if (selectedProvider === '__add__' && !$('providerName').value.trim()) {
+  const providerName = $('providerName').value.trim();
+  if (!providerName) {
     setStatus($('cleanupStatus'), 'Provider name is required', 'err');
     btn.disabled = false;
     return;
@@ -683,7 +685,8 @@ async function saveCleanup(clearKey) {
   try {
     const err = await window.go.main.App.SaveCleanup({
       enabled: $('enabled').checked,
-      provider: selectedProvider === '__add__' ? $('providerName').value.trim() : selectedProvider,
+      provider: selectedProvider === '__add__' ? '' : selectedProvider,
+      providerName: providerName,
       url: $('url').value.trim(),
       model: $('model').value.trim(),
       style: cleanupStyleSelect.getValue(),

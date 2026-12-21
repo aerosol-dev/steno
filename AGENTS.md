@@ -199,10 +199,12 @@ fallback a drag click can focus the bar, then hands focus back on release.
   bullets toggle with a visible amber warning box (lossy, dictation only,
   no meeting cleanup); Provider section shows a provider dropdown of
   `llm[]` profiles plus "+ Add provider...", a collapsed summary line and
-  an Edit/Done editor containing provider name for new providers, Base URL,
+  an Edit/Done editor containing an always-editable provider name, Base URL,
   model dropdown fetched from `GET {url}/models` with editable fallback,
   keyring API key and Remove stored key; Save persists the selected/edited
-  provider as `cleanup.profile` and creates a new `llm[]` entry when named;
+  provider as `cleanup.profile`, creates a new `llm[]` entry when named and
+  supports renaming an existing provider (moving its keyring key when
+  present); provider summary uses plain lines without middle-dot separators;
   Test cleanup uses current unsaved form values, style, bullet toggle and
   edits from the open provider form),
   Dictation (hotkey per

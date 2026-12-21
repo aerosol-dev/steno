@@ -153,3 +153,63 @@ func TestSaveCleanupAddsAndSwitchesProvider(t *testing.T) {
 		t.Fatal("want missing URL error for new provider")
 	}
 }
+
+func TestSaveCleanupAddsAndRenamesProvider(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	a := &App{}
+	if errStr := a.SaveCleanup(CleanupInput{
+		ProviderName: "Work Mail",
+		URL:          "https://api.example.com/v1",
+		Model:        "m1",
+	}); errStr != "" {
+		t.Fatalf("add named provider: %s", errStr)
+	}
+	got, err := config.Load("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Cleanup.Profile != "Work Mail" {
+		t.Fatalf("cleanup profile = %q", got.Cleanup.Profile)
+	}
+	if _, ok := got.LLMByKey("Work Mail"); !ok {
+		t.Fatal("new provider missing")
+	}
+	if errStr := a.SaveCleanup(CleanupInput{
+		Provider:     "Work Mail",
+		ProviderName: "Personal Mail",
+		URL:          "https://api.example.com/v1",
+		Model:        "m2",
+	}); errStr != "" {
+		t.Fatalf("rename provider: %s", errStr)
+	}
+	got, err = config.Load("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Cleanup.Profile != "Personal Mail" {
+		t.Fatalf("cleanup profile after rename = %q", got.Cleanup.Profile)
+	}
+	if _, ok := got.LLMByKey("Work Mail"); ok {
+		t.Fatal("old provider name remained after rename")
+	}
+	p, ok := got.LLMByKey("Personal Mail")
+	if !ok || p.Model != "m2" {
+		t.Fatalf("renamed provider = %+v ok=%v", p, ok)
+	}
+	if errStr := a.SaveCleanup(CleanupInput{
+		Provider:     "Personal Mail",
+		ProviderName: "cleanup",
+		URL:          "https://api.example.com/v1",
+		Model:        "m2",
+	}); errStr != "" {
+		t.Fatalf("rename to existing cleanup name: %s", errStr)
+	}
+	if errStr := a.SaveCleanup(CleanupInput{
+		ProviderName: "cleanup",
+		URL:          "https://other.example.com/v1",
+		Model:        "m3",
+	}); errStr == "" {
+		t.Fatal("want duplicate provider name error on add")
+	}
+}

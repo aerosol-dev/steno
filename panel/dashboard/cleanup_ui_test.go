@@ -30,7 +30,7 @@ func TestCleanupUIHasBulletWarningAndStyles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"value: 'super_casual'", "summarizeBullets", "cleanupStyleSelect.getValue(), $('summarizeBullets').checked", "+ Add provider...", "provider: selectedProvider === '__add__'"} {
+	for _, want := range []string{"value: 'super_casual'", "summarizeBullets", "cleanupStyleSelect.getValue(), $('summarizeBullets').checked", "+ Add provider...", "providerName: providerName", "lines.join('\\n')"} {
 		if !strings.Contains(string(js), want) {
 			t.Fatalf("cleanup UI script missing %q", want)
 		}

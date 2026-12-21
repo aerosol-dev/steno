@@ -577,7 +577,8 @@ func (a *App) LoadSettings() SettingsView {
 // the stored key; ClearKey removes it from the keyring.
 type CleanupInput struct {
 	Enabled          bool   `json:"enabled"`
-	Provider         string `json:"provider"`
+	Provider         string `json:"provider"`     // selected existing profile, empty or __add__ for new
+	ProviderName     string `json:"providerName"` // desired name, editable on existing profiles
 	URL              string `json:"url"`
 	Model            string `json:"model"`
 	Style            string `json:"style"`
@@ -593,11 +594,19 @@ func (a *App) SaveCleanup(in CleanupInput) string {
 	if err != nil {
 		return err.Error()
 	}
-	name := strings.TrimSpace(in.Provider)
-	if name == "" {
-		name = cleanupProfileName(cfg)
+	oldName := strings.TrimSpace(in.Provider)
+	if oldName == "__add__" {
+		oldName = ""
 	}
-	if name == "__add__" {
+	name := strings.TrimSpace(in.ProviderName)
+	if name == "" {
+		name = oldName
+	}
+	if oldName == "" && name == "" {
+		oldName = cleanupProfileName(cfg)
+		name = oldName
+	}
+	if name == "" || name == "__add__" {
 		return "Provider name is required"
 	}
 	style, err := config.NormalizeCleanupStyle(in.Style)
@@ -606,19 +615,35 @@ func (a *App) SaveCleanup(in CleanupInput) string {
 	}
 	url := strings.TrimSpace(in.URL)
 	model := strings.TrimSpace(in.Model)
-	found := false
-	for i := range cfg.LLM {
-		if cfg.LLM[i].Name == name {
-			if url != "" {
-				cfg.LLM[i].URL = url
+	idx := -1
+	if oldName != "" {
+		for i := range cfg.LLM {
+			if cfg.LLM[i].Name == oldName {
+				idx = i
+				break
 			}
-			cfg.LLM[i].Model = model
-			found = true
-			break
 		}
 	}
-	if !found && url == "" && name != cleanupProfileName(cfg) {
-		return "Base URL is required for a new provider"
+	if idx >= 0 {
+		if oldName != name {
+			if _, exists := cfg.LLMByKey(name); exists {
+				return "Provider name already exists"
+			}
+			cfg.LLM[idx].Name = name
+		}
+		if url != "" {
+			cfg.LLM[idx].URL = url
+		}
+		cfg.LLM[idx].Model = model
+	} else {
+		if oldName == "" || oldName != name {
+			if _, exists := cfg.LLMByKey(name); exists {
+				return "Provider name already exists"
+			}
+		}
+		if url == "" && name != cleanupProfileName(cfg) {
+			return "Base URL is required for a new provider"
+		}
 	}
 	if in.Enabled {
 		if url == "" {
@@ -632,19 +657,33 @@ func (a *App) SaveCleanup(in CleanupInput) string {
 	cfg.Cleanup.Profile = name
 	cfg.Cleanup.Style = style
 	cfg.Cleanup.SummarizeBullets = in.SummarizeBullets
-	if !found && url != "" {
+	if idx < 0 && url != "" {
 		cfg.LLM = append(cfg.LLM, config.LLMProfile{Name: name, URL: url, Model: model})
 	}
 	if err := config.Save("", cfg); err != nil {
 		return err.Error()
 	}
+	renamed := idx >= 0 && oldName != "" && oldName != name
 	if in.ClearKey {
 		if err := secrets.Delete("llm:" + name); err != nil {
 			return "keyring delete: " + err.Error()
 		}
-	} else if strings.TrimSpace(in.APIKey) != "" {
-		if err := secrets.Set("llm:"+name, strings.TrimSpace(in.APIKey)); err != nil {
+		if renamed {
+			_ = secrets.Delete("llm:" + oldName)
+		}
+	} else if key := strings.TrimSpace(in.APIKey); key != "" {
+		if err := secrets.Set("llm:"+name, key); err != nil {
 			return "keyring store: " + err.Error()
+		}
+		if renamed {
+			_ = secrets.Delete("llm:" + oldName)
+		}
+	} else if renamed {
+		if oldKey, kerr := secrets.Get("llm:" + oldName); kerr == nil && oldKey != "" {
+			if err := secrets.Set("llm:"+name, oldKey); err != nil {
+				return "keyring store: " + err.Error()
+			}
+			_ = secrets.Delete("llm:" + oldName)
 		}
 	}
 	return ""
