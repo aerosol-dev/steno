@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Source this from MSYS2 MinGW64 to compile Windows cgo binaries against
+# Source this from MSYS2 UCRT64 to compile Windows cgo binaries against
 # the engine DLLs built by build.sh.
 set -euo pipefail
 ROOT="${ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"

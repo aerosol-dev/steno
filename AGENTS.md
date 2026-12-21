@@ -802,7 +802,7 @@ and [docs/research/overlay-dictation-architecture.md](docs/research/overlay-dict
   SubFormat GUID, prefers the communications capture endpoint, uses
   peak-channel downmix and AGC up to 40x on microphone capture, and logs
   endpoint, format, preamp and capture peak to live.log.
-  `packaging/windows/build.sh` builds MinGW engine DLLs with CPU and
+  `packaging/windows/build.sh` builds UCRT64 MinGW engine DLLs with CPU and
   Vulkan (`ggml-vulkan.dll` plus bundled `vulkan-1.dll`) and links cgo
   Windows binaries including `steno-asr-worker.exe` (#55, GPU build).
   The worker logs GPU/CPU backend and falls back to CPU when Vulkan is

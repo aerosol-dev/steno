@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build the Windows engine DLLs (CPU + Vulkan) and all steno executables.
-# Run from MSYS2 MinGW64 on Windows with Go, CMake, Ninja and GCC on PATH.
+# Run from MSYS2 UCRT64 on Windows with Go, CMake, Ninja and GCC on PATH.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT"
@@ -29,9 +29,10 @@ else
   find "$ENGINE_BUILD" -name '*.dll.a' -exec cp -f {} "$ENGINE_DIST/lib/" \;
   find "$ENGINE_BUILD" -name '*.dll' -exec cp -f {} "$ENGINE_DIST/bin/" \;
 
+  MINGW_BIN="${MINGW_PREFIX:-/ucrt64}/bin"
   for dll in libgcc_s_seh-1.dll libstdc++-6.dll libwinpthread-1.dll libgomp-1.dll vulkan-1.dll; do
-    if [ -f "/mingw64/bin/$dll" ]; then
-      cp -f "/mingw64/bin/$dll" "$ENGINE_DIST/bin/"
+    if [ -f "$MINGW_BIN/$dll" ]; then
+      cp -f "$MINGW_BIN/$dll" "$ENGINE_DIST/bin/"
     fi
   done
   touch "$ENGINE_DIST/.engine-cache-ok"
