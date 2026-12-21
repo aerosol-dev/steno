@@ -386,16 +386,17 @@ type HistoryView struct {
 // MeetingsView is the Meetings settings card: which system-audio monitor
 // source the "other" channel captures (empty = default output monitor).
 type MeetingsView struct {
-	MicrophoneDevice   string                   `json:"microphoneDevice"`
-	MicrophoneDevices  []audio.MicrophoneSource `json:"microphoneDevices"`
-	SystemAudioDevice  string                   `json:"systemAudioDevice"`
-	SystemAudioDevices []audio.SystemSource     `json:"systemAudioDevices"`
-	MicMutedByDefault  bool                     `json:"micMutedByDefault"`
-	AutoDetect         bool                     `json:"autoDetect"`
-	Device             string                   `json:"device"`
-	CleanupEnabled     bool                     `json:"cleanupEnabled"`
-	NotesEnabled       bool                     `json:"notesEnabled"`
-	DevicesError       string                   `json:"devicesError,omitempty"`
+	MicrophoneDevice    string                   `json:"microphoneDevice"`
+	MicrophoneDevices   []audio.MicrophoneSource `json:"microphoneDevices"`
+	SystemAudioDevice   string                   `json:"systemAudioDevice"`
+	SystemAudioDevices  []audio.SystemSource     `json:"systemAudioDevices"`
+	MicMutedByDefault   bool                     `json:"micMutedByDefault"`
+	AutoDetect          bool                     `json:"autoDetect"`
+	AutoDetectSupported bool                     `json:"autoDetectSupported"`
+	Device              string                   `json:"device"`
+	CleanupEnabled      bool                     `json:"cleanupEnabled"`
+	NotesEnabled        bool                     `json:"notesEnabled"`
+	DevicesError        string                   `json:"devicesError,omitempty"`
 }
 
 // AdvancedView is the collapsed Advanced card (read/write where sensible).
@@ -530,7 +531,9 @@ func (a *App) LoadSettings() SettingsView {
 	v.Meetings.MicrophoneDevice = cfg.Meetings.MicrophoneDevice
 	v.Meetings.SystemAudioDevice = cfg.Meetings.SystemAudioDevice
 	v.Meetings.MicMutedByDefault = cfg.Meetings.MicMutedByDefault
-	v.Meetings.AutoDetect = cfg.Meetings.AutoDetect
+	supportedDetect := meetingDetectionSupported()
+	v.Meetings.AutoDetectSupported = supportedDetect
+	v.Meetings.AutoDetect = cfg.Meetings.AutoDetect && supportedDetect
 	v.Meetings.Device = cfg.Asr.MeetingsBackend()
 	v.Meetings.CleanupEnabled = cfg.Meetings.CleanupEnabled
 	v.Meetings.NotesEnabled = cfg.Meetings.NotesEnabled
@@ -811,7 +814,11 @@ func (a *App) SaveMeetings(in MeetingsInput) string {
 	cfg.Meetings.MicrophoneDevice = strings.TrimSpace(in.MicrophoneDevice)
 	cfg.Meetings.SystemAudioDevice = strings.TrimSpace(in.SystemAudioDevice)
 	cfg.Meetings.MicMutedByDefault = in.MicMutedByDefault
-	cfg.Meetings.AutoDetect = in.AutoDetect
+	if meetingDetectionSupported() {
+		cfg.Meetings.AutoDetect = in.AutoDetect
+	} else {
+		cfg.Meetings.AutoDetect = false
+	}
 	cfg.Meetings.CleanupEnabled = in.CleanupEnabled
 	cfg.Meetings.NotesEnabled = in.NotesEnabled
 	cfg.Asr.MeetingsDevice = device
@@ -1360,6 +1367,7 @@ func (a *App) runMeetingLive(mp *meetingPreview, liveCtx context.Context) {
 	if b, ok := eng.(interface{ Backend() string }); ok && b.Backend() == "gpu" {
 		backend = "gpu"
 	}
+	bar.Logf("meetings engine backend: %s", backend)
 	intervalMS := meetings.LivePreviewIntervalMS(cfg.Meetings.LivePreviewMS, backend == "gpu")
 	ticker := time.NewTicker(time.Duration(intervalMS) * time.Millisecond)
 	defer ticker.Stop()

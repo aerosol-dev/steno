@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"runtime"
 	"strings"
 	"time"
 
@@ -19,13 +20,15 @@ const (
 	meetingDetectInterval = 2 * time.Second
 )
 
+func meetingDetectionSupported() bool { return runtime.GOOS == "linux" }
+
 // syncMeetingWatcher starts or stops call detection according to
 // meetings.auto_detect. Disabling clears any open prompt and dismissal
 // state so a later enable starts fresh.
 func (a *App) syncMeetingWatcher() {
 	enabled := false
 	if cfg, err := config.Load(""); err == nil {
-		enabled = cfg.Meetings.AutoDetect
+		enabled = cfg.Meetings.AutoDetect && meetingDetectionSupported()
 	}
 	a.watchMu.Lock()
 	running := a.watchCancel != nil

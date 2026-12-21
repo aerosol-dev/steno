@@ -784,6 +784,12 @@ and [docs/research/overlay-dictation-architecture.md](docs/research/overlay-dict
   shared PCM converter to 16 kHz mono s16le and pure unit tests.
   `panel/winbar` is now the Wails bar with Controller integration, hidden
   warm start, live events, resize cap and position persistence (#54).
+  Windows meetings use the same dashboard/meetbar pipeline with WASAPI
+  loopback for `other` (QPC-gap silence padding keeps it aligned with the
+  continuous mic channel) and peak-channel downmix. Empty streaming WAVs
+  (for example a silent system channel) decode as an empty channel instead
+  of failing retry transcription. Auto-detect remains a no-op on Windows
+  until #58 adds a Windows detector.
   The bound struct is exported `App` so JS reaches ResizeWindow/CloseBar
   at `window.go.main.App`; the bar expands to 280 px with scrolling
   transcript, has no CSS border (relies on the DWM frame), and its ✕ only

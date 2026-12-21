@@ -80,3 +80,28 @@ func TestWAVWriterValidation(t *testing.T) {
 		t.Fatal("want bad channels error")
 	}
 }
+
+func TestReadWAVAllowsEmptyData(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "empty.wav")
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ww, err := NewWAVWriter(f, 16000, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ww.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	pcm, rate, channels, err := ReadWAVFile(path)
+	if err != nil {
+		t.Fatalf("ReadWAVFile empty: %v", err)
+	}
+	if len(pcm) != 0 || rate != 16000 || channels != 1 {
+		t.Fatalf("empty wav = pcm %d rate %d channels %d", len(pcm), rate, channels)
+	}
+}

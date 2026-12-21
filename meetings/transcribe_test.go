@@ -184,6 +184,52 @@ func TestTranscribeSessionReplacesSegments(t *testing.T) {
 	}
 }
 
+func writeEmptyWAV(path string) (err error) {
+	f, err := os.Create(path)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = f.Close() }()
+	ww, err := audio.NewWAVWriter(f, 16000, 1)
+	if err != nil {
+		return err
+	}
+	return ww.Close()
+}
+
+func TestTranscribeSessionHandlesEmptyChannelWAV(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = st.Close() }()
+	dir := t.TempDir()
+	sess, err := st.CreateSession(ctx, store.Session{Title: "silent system", Kind: store.KindMeeting})
+	if err != nil {
+		t.Fatal(err)
+	}
+	micPath := dir + "/mic.wav"
+	sysPath := dir + "/system.wav"
+	if err := writeTestWAV(micPath, tonePCM(0.5)); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeEmptyWAV(sysPath); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SetSessionAudio(ctx, sess.ID, "mic", "sys", micPath, sysPath); err != nil {
+		t.Fatal(err)
+	}
+	tx := &seqTx{texts: []string{"mic only"}}
+	segs, err := TranscribeSession(ctx, st, tx, sess.ID, TranscribeOptions{Model: "parakeet"})
+	if err != nil {
+		t.Fatalf("TranscribeSession with empty system channel: %v", err)
+	}
+	if len(segs) != 1 || segs[0].Channel != store.ChannelMe || segs[0].Text != "mic only" {
+		t.Fatalf("segments = %+v", segs)
+	}
+}
+
 func TestTranscribeChannelReturnsContextError(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()

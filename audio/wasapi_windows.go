@@ -14,6 +14,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 	"unsafe"
 
@@ -48,6 +49,67 @@ const (
 	wasapiSubFormatPCM
 	wasapiSubFormatFloat
 )
+
+var (
+	qpcKernel32 = syscall.NewLazyDLL("kernel32.dll")
+	procQPC     = qpcKernel32.NewProc("QueryPerformanceCounter")
+	procQPCFreq = qpcKernel32.NewProc("QueryPerformanceFrequency")
+)
+
+func queryQPC100() uint64 {
+	var counter, freq int64
+	if ok, _, _ := procQPC.Call(uintptr(unsafe.Pointer(&counter))); ok == 0 {
+		return 0
+	}
+	if ok, _, _ := procQPCFreq.Call(uintptr(unsafe.Pointer(&freq))); ok == 0 || freq <= 0 {
+		return 0
+	}
+	ticks := uint64(counter)
+	f := uint64(freq)
+	return ticks/f*10_000_000 + ticks%f*10_000_000/f
+}
+
+// loopbackAligner inserts silence when WASAPI render loopback produces no
+// packets during silence, so the system channel stays aligned with the
+// continuous microphone channel. WASAPI loopback packet qpcPosition is in
+// 100 ns units.
+type loopbackAligner struct {
+	startQPC100    uint64
+	emittedSamples int64
+	dstRate        int
+}
+
+func newLoopbackAligner(rate int) *loopbackAligner {
+	if rate <= 0 {
+		rate = 16000
+	}
+	return &loopbackAligner{startQPC100: queryQPC100(), dstRate: rate}
+}
+
+func (a *loopbackAligner) padBefore(qpcPosition uint64) []byte {
+	if a == nil || a.startQPC100 == 0 || qpcPosition == 0 || qpcPosition <= a.startQPC100 {
+		return nil
+	}
+	delta := qpcPosition - a.startQPC100
+	target := int64(delta) * int64(a.dstRate) / 10_000_000
+	if target <= a.emittedSamples {
+		return nil
+	}
+	gap := target - a.emittedSamples
+	// Ignore sub-10ms jitter so ordinary packet timestamp rounding does
+	// not insert tiny clicks between every packet.
+	if gap < int64(a.dstRate/100) {
+		return nil
+	}
+	a.emittedSamples = target
+	return make([]byte, int(gap)*2)
+}
+
+func (a *loopbackAligner) addOutput(pcm []byte) {
+	if a != nil {
+		a.emittedSamples += int64(len(pcm) / 2)
+	}
+}
 
 func comInit() (func(), error) {
 	err := ole.CoInitializeEx(0, ole.COINIT_MULTITHREADED)
@@ -359,10 +421,12 @@ func runWasapiCapture(ctx context.Context, opts Options, sink func([]byte) error
 		return errors.New("audio: mix format is nil")
 	}
 	format := parseWasapiMixFormat(wfx)
-	downmix := "average"
+	downmix := "mono"
 	preamp := "unity"
-	if !loopback {
+	if format.channels > 1 {
 		downmix = "peak"
+	}
+	if !loopback {
 		preamp = "agc(max 40x)"
 	}
 	if Debugf != nil {
@@ -396,8 +460,10 @@ func runWasapiCapture(ctx context.Context, opts Options, sink func([]byte) error
 	if err != nil {
 		return err
 	}
-	if !loopback {
+	if format.channels > 1 {
 		converter.SetPeakDownmix(true)
+	}
+	if !loopback {
 		converter.EnableAGC()
 	}
 	if format.blockAlign != format.channels*(format.bits/8) {
@@ -413,6 +479,10 @@ func runWasapiCapture(ctx context.Context, opts Options, sink func([]byte) error
 	}
 	defer capture.Release()
 
+	var aligner *loopbackAligner
+	if loopback {
+		aligner = newLoopbackAligner(opts.SampleRate)
+	}
 	if err := client.Start(); err != nil {
 		return fmt.Errorf("audio: start capture: %w", err)
 	}
@@ -453,7 +523,7 @@ func runWasapiCapture(ctx context.Context, opts Options, sink func([]byte) error
 			return nil
 		default:
 		}
-		if err := drainCapturePackets(capture, converter, format.blockAlign, sink); err != nil {
+		if err := drainCapturePackets(capture, converter, format.blockAlign, sink, aligner); err != nil {
 			return err
 		}
 		select {
@@ -521,7 +591,7 @@ func (f wasapiMixFormat) isFloat() (bool, error) {
 	return false, fmt.Errorf("audio: unsupported WASAPI mix format tag=%#x bits=%d", f.tag, f.bits)
 }
 
-func drainCapturePackets(capture *wca.IAudioCaptureClient, converter *pcmConverter, blockAlign int, sink func([]byte) error) error {
+func drainCapturePackets(capture *wca.IAudioCaptureClient, converter *pcmConverter, blockAlign int, sink func([]byte) error, aligner *loopbackAligner) error {
 	for {
 		var next uint32
 		if err := capture.GetNextPacketSize(&next); err != nil {
@@ -532,8 +602,15 @@ func drainCapturePackets(capture *wca.IAudioCaptureClient, converter *pcmConvert
 		}
 		var data *byte
 		var frames, flags uint32
-		if err := capture.GetBuffer(&data, &frames, &flags, nil, nil); err != nil {
+		var devicePos, qpcPos uint64
+		if err := capture.GetBuffer(&data, &frames, &flags, &devicePos, &qpcPos); err != nil {
 			return fmt.Errorf("audio: capture buffer: %w", err)
+		}
+		if pad := aligner.padBefore(qpcPos); len(pad) > 0 {
+			if err := sink(pad); err != nil {
+				_ = capture.ReleaseBuffer(frames)
+				return err
+			}
 		}
 		var pcm []byte
 		size := int(frames) * blockAlign
@@ -543,6 +620,7 @@ func drainCapturePackets(capture *wca.IAudioCaptureClient, converter *pcmConvert
 			pcm = unsafe.Slice(data, size)
 		}
 		out := converter.Feed(pcm)
+		aligner.addOutput(out)
 		if len(out) > 0 {
 			if err := sink(out); err != nil {
 				_ = capture.ReleaseBuffer(frames)

@@ -93,3 +93,25 @@ func TestDefaultEndpointRolesPreferCommunicationsCapture(t *testing.T) {
 		t.Fatalf("render roles = %v", roles)
 	}
 }
+
+func TestLoopbackAlignerPadsSilenceGap(t *testing.T) {
+	a := &loopbackAligner{startQPC100: 1_000_000, dstRate: 16000}
+	// One second after stream start: 10,000,000 QPC units (100 ns each).
+	pad := a.padBefore(11_000_000)
+	if len(pad) != 32000 {
+		t.Fatalf("pad bytes = %d, want 32000", len(pad))
+	}
+	if a.emittedSamples != 16000 {
+		t.Fatalf("emitted samples = %d, want 16000", a.emittedSamples)
+	}
+	// Tiny gaps are ignored so packet timestamp jitter does not add clicks.
+	small := &loopbackAligner{startQPC100: 1_000_000, dstRate: 16000}
+	if got := small.padBefore(1_000_000 + 50*625); got != nil {
+		t.Fatalf("small gap padded %d bytes", len(got))
+	}
+	// Output samples advance the timeline even without qpc padding.
+	small.addOutput(make([]byte, 1000))
+	if small.emittedSamples != 500 {
+		t.Fatalf("addOutput emitted = %d, want 500", small.emittedSamples)
+	}
+}

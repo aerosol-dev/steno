@@ -638,7 +638,10 @@ async function loadSettings() {
       { value: 'cpu', label: 'CPU' },
     ], meetings.device || 'auto');
     $('micMutedByDefault').checked = !!meetings.micMutedByDefault;
-    $('meetingAutoDetect').checked = !!meetings.autoDetect;
+    const detectSupported = !!meetings.autoDetectSupported;
+    $('meetingAutoDetect').checked = detectSupported && !!meetings.autoDetect;
+    $('meetingAutoDetect').disabled = !detectSupported;
+    $('meetingAutoDetect').title = detectSupported ? '' : 'Not available on this OS yet';
     $('meetingCleanupEnabled').checked = !!meetings.cleanupEnabled;
     $('meetingNotesEnabled').checked = !!meetings.notesEnabled;
     $('systemAudioHint').textContent = meetings.devicesError
@@ -895,7 +898,7 @@ async function saveMeetings() {
       microphoneDevice: microphoneSelect.getValue(),
       systemAudioDevice: systemAudioSelect.getValue(),
       micMutedByDefault: $('micMutedByDefault').checked,
-      autoDetect: $('meetingAutoDetect').checked,
+      autoDetect: !$('meetingAutoDetect').disabled && $('meetingAutoDetect').checked,
       device: meetingsDeviceSelect.getValue(),
       cleanupEnabled: $('meetingCleanupEnabled').checked,
       notesEnabled: $('meetingNotesEnabled').checked,

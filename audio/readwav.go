@@ -79,9 +79,9 @@ func ReadWAV(r io.Reader) (pcm []byte, sampleRate, channels int, err error) {
 	if !haveFmt || !haveData {
 		return nil, 0, 0, fmt.Errorf("%w: missing fmt or data chunk", ErrInvalidWAV)
 	}
-	if len(data) == 0 {
-		return nil, 0, 0, fmt.Errorf("%w: empty data", ErrInvalidWAV)
-	}
+	// A streaming WAV writer may close before any PCM arrives (for example
+	// a Windows system-audio loopback channel with no playback). That is a
+	// valid empty channel, not a malformed file.
 	return data, sampleRate, channels, nil
 }
 
