@@ -12,6 +12,8 @@ const $ = (id) => document.getElementById(id);
 
 let view = null; // last LoadSettings() result
 let cleanupProviders = []; // configured LLM provider profiles
+let dictionaryEntries = [];
+let editingDictionaryIndex = -1;
 const PROVIDER_PRESETS = [
   { id: 'custom', label: 'Custom OpenAI-compatible', url: '', modelPlaceholder: 'e.g. deepseek-v4.1-flash', hint: 'Any OpenAI-compatible /v1 endpoint with a /models list.' },
   { id: 'openai', label: 'OpenAI', url: 'https://api.openai.com/v1', modelPlaceholder: 'gpt-4.1-mini', hint: 'OpenAI API key. Fetch lists available models.' },
@@ -83,7 +85,7 @@ function setActiveAnchor(id) {
   });
 }
 
-const anchorIDs = ['sec-cleanup', 'sec-dictation', 'sec-history', 'sec-meetings', 'sec-advanced', 'sec-danger'];
+const anchorIDs = ['sec-cleanup', 'sec-dictation', 'sec-dictionary', 'sec-history', 'sec-meetings', 'sec-advanced', 'sec-danger'];
 function updateAnchorHighlight() {
   if (!$('page-settings').classList.contains('active')) return;
   if (anchorPinned) {
@@ -625,6 +627,11 @@ async function loadSettings() {
     loadProviderForm(activeProvider);
     setProviderEditor(false);
 
+    // dictionary
+    dictionaryEntries = (v.dictionary || []).slice();
+    renderDictionary();
+    resetDictionaryForm();
+
     // dictation
     renderHotkeySection(v);
     $('language').value = v.dictation.language || 'en';
@@ -717,6 +724,107 @@ async function loadSettings() {
     setStatus($('cleanupStatus'), 'load failed: ' + e, 'err');
   }
 }
+
+// ---------------- dictionary ----------------
+function renderDictionary() {
+  const list = $('dictionaryList');
+  list.innerHTML = '';
+  $('dictionaryEmpty').classList.toggle('hidden', dictionaryEntries.length > 0);
+  dictionaryEntries.forEach((entry, i) => {
+    const row = el('div', 'dict-row');
+    const main = el('div', 'dict-main');
+    main.appendChild(el('div', 'dict-term', entry.term || ''));
+    if (entry.variants && entry.variants.length) {
+      main.appendChild(el('div', 'dict-variants', 'sounds like: ' + entry.variants.join(', ')));
+    }
+    row.appendChild(main);
+    const edit = el('button', 'ghost', 'Edit');
+    edit.type = 'button';
+    edit.addEventListener('click', () => editDictionaryEntry(i));
+    const remove = el('button', 'ghost', 'Remove');
+    remove.type = 'button';
+    remove.addEventListener('click', () => removeDictionaryEntry(i));
+    row.appendChild(edit);
+    row.appendChild(remove);
+    list.appendChild(row);
+  });
+}
+
+function resetDictionaryForm() {
+  editingDictionaryIndex = -1;
+  $('dictTerm').value = '';
+  $('dictVariants').value = '';
+  $('saveDictionaryEntry').textContent = 'Add term';
+  $('cancelDictionaryEdit').classList.add('hidden');
+  setStatus($('dictionaryStatus'), '');
+}
+
+function editDictionaryEntry(i) {
+  const entry = dictionaryEntries[i];
+  if (!entry) return;
+  editingDictionaryIndex = i;
+  $('dictTerm').value = entry.term || '';
+  $('dictVariants').value = (entry.variants || []).join(', ');
+  $('saveDictionaryEntry').textContent = 'Update term';
+  $('cancelDictionaryEdit').classList.remove('hidden');
+  setStatus($('dictionaryStatus'), '');
+  $('dictTerm').focus();
+}
+
+async function persistDictionary(next, okMsg) {
+  setStatus($('dictionaryStatus'), 'saving...');
+  try {
+    const res = await window.go.main.App.SaveDictionary({ entries: next });
+    if (res && res.error) {
+      setStatus($('dictionaryStatus'), res.error, 'err');
+      return false;
+    }
+    dictionaryEntries = (res && res.entries) || [];
+    renderDictionary();
+    setStatus($('dictionaryStatus'), okMsg, 'ok');
+    return true;
+  } catch (e) {
+    setStatus($('dictionaryStatus'), String(e), 'err');
+    return false;
+  }
+}
+
+async function saveDictionaryEntry() {
+  const term = $('dictTerm').value.trim();
+  if (!term) {
+    setStatus($('dictionaryStatus'), 'Term is required', 'err');
+    $('dictTerm').focus();
+    return;
+  }
+  const variants = $('dictVariants').value
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const entry = { term, variants };
+  const next = dictionaryEntries.map((e) => ({ term: e.term, variants: (e.variants || []).slice() }));
+  if (editingDictionaryIndex >= 0 && editingDictionaryIndex < next.length) {
+    next[editingDictionaryIndex] = entry;
+  } else {
+    next.push(entry);
+  }
+  const btn = $('saveDictionaryEntry');
+  btn.disabled = true;
+  const saved = await persistDictionary(next, editingDictionaryIndex >= 0 ? 'updated' : 'added');
+  btn.disabled = false;
+  if (saved) resetDictionaryForm();
+}
+
+async function removeDictionaryEntry(i) {
+  const next = dictionaryEntries
+    .filter((_, idx) => idx !== i)
+    .map((e) => ({ term: e.term, variants: (e.variants || []).slice() }));
+  if (await persistDictionary(next, 'removed') && editingDictionaryIndex === i) {
+    resetDictionaryForm();
+  }
+}
+
+$('saveDictionaryEntry').addEventListener('click', saveDictionaryEntry);
+$('cancelDictionaryEdit').addEventListener('click', resetDictionaryForm);
 
 // ---------------- settings: save handlers ----------------
 async function saveCleanup(clearKey) {

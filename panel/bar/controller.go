@@ -21,6 +21,7 @@ import (
 	"steno"
 	"steno/audio"
 	"steno/config"
+	"steno/dictionary"
 	"steno/history"
 	"steno/internal/clipboard"
 	"steno/internal/engines"
@@ -490,15 +491,30 @@ func cleanupText(text string) (string, error) {
 	Logf("cleanup via %s model %s (profile %s, key from %s)", profile.URL, profile.Model, profile.Name, source)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
-	var out string
 	if cfg.Cleanup.SummarizeBullets {
 		Logf("cleanup summary: bullets")
-		out, err = llm.CleanBulletsHeaders(ctx, profile.URL, profile.Model, key, profile.Headers, text)
-	} else {
-		out, err = llm.CleanWithStyleHeaders(ctx, profile.URL, profile.Model, key, profile.Headers, cfg.Cleanup.Style, text)
 	}
+	out, err := llm.CleanWithOptions(ctx, llm.CleanOptions{
+		BaseURL:          profile.URL,
+		Model:            profile.Model,
+		APIKey:           key,
+		Headers:          profile.Headers,
+		Style:            cfg.Cleanup.Style,
+		SummarizeBullets: cfg.Cleanup.SummarizeBullets,
+		DictionaryPrompt: dictionary.Prompt(cfg.Dictionary),
+	}, text)
 	if err != nil {
 		return "", err
 	}
 	return strings.TrimSpace(out), nil
+}
+
+// applyDictionary applies deterministic personal dictionary corrections to
+// the delivered text. The raw transcript saved for History stays untouched.
+func applyDictionary(text string) string {
+	cfg, err := config.Load("")
+	if err != nil {
+		return text
+	}
+	return dictionary.Replace(text, cfg.Dictionary)
 }

@@ -36,6 +36,11 @@
       "items": { "$ref": "#/$defs/LLMProfile" },
       "description": "Named OpenAI-compatible profiles. API keys are not stored here; use the OS keyring or key_env."
     },
+    "dictionary": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/DictionaryEntry" },
+      "description": "Personal dictionary terms and optional misheard variants."
+    },
     "cleanup": { "$ref": "#/$defs/CleanupConfig" },
     "engine": { "$ref": "#/$defs/EngineConfig" },
     "asr": { "$ref": "#/$defs/AsrConfig" },
@@ -44,6 +49,14 @@
     "delivery": { "$ref": "#/$defs/DeliveryConfig" }
   },
   "$defs": {
+    "DictionaryEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "term": { "type": "string" },
+        "variants": { "type": "array", "items": { "type": "string" } }
+      }
+    },
     "LLMProfile": {
       "type": "object",
       "additionalProperties": false,

@@ -1000,3 +1000,13 @@ details.danger[open] > summary h2 { color: var(--err); }
 }
 #historyDetailStatus { display: block; margin-top: 8px; }
 #historyDetailStatus:empty { display: none; }
+
+.dictionary-list { display: flex; flex-direction: column; gap: 8px; margin: 10px 0; }
+.dict-row {
+  display: flex; align-items: center; gap: 10px;
+  padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px;
+  background: var(--card-2);
+}
+.dict-main { flex: 1; min-width: 0; }
+.dict-term { font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
+.dict-variants { font-size: 12px; color: var(--dim); overflow-wrap: anywhere; }

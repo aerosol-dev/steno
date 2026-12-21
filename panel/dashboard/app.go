@@ -22,6 +22,7 @@ import (
 	"steno/audio"
 	"steno/config"
 	"steno/dashboardinstance"
+	"steno/dictionary"
 	"steno/internal/engines"
 	"steno/internal/hotkey"
 	"steno/livecontrol"
@@ -423,15 +424,16 @@ type DangerView struct {
 // SettingsView is everything the Settings page renders. It never includes
 // a stored secret - only whether one exists.
 type SettingsView struct {
-	ConfigPath string        `json:"configPath"`
-	Cleanup    CleanupView   `json:"cleanup"`
-	Dictation  DictationView `json:"dictation"`
-	History    HistoryView   `json:"history"`
-	Meetings   MeetingsView  `json:"meetings"`
-	Advanced   AdvancedView  `json:"advanced"`
-	Danger     DangerView    `json:"danger"`
-	Env        platform.Info `json:"env"`
-	Error      string        `json:"error,omitempty"`
+	ConfigPath string             `json:"configPath"`
+	Cleanup    CleanupView        `json:"cleanup"`
+	Dictionary []dictionary.Entry `json:"dictionary"`
+	Dictation  DictationView      `json:"dictation"`
+	History    HistoryView        `json:"history"`
+	Meetings   MeetingsView       `json:"meetings"`
+	Advanced   AdvancedView       `json:"advanced"`
+	Danger     DangerView         `json:"danger"`
+	Env        platform.Info      `json:"env"`
+	Error      string             `json:"error,omitempty"`
 }
 
 func cleanupProfileName(cfg *config.Config) string {
@@ -518,6 +520,7 @@ func (a *App) LoadSettings() SettingsView {
 		k, kerr := secrets.Get("llm:" + name)
 		return kerr == nil && k != ""
 	})
+	v.Dictionary = append([]dictionary.Entry(nil), cfg.Dictionary...)
 	v.Dictation.Hotkey = platform.HotkeyDisplay(cfg.Hotkey)
 	v.Dictation.Language = cfg.Language
 	v.Dictation.ModelPath = cfg.Asr.ParakeetModelPath
@@ -723,6 +726,36 @@ func (a *App) SetCleanupEnabled(enabled bool) string {
 		return err.Error()
 	}
 	return ""
+}
+
+// DictionaryInput is the dictionary editor save payload.
+type DictionaryInput struct {
+	Entries []dictionary.Entry `json:"entries"`
+}
+
+// DictionaryResult returns normalized entries or a validation error.
+type DictionaryResult struct {
+	Entries []dictionary.Entry `json:"entries"`
+	Error   string             `json:"error,omitempty"`
+}
+
+// SaveDictionary persists the personal dictionary after normalization and
+// duplicate validation.
+func (a *App) SaveDictionary(in DictionaryInput) DictionaryResult {
+	cfg, err := config.Load("")
+	if err != nil {
+		return DictionaryResult{Error: err.Error()}
+	}
+	cfg.Dictionary = in.Entries
+	norm, err := dictionary.Normalize(cfg.Dictionary)
+	if err != nil {
+		return DictionaryResult{Error: err.Error()}
+	}
+	cfg.Dictionary = norm
+	if err := config.Save("", cfg); err != nil {
+		return DictionaryResult{Error: err.Error()}
+	}
+	return DictionaryResult{Entries: append([]dictionary.Entry(nil), cfg.Dictionary...)}
 }
 
 // DictationInput is the dictation card save payload (hotkey is applied
@@ -1058,18 +1091,23 @@ func (a *App) TestCleanup(sample, url, model, apiKey, style string, summarizeBul
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
-	var out string
-	var err error
-	headers := gatewayHeaders(gatewayID)
-	if summarizeBullets {
-		out, err = llm.CleanBulletsHeaders(ctx, url, model, key, headers, sample)
-	} else {
-		out, err = llm.CleanWithStyleHeaders(ctx, url, model, key, headers, style, sample)
+	var dictEntries []dictionary.Entry
+	if cfg, cerr := config.Load(""); cerr == nil {
+		dictEntries = cfg.Dictionary
 	}
+	out, err := llm.CleanWithOptions(ctx, llm.CleanOptions{
+		BaseURL:          url,
+		Model:            model,
+		APIKey:           key,
+		Headers:          gatewayHeaders(gatewayID),
+		Style:            style,
+		SummarizeBullets: summarizeBullets,
+		DictionaryPrompt: dictionary.Prompt(dictEntries),
+	}, sample)
 	if err != nil {
 		return "error: " + err.Error()
 	}
-	return out
+	return dictionary.Replace(out, dictEntries)
 }
 
 // ---------- Meetings module ----------

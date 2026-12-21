@@ -23,6 +23,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"steno/dictionary"
 )
 
 // LLMProfile is one OpenAI-compatible text endpoint (BYOK).
@@ -92,13 +94,14 @@ type Config struct {
 	SampleRate int    `json:"sample_rate"`
 	Language   string `json:"language"`
 
-	LLM      []LLMProfile   `json:"llm"`
-	Cleanup  CleanupConfig  `json:"cleanup"`
-	Engine   EngineConfig   `json:"engine"`
-	Asr      AsrConfig      `json:"asr"`
-	Meetings MeetingsConfig `json:"meetings"`
-	History  HistoryConfig  `json:"history"`
-	Delivery DeliveryConfig `json:"delivery"`
+	LLM        []LLMProfile       `json:"llm"`
+	Dictionary []dictionary.Entry `json:"dictionary,omitempty"`
+	Cleanup    CleanupConfig      `json:"cleanup"`
+	Engine     EngineConfig       `json:"engine"`
+	Asr        AsrConfig          `json:"asr"`
+	Meetings   MeetingsConfig     `json:"meetings"`
+	History    HistoryConfig      `json:"history"`
+	Delivery   DeliveryConfig     `json:"delivery"`
 }
 
 // Live preview interval defaults. The config value 0 means auto: use the
@@ -520,6 +523,11 @@ func (c *Config) Validate() error {
 	if c.Meetings.LivePreviewMS != 0 && (c.Meetings.LivePreviewMS < 500 || c.Meetings.LivePreviewMS > 10000) {
 		return fmt.Errorf("meetings.live_preview_ms must be 0 (auto) or 500-10000, got %d", c.Meetings.LivePreviewMS)
 	}
+	normDict, derr := dictionary.Normalize(c.Dictionary)
+	if derr != nil {
+		return derr
+	}
+	c.Dictionary = normDict
 	seen := map[string]bool{}
 	for i, p := range c.LLM {
 		if p.Name == "" {

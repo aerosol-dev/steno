@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"steno/dictionary"
 )
 
 func TestSaveLoadRoundtripCleanup(t *testing.T) {
@@ -400,5 +402,22 @@ func TestLLMProfileHeadersRoundtrip(t *testing.T) {
 	bad.LLM = append(bad.LLM, LLMProfile{Name: "bad", URL: "https://example.com/v1", Headers: map[string]string{"X\nBad": "v"}})
 	if err := bad.Validate(); err == nil {
 		t.Fatal("invalid header name accepted")
+	}
+}
+
+func TestDictionaryNormalizationAndDuplicates(t *testing.T) {
+	cfg := Defaults()
+	cfg.Dictionary = []dictionary.Entry{
+		{Term: "  Steno ", Variants: []string{" staying   out ", "staying out"}},
+	}
+	if err := cfg.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.Dictionary) != 1 || cfg.Dictionary[0].Term != "Steno" || len(cfg.Dictionary[0].Variants) != 1 {
+		t.Fatalf("dictionary = %+v", cfg.Dictionary)
+	}
+	cfg.Dictionary = append(cfg.Dictionary, dictionary.Entry{Term: "steno"})
+	if err := cfg.Validate(); err == nil {
+		t.Fatal("duplicate dictionary term accepted")
 	}
 }

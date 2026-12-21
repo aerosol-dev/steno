@@ -204,6 +204,33 @@ func CleanBullets(ctx context.Context, baseURL, model, apiKey, text string) (str
 	return CleanBulletsHeaders(ctx, baseURL, model, apiKey, nil, text)
 }
 
+// CleanOptions selects the provider, style and optional dictionary block
+// for one cleanup or bullet-summary pass.
+type CleanOptions struct {
+	BaseURL          string
+	Model            string
+	APIKey           string
+	Headers          map[string]string
+	Style            string
+	SummarizeBullets bool
+	DictionaryPrompt string
+}
+
+// CleanWithOptions runs cleanup or bullet summary with the full option set.
+func CleanWithOptions(ctx context.Context, opts CleanOptions, text string) (string, error) {
+	if strings.TrimSpace(text) == "" {
+		return text, nil
+	}
+	prompt := cleanupPrompt(opts.Style)
+	if opts.SummarizeBullets {
+		prompt = bulletSummaryPrompt
+	}
+	if dp := strings.TrimSpace(opts.DictionaryPrompt); dp != "" {
+		prompt += "\n\n" + dp
+	}
+	return CompleteWithHeaders(ctx, opts.BaseURL, opts.Model, opts.APIKey, opts.Headers, prompt, text)
+}
+
 // CleanBulletsHeaders is CleanBullets with optional request headers.
 func CleanBulletsHeaders(ctx context.Context, baseURL, model, apiKey string, headers map[string]string, text string) (string, error) {
 	if strings.TrimSpace(text) == "" {

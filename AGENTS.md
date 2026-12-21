@@ -53,6 +53,7 @@ Work tracking rules:
 | [docs/research/overlay-dictation-architecture.md](docs/research/overlay-dictation-architecture.md) | Survey of hyprwhspr / whisper-overlay / OpenHyprWhisper / SwayOSD: resident daemon + resident overlay, layer-shell overlays, delivery ladder, FIFO/socket IPC, hotkey patterns. Recommended architecture for steno. |
 | [docs/research/cf-ai-gateway-notes.md](docs/research/cf-ai-gateway-notes.md) | Cloudflare AI Gateway endpoints/auth/caching. When it wins (managed flow) vs direct provider (latency-sensitive dictation). Read before touching AI routing. |
 | [docs/ai-providers.md](docs/ai-providers.md) | Cleanup provider presets, Cloudflare model search and gateway header, provider matrix and native protocol gaps. |
+| [docs/dictionary.md](docs/dictionary.md) | Personal dictionary config, cleanup prompt terms, deterministic whole-word replacement, History raw vs cleaned behavior and remaining auto-suggest gap. |
 | [docs/research/go-speech-standards-cheatsheet.md](docs/research/go-speech-standards-cheatsheet.md) | Layout/config/logging/cgo/testing conventions from peer Go speech projects. |
 | [docs/plan-hyprland-ipc.md](docs/plan-hyprland-ipc.md) | Ordered plan and status: Hyprland IPC client design (verified 0.57.2 socket protocol, package API, dialect handling, migration map), Phase 1 packaging prep and Flatpak implementation notes, Windows phases. |
 | [packaging/flatpak/README.md](packaging/flatpak/README.md) | Flatpak build, run and Hyprland setup steps for `dev.aerosol.Steno`. |
@@ -216,7 +217,9 @@ fallback a drag click can focus the bar, then hands focus back on release.
   edits from the open provider form),
   Dictation (hotkey per
   environment with Apply on Hyprland, language, model dropdown scanning
-  the per-OS data dir `models/*.bin`), History (save mode: Off, On this
+  the per-OS data dir `models/*.bin`), Dictionary (add/edit/remove terms
+  and comma-separated misheard variants, saved via SaveDictionary),
+  History (save mode: Off, On this
   device, Cloud stub with pending local fallback), Advanced (engine command, whisper
   model path, debug, ASR mode disabled stub "Cloud (coming soon)",
   read-only engine selection), Danger zone ("Changing these can degrade
@@ -314,6 +317,8 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   is configured, existing explicit `cleanup` profiles still work).
 - **Keys** (`config/config.go`): `debug`, `hotkey`, `language`,
   `model_path` (whispercpp path), `sample_rate` (fixed, hidden),
+  `dictionary[]` {term,variants} (personal names/acronyms/jargon; prompt
+  guidance plus deterministic whole-word replacement in final dictation),
   `llm[]` {name,url,model,key_env,headers}, `cleanup.{enabled,profile,style,
   summarize_bullets}` (LLM cleanup pass, profile names an actual `llm[]`
   entry and is empty until one is added; style `professional` default,

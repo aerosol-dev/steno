@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"steno/config"
+	"steno/dictionary"
 	"steno/livecontrol"
 )
 
@@ -111,5 +112,46 @@ func TestControllerDictationDeliversRawOnBulletSummaryFailure(t *testing.T) {
 	}
 	if pasted != "hello from fake audio" {
 		t.Fatalf("pasted = %q, want raw transcript fallback", pasted)
+	}
+}
+
+func TestCleanupTextSendsDictionaryPrompt(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	t.Setenv("STENO_DICT_LLM_KEY", "test-key")
+	var system string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		var req struct {
+			Messages []struct {
+				Role    string `json:"role"`
+				Content string `json:"content"`
+			} `json:"messages"`
+		}
+		_ = json.Unmarshal(body, &req)
+		if len(req.Messages) > 0 {
+			system = req.Messages[0].Content
+		}
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"clean text"}}]}`))
+	}))
+	defer srv.Close()
+	cfg := config.Defaults()
+	cfg.Cleanup.Enabled = true
+	cfg.Cleanup.Profile = "cleanup"
+	cfg.LLM = append(cfg.LLM, config.LLMProfile{Name: "cleanup", URL: srv.URL + "/v1", Model: "m", KeyEnv: "STENO_DICT_LLM_KEY"})
+	cfg.Dictionary = []dictionary.Entry{{Term: "Steno", Variants: []string{"staying out"}}}
+	if err := config.Save("", cfg); err != nil {
+		t.Fatal(err)
+	}
+	out, err := cleanupText("hello")
+	if err != nil || out != "clean text" {
+		t.Fatalf("cleanup = %q err=%v", out, err)
+	}
+	if !strings.Contains(system, "Personal dictionary") || !strings.Contains(system, "- Steno (misheard as: staying out)") {
+		t.Fatalf("dictionary prompt missing: %q", system)
+	}
+	if got := applyDictionary("staying out works"); got != "Steno works" {
+		t.Fatalf("applyDictionary = %q", got)
 	}
 }

@@ -36,6 +36,7 @@
       <div class="nav-children" id="settingsChildren">
         <button class="nav-child" data-anchor="sec-cleanup">Cleanup</button>
         <button class="nav-child" data-anchor="sec-dictation">Dictation</button>
+        <button class="nav-child" data-anchor="sec-dictionary">Dictionary</button>
         <button class="nav-child" data-anchor="sec-history">History</button>
         <button class="nav-child" data-anchor="sec-meetings">Meetings</button>
         <button class="nav-child" data-anchor="sec-advanced">Advanced</button>
@@ -301,6 +302,27 @@
         <div class="row actions">
           <button id="saveDictation" class="primary">Save</button>
           <span id="dictationStatus" class="status"></span>
+        </div>
+      </div>
+
+      <!-- Dictionary -->
+      <div class="card" id="sec-dictionary">
+        <h2>Dictionary</h2>
+        <p class="hint">Names, acronyms and jargon. Exact spellings guide AI cleanup. Known misheard variants are replaced locally.</p>
+        <div id="dictionaryList" class="dictionary-list"></div>
+        <p id="dictionaryEmpty" class="hint">No terms yet.</p>
+        <label class="field">
+          <span>Term</span>
+          <input id="dictTerm" placeholder="e.g. Steno" spellcheck="false" autocomplete="off">
+        </label>
+        <label class="field">
+          <span>Sounds like <em>optional, comma separated</em></span>
+          <input id="dictVariants" placeholder="e.g. staying out, stay no" spellcheck="false" autocomplete="off">
+        </label>
+        <div class="row actions">
+          <button id="saveDictionaryEntry" class="primary" type="button">Add term</button>
+          <button id="cancelDictionaryEdit" class="ghost hidden" type="button">Cancel</button>
+          <span id="dictionaryStatus" class="status"></span>
         </div>
       </div>
 

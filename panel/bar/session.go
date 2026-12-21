@@ -229,6 +229,10 @@ func (c *Controller) finalText(text string, startedAt time.Time, duration time.D
 		Logf("cleanup: %d -> %d chars: %q", len(text), len(cleaned), cleaned)
 		text = cleaned
 	}
+	if corrected := applyDictionary(text); corrected != text {
+		Logf("dictionary applied")
+		text = corrected
+	}
 
 	saveDictationHistory(rawText, text, startedAt, duration)
 
