@@ -2,6 +2,18 @@
 
 Versioning uses `0.MINOR.PATCH-beta.N`. Feature milestones bump `MINOR`, bug fixes and small polish bump `PATCH`. `N` increments when re-cutting the same version. Releases before `0.6.1-beta.1` are renamed to match this scheme.
 
+## v0.8.0-beta.1 - Super casual cleanup and bullet summaries (2026-12-20)
+
+### AI cleanup
+
+- Added the Super casual cleanup style. It produces relaxed conversational text with lowercase sentence starts and most wording, while keeping proper nouns, acronyms and the pronoun "I" readable and avoiding invented slang.
+- Meeting transcript cleanup supports Super casual through the shared cleanup style.
+- Added Summarize as bullets under AI cleanup. When enabled, dictation uses a dedicated bullet-point prompt with short `- ` items covering key points, facts, requests, decisions and action items.
+- The Settings > Cleanup option shows an amber warning box: rewrites dictation into a short bullet summary and may drop details or change wording.
+- Bullet summary applies to dictation only. Meeting cleanup and notes are unaffected.
+- Raw transcript fallback remains on LLM or parse failure.
+- Added prompt, config, environment, settings, warning copy and raw-fallback tests.
+
 ## v0.7.3-beta.1 - Lower default bar position (2026-12-20)
 
 ### Dictation bar
