@@ -23,7 +23,7 @@ enum {
     BAR_MAX_HEIGHT = 280,
     BAR_TOP_ROW = 52,
     BAR_TEXT_WIDTH = 428,
-    BAR_TOP_MARGIN = 10,
+    BAR_TOP_MARGIN = 100,
 };
 
 enum {

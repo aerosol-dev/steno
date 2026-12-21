@@ -142,11 +142,11 @@ persists the top-left position in `$XDG_DATA_HOME/steno/bar-position.ini`.
 On show the bar selects the focused monitor from Hyprland
 (`goBarUIFocusOrigin`, monitor geometry match). A saved position is restored
 only when it belongs to that focused monitor, otherwise the bar opens top
-center there. Layer-shell uses top/left anchors with margins and exclusive
+center 100 px below the top of that monitor. Layer-shell uses top/left anchors with margins and exclusive
 zone -1 so coordinates map directly to the monitor. Plain fallback moves the
 window through Hyprland `MoveWindow` on Hyprland or `gtk_window_move` on X11.
 Settings > Dictation has Reset position or `livecontrol.SendResetPosition`
-which returns to top center of the current monitor. On the plain Hyprland
+which returns to top center 100 px below the top of the current monitor. On the plain Hyprland
 fallback a drag click can focus the bar, then hands focus back on release.
 
 - **Live preview** (shared `live/`): ticks 200ms, min-new 0.15s, stable-2

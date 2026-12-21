@@ -185,7 +185,8 @@ matrix above still to run on each desktop:
   six-dot grip, clamped to monitors, position saved in
   `$XDG_DATA_HOME/steno/bar-position.ini` and reset to top center from
   Settings > Dictation. On show it selects the focused Hyprland monitor
-  and opens top center unless a saved position exists on that monitor.
+  and opens top center 100 px below the top unless a saved position exists on
+  that monitor.
   Hyprland plain fallback moves via `MoveWindow` and returns focus after
   drag; X11 plain fallback uses `gtk_window_move`.
 - Clipboard: bar uses the in-process GTK clipboard on Wayland and X11;
