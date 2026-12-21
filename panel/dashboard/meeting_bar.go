@@ -5,22 +5,18 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"time"
 
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 
 	"steno/hyprland"
 	"steno/meetbar"
+	"steno/platform"
 	"steno/tray"
 )
 
 func meetbarBinPath() string {
-	exe, err := os.Executable()
-	if err != nil {
-		return ""
-	}
-	return filepath.Join(filepath.Dir(exe), "steno-meetbar")
+	return platform.SiblingBinary("steno-meetbar")
 }
 
 func (a *App) startMeetingBarServer() {

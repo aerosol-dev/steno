@@ -128,8 +128,7 @@ func dictationRecordCommand() string {
 	if id := os.Getenv("FLATPAK_ID"); id != "" {
 		return "flatpak run --command=steno " + id + " record"
 	}
-	if exe, err := os.Executable(); err == nil {
-		sib := filepath.Join(filepath.Dir(exe), "steno")
+	if sib := platform.SiblingBinary("steno"); sib != "" {
 		if _, serr := os.Stat(sib); serr == nil {
 			return sib + " record"
 		}
@@ -235,11 +234,7 @@ func residentRunning() bool {
 }
 
 func liveBinPath() string {
-	exe, err := os.Executable()
-	if err != nil {
-		return ""
-	}
-	return filepath.Join(filepath.Dir(exe), "steno-live")
+	return platform.SiblingBinary("steno-live")
 }
 
 func (a *App) dictationState(err error) DictationState {
@@ -277,7 +272,7 @@ func startResident() error {
 		time.Sleep(120 * time.Millisecond)
 	}
 	if !residentRunning() {
-		return errString("steno-live did not come up (see $XDG_RUNTIME_DIR/steno/live.log)")
+		return errString("steno-live did not come up (see live.log in the runtime folder)")
 	}
 	return nil
 }

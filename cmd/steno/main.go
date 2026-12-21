@@ -33,6 +33,7 @@ import (
 	"steno/meetings"
 	"steno/model"
 	"steno/platform"
+	"steno/runtimedir"
 	"steno/store"
 )
 
@@ -82,7 +83,7 @@ func run(args []string) int {
 	case "capture":
 		fs := flag.NewFlagSet("capture", flag.ExitOnError)
 		device := fs.String("device", "", "capture target (PipeWire node; empty = default mic)")
-		out := fs.String("out", "", "output .wav path (default: $XDG_RUNTIME_DIR/steno/capture.wav)")
+		out := fs.String("out", "", "output .wav path (default: runtime dir capture.wav)")
 		dur := fs.Duration("duration", 0, "auto-stop after this long (e.g. 3s); default: run until Enter")
 		fs.Parse(args[1:]) //nolint:errcheck
 		if err := runCapture(*device, *out, *dur); err != nil {
@@ -217,11 +218,7 @@ func runCapture(device, out string, duration time.Duration) error {
 		return err
 	}
 	if out == "" {
-		runtime := os.Getenv("XDG_RUNTIME_DIR")
-		if runtime == "" {
-			runtime = os.TempDir()
-		}
-		dir := filepath.Join(runtime, "steno")
+		dir := runtimedir.Dir()
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			return err
 		}

@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 
 	"steno"
@@ -16,6 +15,7 @@ import (
 	"steno/engine/cli"
 	parakeetengine "steno/engine/parakeet"
 	whisperengine "steno/engine/whispercpp"
+	"steno/platform"
 )
 
 // Valid reports whether name is a known local engine.
@@ -59,11 +59,7 @@ func WorkerPath() string {
 	if p := strings.TrimSpace(os.Getenv("STENO_ASR_WORKER")); p != "" {
 		return p
 	}
-	exe, err := os.Executable()
-	if err != nil {
-		return ""
-	}
-	return filepath.Join(filepath.Dir(exe), "steno-asr-worker")
+	return platform.SiblingBinary("steno-asr-worker")
 }
 
 // BuildDictationASR builds the resident dictation engine: per-module

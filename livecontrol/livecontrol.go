@@ -39,15 +39,13 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"steno/runtimedir"
 )
 
 // LiveSocketPath is the overlay control socket location.
 func LiveSocketPath() string {
-	runtimeDir := os.Getenv("XDG_RUNTIME_DIR")
-	if runtimeDir == "" {
-		runtimeDir = os.TempDir()
-	}
-	return filepath.Join(runtimeDir, "steno", "live.sock")
+	return filepath.Join(runtimedir.Dir(), "live.sock")
 }
 
 // Cmd is one client request.

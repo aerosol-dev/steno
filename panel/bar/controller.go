@@ -28,6 +28,7 @@ import (
 	"steno/livecontrol"
 	"steno/llm"
 	"steno/model"
+	"steno/runtimedir"
 	"steno/secrets"
 	"steno/store"
 )
@@ -343,14 +344,11 @@ func vadSensitivity() float64 {
 	return 2.2
 }
 
-// Logf appends a diagnostic line to $XDG_RUNTIME_DIR/steno/live.log.
+// Logf appends a diagnostic line to live.log in the runtime directory.
 func Logf(format string, args ...any) {
-	dir := os.Getenv("XDG_RUNTIME_DIR")
-	if dir == "" {
-		dir = "/tmp"
-	}
-	_ = os.MkdirAll(filepath.Join(dir, "steno"), 0o700)
-	f, err := os.OpenFile(filepath.Join(dir, "steno", "live.log"),
+	dir := runtimedir.Dir()
+	_ = os.MkdirAll(dir, 0o700)
+	f, err := os.OpenFile(filepath.Join(dir, "live.log"),
 		os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
 	if err != nil {
 		return
@@ -378,14 +376,10 @@ func rmsLevel(pcm []byte) float64 {
 	return math.Min(1, lvl)
 }
 
-// saveDiagnosticAudio writes the recording to
-// $XDG_RUNTIME_DIR/steno/last-<hhmmss>.wav (STENO_SAVE_AUDIO=1 only).
+// saveDiagnosticAudio writes the recording to last-<hhmmss>.wav in the
+// runtime directory (STENO_SAVE_AUDIO=1 only).
 func saveDiagnosticAudio(pcm []byte) {
-	dir := os.Getenv("XDG_RUNTIME_DIR")
-	if dir == "" {
-		dir = os.TempDir()
-	}
-	dir = filepath.Join(dir, "steno")
+	dir := runtimedir.Dir()
 	_ = os.MkdirAll(dir, 0o700)
 	p := filepath.Join(dir, "last-"+time.Now().Format("150405")+".wav")
 	f, err := os.Create(p)

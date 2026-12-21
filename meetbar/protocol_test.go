@@ -2,6 +2,7 @@ package meetbar
 
 import (
 	"errors"
+	"os"
 	"testing"
 )
 
@@ -46,7 +47,13 @@ func TestParseCmd(t *testing.T) {
 }
 
 func TestSocketRoundTrip(t *testing.T) {
-	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	dir, err := os.MkdirTemp("", "st")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = os.RemoveAll(dir) }()
+	t.Setenv("XDG_RUNTIME_DIR", dir)
+	t.Setenv("LOCALAPPDATA", dir)
 	tr := NewTracker()
 	tr.Start("sess-1", "Standup", tr.now(), false)
 	var stopped, shown bool

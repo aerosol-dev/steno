@@ -15,7 +15,7 @@ func TestLiveSocketAFUnix(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer os.RemoveAll(dir)
-	t.Setenv("XDG_RUNTIME_DIR", dir)
+	t.Setenv("LOCALAPPDATA", dir)
 	var got Cmd
 	stop, ok := ListenLive(func(c Cmd) map[string]any {
 		got = c

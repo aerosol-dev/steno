@@ -216,11 +216,18 @@ func DefaultConfigDir() (string, error) {
 
 // DefaultDataDir returns the per-OS data directory for steno (models live
 // here). Linux/BSD: $XDG_DATA_HOME/steno (fallback ~/.local/share/steno).
-// macOS: ~/Library/Application Support/steno. Windows: %AppData%\steno.
+// macOS: ~/Library/Application Support/steno. Windows: %LocalAppData%\steno
+// so models and history do not roam with AppData.
 func DefaultDataDir() (string, error) {
 	switch runtime.GOOS {
-	case "darwin", "windows":
-		base, err := os.UserConfigDir() // Application Support / %AppData%
+	case "windows":
+		base, err := os.UserCacheDir() // %LocalAppData%
+		if err != nil {
+			return "", err
+		}
+		return filepath.Join(base, "steno"), nil
+	case "darwin":
+		base, err := os.UserConfigDir() // Application Support
 		if err != nil {
 			return "", err
 		}

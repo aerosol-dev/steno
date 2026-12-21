@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"steno/runtimedir"
 )
 
 // Private socket commands between the compact meeting bar and dashboard.
@@ -41,11 +43,7 @@ var ErrUnknownCommand = errors.New("unknown command")
 
 // SocketPath is the private meeting bar control socket location.
 func SocketPath() string {
-	runtimeDir := os.Getenv("XDG_RUNTIME_DIR")
-	if runtimeDir == "" {
-		runtimeDir = os.TempDir()
-	}
-	return filepath.Join(runtimeDir, "steno", "meetbar.sock")
+	return filepath.Join(runtimedir.Dir(), "meetbar.sock")
 }
 
 // ParseCmd decodes and validates one newline-delimited command.
