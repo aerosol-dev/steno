@@ -140,6 +140,7 @@ func (a *winApp) ResizeWindow(height int) {
 
 // CloseBar is the frontend close button: cancel a session or exit idle.
 func (a *winApp) CloseBar() {
+	bar.Logf("close button clicked")
 	a.ctl.Quit()
 }
 
@@ -176,8 +177,11 @@ func (u *winUI) Show() {
 		return
 	}
 	u.ensurePosition()
-	wailsruntime.WindowShow(u.app.ctx)
-	u.applyNoActivate()
+	if u.findWindow() != 0 {
+		u.showNoActivate()
+	} else {
+		wailsruntime.WindowShow(u.app.ctx)
+	}
 	u.mu.Lock()
 	u.shown = true
 	u.mu.Unlock()

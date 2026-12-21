@@ -26,6 +26,28 @@ const (
 	wasapiPollEvery   = 10 * time.Millisecond
 )
 
+// WAVEFORMATEXTENSIBLE subtypes. The SubFormat GUID starts at byte 24 of
+// the 40-byte WAVEFORMATEXTENSIBLE structure: 18-byte WAVEFORMATEX, two-byte
+// valid-bits union, alignment padding, four-byte channel mask, then GUID.
+var (
+	ksDataFormatSubtypePCM = ole.GUID{
+		Data1: 0x00000001, Data2: 0x0000, Data3: 0x0010,
+		Data4: [8]byte{0x80, 0x00, 0x00, 0xaa, 0x00, 0x38, 0x9b, 0x71},
+	}
+	ksDataFormatSubtypeFloat = ole.GUID{
+		Data1: 0x00000003, Data2: 0x0000, Data3: 0x0010,
+		Data4: [8]byte{0x80, 0x00, 0x00, 0xaa, 0x00, 0x38, 0x9b, 0x71},
+	}
+)
+
+type wasapiSubFormat uint8
+
+const (
+	wasapiSubFormatUnknown wasapiSubFormat = iota
+	wasapiSubFormatPCM
+	wasapiSubFormatFloat
+)
+
 func comInit() (func(), error) {
 	err := ole.CoInitializeEx(0, ole.COINIT_MULTITHREADED)
 	if err != nil {
@@ -135,8 +157,7 @@ func enumerateEndpoints(flow uint32) ([]endpointInfo, error) {
 		defer enumerator.Release()
 
 		defaultID := ""
-		var def *wca.IMMDevice
-		if err := enumerator.GetDefaultAudioEndpoint(flow, wca.DEVICE_STATE_ACTIVE, &def); err == nil && def != nil {
+		if def, err := defaultEndpointDevice(enumerator, flow); err == nil && def != nil {
 			if id, idErr := deviceID(def); idErr == nil {
 				defaultID = id
 			}
@@ -171,6 +192,35 @@ func enumerateEndpoints(flow uint32) ([]endpointInfo, error) {
 	})
 }
 
+// defaultEndpointRoles prefers the Windows communications device for
+// capture (what voice chat and dictation use) and falls back to multimedia
+// and console roles. The second GetDefaultAudioEndpoint parameter is ERole,
+// not DEVICE_STATE_ACTIVE.
+func defaultEndpointRoles(flow uint32) []uint32 {
+	if flow == uint32(wca.ECapture) {
+		return []uint32{uint32(wca.ECommunications), uint32(wca.EMultimedia), uint32(wca.EConsole)}
+	}
+	return []uint32{uint32(wca.EMultimedia), uint32(wca.EConsole)}
+}
+
+func defaultEndpointDevice(enumerator *wca.IMMDeviceEnumerator, flow uint32) (*wca.IMMDevice, error) {
+	var lastErr error
+	for _, role := range defaultEndpointRoles(flow) {
+		var device *wca.IMMDevice
+		err := enumerator.GetDefaultAudioEndpoint(flow, role, &device)
+		if err == nil && device != nil {
+			return device, nil
+		}
+		if err != nil {
+			lastErr = err
+		}
+	}
+	if lastErr == nil {
+		lastErr = errors.New("no default endpoint")
+	}
+	return nil, fmt.Errorf("audio: default endpoint: %w", lastErr)
+}
+
 func defaultEndpointID(flow uint32) (string, error) {
 	return runCOM(func() (string, error) {
 		enumerator, err := newDeviceEnumerator()
@@ -178,12 +228,9 @@ func defaultEndpointID(flow uint32) (string, error) {
 			return "", err
 		}
 		defer enumerator.Release()
-		var device *wca.IMMDevice
-		if err := enumerator.GetDefaultAudioEndpoint(flow, wca.DEVICE_STATE_ACTIVE, &device); err != nil {
-			return "", fmt.Errorf("audio: default endpoint: %w", err)
-		}
-		if device == nil {
-			return "", errors.New("audio: no default endpoint")
+		device, err := defaultEndpointDevice(enumerator, flow)
+		if err != nil {
+			return "", err
 		}
 		defer device.Release()
 		return deviceID(device)
@@ -192,14 +239,7 @@ func defaultEndpointID(flow uint32) (string, error) {
 
 func selectEndpoint(enumerator *wca.IMMDeviceEnumerator, flow uint32, id string) (*wca.IMMDevice, error) {
 	if strings.TrimSpace(id) == "" {
-		var device *wca.IMMDevice
-		if err := enumerator.GetDefaultAudioEndpoint(flow, wca.DEVICE_STATE_ACTIVE, &device); err != nil {
-			return nil, fmt.Errorf("audio: default endpoint: %w", err)
-		}
-		if device == nil {
-			return nil, errors.New("audio: no default endpoint")
-		}
-		return device, nil
+		return defaultEndpointDevice(enumerator, flow)
 	}
 	var collection *wca.IMMDeviceCollection
 	if err := enumerator.EnumAudioEndpoints(flow, wca.DEVICE_STATE_ACTIVE, &collection); err != nil {
@@ -317,12 +357,12 @@ func runWasapiCapture(ctx context.Context, opts Options, sink func([]byte) error
 		}
 		return errors.New("audio: mix format is nil")
 	}
-	format := wasapiMixFormat{
-		rate:       int(wfx.NSamplesPerSec),
-		channels:   int(wfx.NChannels),
-		bits:       int(wfx.WBitsPerSample),
-		blockAlign: int(wfx.NBlockAlign),
-		tag:        wfx.WFormatTag,
+	format := parseWasapiMixFormat(wfx)
+	if Debugf != nil {
+		epID, _ := deviceID(device)
+		epName := deviceFriendlyName(device, epID)
+		Debugf("audio: capture endpoint %q (%s) tag=%#x cbSize=%d channels=%d rate=%d bits=%d block=%d subformat=%d",
+			epName, epID, wfx.WFormatTag, wfx.CbSize, wfx.NChannels, wfx.NSamplesPerSec, wfx.WBitsPerSample, wfx.NBlockAlign, format.subFormat)
 	}
 	flags := uint32(0)
 	if loopback {
@@ -407,6 +447,30 @@ type wasapiMixFormat struct {
 	bits       int
 	blockAlign int
 	tag        uint16
+	subFormat  wasapiSubFormat
+}
+
+// parseWasapiMixFormat reads WAVEFORMATEXTENSIBLE's SubFormat GUID instead
+// of guessing from the bit depth. Interpreting 32-bit PCM as float makes
+// normal speech nearly silent and only very loud peaks decode.
+func parseWasapiMixFormat(wfx *wca.WAVEFORMATEX) wasapiMixFormat {
+	f := wasapiMixFormat{
+		rate:       int(wfx.NSamplesPerSec),
+		channels:   int(wfx.NChannels),
+		bits:       int(wfx.WBitsPerSample),
+		blockAlign: int(wfx.NBlockAlign),
+		tag:        wfx.WFormatTag,
+	}
+	if f.tag == 0xFFFE && wfx.CbSize >= 22 {
+		guid := *(*ole.GUID)(unsafe.Add(unsafe.Pointer(wfx), 24))
+		switch guid {
+		case ksDataFormatSubtypePCM:
+			f.subFormat = wasapiSubFormatPCM
+		case ksDataFormatSubtypeFloat:
+			f.subFormat = wasapiSubFormatFloat
+		}
+	}
+	return f
 }
 
 func (f wasapiMixFormat) isFloat() (bool, error) {
@@ -416,13 +480,13 @@ func (f wasapiMixFormat) isFloat() (bool, error) {
 	case 1: // WAVE_FORMAT_PCM
 		return false, nil
 	case 0xFFFE: // WAVE_FORMAT_EXTENSIBLE
-		// Windows shared-mode mix format is IEEE float 32-bit in practice.
-		if f.bits == 32 {
+		switch f.subFormat {
+		case wasapiSubFormatFloat:
 			return true, nil
-		}
-		if f.bits == 16 {
+		case wasapiSubFormatPCM:
 			return false, nil
 		}
+		return false, fmt.Errorf("audio: unsupported WASAPI extensible subformat bits=%d", f.bits)
 	}
 	return false, fmt.Errorf("audio: unsupported WASAPI mix format tag=%#x bits=%d", f.tag, f.bits)
 }

@@ -7,124 +7,317 @@
     * { box-sizing: border-box; }
     html, body {
       margin: 0; padding: 0; width: 100%; height: 100%;
-      background: #0d0f13; color: #e6e9ef; overflow: hidden;
-      font: 13px/1.4 "Segoe UI", system-ui, sans-serif;
+      background: #0d0f13; color: #e8e9ee; overflow: hidden;
+      font-family: Inter, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
       user-select: none;
     }
-    #bar { display: flex; flex-direction: column; width: 100%; height: 100%; background: #0d0f13; }
-    .top {
-      display: flex; align-items: center; gap: 8px; height: 54px; min-height: 54px;
-      padding: 0 10px 0 8px; border-bottom: 1px solid #1c2028;
+    #bar {
+      display: flex; flex-direction: column;
+      width: 100%; height: 100%;
+      background: #0d0f13;
+      border-radius: 14px;
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.09);
+      overflow: hidden;
+    }
+    #bar.recording {
+      background: #101412;
+      box-shadow: inset 0 0 0 1px rgba(78, 222, 163, 0.40);
+    }
+    .toprow {
+      display: flex; align-items: center; gap: 11px;
+      height: 52px; min-height: 52px;
+      padding: 0 10px 0 14px;
     }
     .grip {
-      width: 18px; height: 34px; display: grid; grid-template-columns: repeat(2, 3px);
-      grid-template-rows: repeat(3, 3px); gap: 3px; align-content: center; justify-content: center;
-      --wails-draggable: drag; cursor: grab; opacity: .55;
+      width: 12px; height: 26px; flex: none;
+      display: grid;
+      grid-template-columns: repeat(2, 3px);
+      grid-template-rows: repeat(3, 3px);
+      column-gap: 2px; row-gap: 4px;
+      align-content: center; justify-content: center;
+      cursor: grab;
+      --wails-draggable: drag;
     }
-    .grip i { width: 3px; height: 3px; border-radius: 50%; background: #7c8796; }
-    .dot { width: 8px; height: 8px; border-radius: 50%; background: #556070; flex: none; }
-    .recording .dot { background: #f06a6a; }
-    .finishing .dot, .cleaning .dot { background: #e0b05c; }
-    .done .dot { background: #63c28b; }
-    .phase { color: #aab3c0; font-size: 12px; min-width: 58px; }
-    .meter { display: flex; align-items: flex-end; gap: 2px; height: 16px; flex: 1; min-width: 40px; }
-    .meter span { display: block; width: 3px; border-radius: 2px; background: #475363; height: 20%; }
-    .recording .meter span { background: #8a98ab; }
-    .elapsed { font-variant-numeric: tabular-nums; color: #b7c0cc; font-size: 12px; min-width: 34px; text-align: right; }
-    button.close {
-      width: 26px; height: 26px; padding: 0; border: 0; border-radius: 6px;
-      background: transparent; color: #aeb7c4; font-size: 18px; line-height: 26px;
-      cursor: pointer; --wails-draggable: no-drag;
+    .grip i {
+      display: block; width: 3px; height: 3px; border-radius: 50%;
+      background: rgba(190, 199, 210, 0.38);
     }
-    button.close:hover { background: #1b2028; color: #ffffff; }
+    .grip:active { cursor: grabbing; }
+    .grip:active i { background: rgba(190, 199, 210, 0.75); }
+    .dot {
+      position: relative; width: 10px; height: 10px; flex: none;
+    }
+    .dot::after {
+      content: ''; position: absolute; inset: 1px; border-radius: 50%;
+      background: #bfc7d1;
+    }
+    .loading .dot::after {
+      background: #d8a04c;
+      animation: pulse 1.8s ease-in-out infinite;
+    }
+    .recording .dot::after,
+    .finishing .dot::after,
+    .cleaning .dot::after {
+      background: #4edea3;
+      animation: pulse 1.8s ease-in-out infinite;
+    }
+    .done .dot::after { background: #4edea3; }
+    .error .dot::after { background: #e5484d; }
+    @keyframes pulse {
+      0%, 100% { opacity: 0.55; }
+      50% { opacity: 1; }
+    }
+    .phase {
+      font-size: 10px; font-weight: 600; letter-spacing: 0.02em;
+      color: rgba(190, 199, 210, 0.55);
+      white-space: nowrap;
+    }
+    .phase.rec { color: #4edea3; }
+    .spacer { flex: 1 1 auto; }
+    .wave {
+      display: flex; align-items: center; gap: 3px;
+      width: 56px; height: 26px; flex: none;
+    }
+    .wave span {
+      display: block; width: 4px; height: 3px; flex: none;
+      background: #4edea3; opacity: 0.28;
+    }
+    .timer {
+      font-size: 11px; color: rgba(190, 199, 210, 0.55);
+      font-variant-numeric: tabular-nums; white-space: nowrap;
+    }
+    button.quit {
+      width: 26px; height: 26px; min-width: 26px; flex: none;
+      display: flex; align-items: center; justify-content: center;
+      padding: 0; margin: 0; border: 0; border-radius: 7px;
+      background: transparent; color: rgba(190, 199, 210, 0.55);
+      font-size: 11px; line-height: 1; cursor: pointer;
+      --wails-draggable: no-drag;
+    }
+    button.quit:hover { color: #e8e9ee; background: rgba(255, 255, 255, 0.08); }
+    button.quit:active { color: #e8e9ee; background: rgba(255, 255, 255, 0.14); }
     #transcript {
-      display: none; padding: 10px 14px 12px 14px; overflow-y: auto;
-      white-space: pre-wrap; word-break: break-word; color: #eef1f6;
-      line-height: 1.45; background: #0d0f13;
+      display: none; flex: 1 1 auto; min-height: 0;
+      padding: 2px 16px 12px 16px;
+      overflow-y: auto;
+      white-space: pre-wrap; word-break: break-word;
+      color: #e8e9ee; font-size: 12.5px; line-height: 1.4;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
+      user-select: text;
     }
-    #transcript .err { color: #f09a9a; }
-    #transcript .hint { color: #8e99a8; }
+    #transcript::-webkit-scrollbar { width: 4px; }
+    #transcript::-webkit-scrollbar-track { background: transparent; }
+    #transcript::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.14); border-radius: 2px;
+    }
+    #transcriptBody { display: block; }
+    #transcriptBody .placeholder {
+      display: block; line-height: 22px;
+      color: rgba(190, 199, 210, 0.55); font-style: italic;
+    }
+    #transcriptBody .tail { color: #9ba3b0; font-style: italic; }
+    #transcriptBody .new { color: #4edea3; }
+    #transcriptBody .err { color: #e5484d; }
   </style>
 </head>
 <body>
-  <div id="bar" class="idle">
-    <div class="top">
-      <div class="grip" title="Drag"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  <div id="bar" class="bar idle">
+    <div class="toprow">
+      <div class="grip" id="grip" title="Drag"><i></i><i></i><i></i><i></i><i></i><i></i></div>
       <span class="dot"></span>
-      <span class="phase" id="phase">Ready</span>
-      <div class="meter" id="meter">
-        <span></span><span></span><span></span><span></span><span></span><span></span>
-        <span></span><span></span><span></span><span></span><span></span><span></span>
+      <span class="phase" id="phase">STENO</span>
+      <span class="spacer"></span>
+      <div class="wave" id="wave">
+        <span></span><span></span><span></span><span></span>
+        <span></span><span></span><span></span><span></span>
       </div>
-      <span class="elapsed" id="elapsed">0:00</span>
-      <button class="close" id="close" title="Close">&#215;</button>
+      <span class="timer" id="elapsed">0:00</span>
+      <button class="quit" id="close" type="button" title="Close">&#10005;</button>
     </div>
-    <div id="transcript"></div>
+    <div id="transcript"><div id="transcriptBody"></div></div>
   </div>
   <script>
     const bar = document.getElementById('bar');
     const phaseEl = document.getElementById('phase');
     const elapsedEl = document.getElementById('elapsed');
     const transcriptEl = document.getElementById('transcript');
-    const meterBars = Array.from(document.querySelectorAll('#meter span'));
+    const transcriptBody = document.getElementById('transcriptBody');
+    const waveEl = document.getElementById('wave');
+    const waveBars = Array.from(waveEl.querySelectorAll('span'));
+    const closeBtn = document.getElementById('close');
+    const grip = document.getElementById('grip');
+
+    const TOP_ROW = 52;
+    const TRANSCRIPT_PAD = 14; // 2px top + 12px bottom
+    const MIN_HEIGHT = 54;
+    const MAX_HEIGHT = 280;
+    const BAR_WIDTH = 460;
+
+    const labels = {
+      idle: 'STENO', loading: 'LOADING', recording: 'STENO',
+      finishing: 'FINISHING', cleaning: 'CLEANING UP',
+      done: 'DELIVERED', error: 'ERROR'
+    };
 
     let phase = 'idle';
     let text = '';
     let error = '';
     let elapsed = 0;
-    let lastHeight = 54;
+    let lastHeight = MIN_HEIGHT;
+    let oldWords = [];
+    let level = 0;
+    let dragging = false;
 
-    const labels = {
-      idle: 'Ready', loading: 'Loading', recording: 'Listening',
-      finishing: 'Finishing', cleaning: 'Cleaning', done: 'Done'
-    };
+    const barHeight = [0.12, 0.12, 0.12, 0.12, 0.12, 0.12, 0.12, 0.12];
 
     function formatTime(sec) {
       const s = Math.max(0, sec | 0);
       return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
     }
 
-    function setLevel(level) {
-      const n = meterBars.length;
-      const v = Math.max(0, Math.min(1, Number(level) || 0));
-      for (let i = 0; i < n; i++) {
-        const center = 1 - Math.abs((i + 0.5) / n - 0.5) * 2;
-        const h = 18 + Math.min(1, v * (0.45 + center * 0.75)) * 82;
-        meterBars[i].style.height = h.toFixed(0) + '%';
-      }
-    }
-
-    function render() {
-      bar.className = phase;
-      phaseEl.textContent = labels[phase] || phase;
-      elapsedEl.textContent = formatTime(elapsed);
-      const showText = text.length > 0 || error.length > 0;
-      if (!showText) {
-        transcriptEl.style.display = 'none';
-        if (lastHeight !== 54) {
-          lastHeight = 54;
-          window.go.main.App.ResizeWindow(54);
-        }
-        return;
-      }
-      transcriptEl.style.display = 'block';
-      transcriptEl.innerHTML = '';
-      if (error) {
-        const e = document.createElement('span');
-        e.className = 'err';
-        e.textContent = error;
-        transcriptEl.appendChild(e);
-      } else {
-        transcriptEl.textContent = text;
-      }
-      transcriptEl.scrollTop = transcriptEl.scrollHeight;
-      const contentHeight = Math.min(226, transcriptEl.scrollHeight + 2);
-      const h = Math.max(54, Math.min(280, 54 + contentHeight));
-      if (h !== lastHeight) {
-        lastHeight = h;
+    function resizeTo(height) {
+      const h = Math.max(MIN_HEIGHT, Math.min(MAX_HEIGHT, Math.round(height)));
+      if (h === lastHeight) return;
+      lastHeight = h;
+      if (window.go && window.go.main && window.go.main.App && window.go.main.App.ResizeWindow) {
         window.go.main.App.ResizeWindow(h);
       }
     }
+
+    function nearBottom() {
+      return transcriptEl.scrollHeight - transcriptEl.scrollTop - transcriptEl.clientHeight < 40;
+    }
+
+    function scrollToBottom() {
+      requestAnimationFrame(function () {
+        transcriptEl.scrollTop = transcriptEl.scrollHeight;
+      });
+    }
+
+    function applyWords(words, allConfirmed) {
+      transcriptBody.innerHTML = '';
+      let pfx = 0;
+      if (!allConfirmed) {
+        while (pfx < oldWords.length && pfx < words.length && oldWords[pfx] === words[pfx]) pfx++;
+      }
+      words.forEach(function (word, i) {
+        const span = document.createElement('span');
+        span.textContent = word;
+        if (!allConfirmed) {
+          if (i >= oldWords.length) span.className = 'new';
+          else if (i >= pfx) span.className = 'tail';
+        }
+        transcriptBody.appendChild(span);
+        if (i + 1 < words.length) transcriptBody.appendChild(document.createTextNode(' '));
+      });
+      oldWords = words.slice();
+    }
+
+    function render(allConfirmed) {
+      const state = error ? 'error' : phase;
+      bar.className = 'bar ' + state;
+      phaseEl.textContent = labels[state] || state;
+      phaseEl.classList.toggle('rec', state === 'recording' || state === 'finishing' || state === 'cleaning');
+      elapsedEl.textContent = formatTime(elapsed);
+
+      const hasText = text.trim().length > 0;
+      const hasError = error.length > 0;
+      const showPlaceholder = !hasText && !hasError && phase === 'recording';
+      if (!hasText && !hasError && !showPlaceholder) {
+        transcriptEl.style.display = 'none';
+        transcriptBody.innerHTML = '';
+        resizeTo(MIN_HEIGHT);
+        return;
+      }
+
+      const wasHidden = transcriptEl.style.display === 'none';
+      transcriptEl.style.display = 'block';
+      const stick = wasHidden || nearBottom();
+
+      if (showPlaceholder) {
+        transcriptBody.innerHTML = '';
+        const p = document.createElement('span');
+        p.className = 'placeholder';
+        p.textContent = 'listening…';
+        transcriptBody.appendChild(p);
+      } else if (hasError) {
+        transcriptBody.innerHTML = '';
+        const e = document.createElement('span');
+        e.className = 'err';
+        e.textContent = error;
+        transcriptBody.appendChild(e);
+        oldWords = [];
+      } else {
+        const words = text.trim().split(/\s+/).filter(Boolean);
+        applyWords(words, !!allConfirmed);
+      }
+
+      const needed = TOP_ROW + TRANSCRIPT_PAD + transcriptBody.scrollHeight;
+      resizeTo(needed);
+      if (stick) scrollToBottom();
+    }
+
+    function resetForSession() {
+      text = '';
+      error = '';
+      elapsed = 0;
+      oldWords = [];
+      level = 0;
+      transcriptEl.scrollTop = 0;
+    }
+
+    function tickWave() {
+      const recording = phase === 'recording';
+      const finishing = phase === 'finishing' || phase === 'cleaning';
+      const nowMs = performance.now();
+      const t = nowMs / 90; // matches Linux monotonic microseconds / 90000
+      for (let i = 0; i < waveBars.length; i++) {
+        let target;
+        if (recording) {
+          const wiggle = 0.75 + 0.25 * Math.sin(t + i * 1.7);
+          target = Math.max(0.08, Math.min(1, level * wiggle));
+          barHeight[i] += (target - barHeight[i]) * 0.35;
+        } else if (finishing) {
+          target = 0.06;
+          barHeight[i] += (target - barHeight[i]) * 0.08;
+        } else {
+          target = 0.12 + 0.06 * Math.sin(nowMs / 500 + i);
+          barHeight[i] += (target - barHeight[i]) * 0.08;
+        }
+        const h = Math.max(3, barHeight[i] * 22);
+        waveBars[i].style.height = h.toFixed(1) + 'px';
+        waveBars[i].style.opacity = recording ? (0.35 + barHeight[i] * 0.65).toFixed(2) : '0.28';
+      }
+    }
+
+    closeBtn.addEventListener('click', function (ev) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      const fallback = function () {
+        if (window.runtime && window.runtime.Quit) window.runtime.Quit();
+      };
+      try {
+        if (window.go && window.go.main && window.go.main.App && window.go.main.App.CloseBar) {
+          Promise.resolve(window.go.main.App.CloseBar()).catch(fallback);
+        } else {
+          fallback();
+        }
+      } catch (e) {
+        fallback();
+      }
+    });
+
+    grip.addEventListener('mousedown', function () {
+      dragging = true;
+    });
+    document.addEventListener('mouseup', function () {
+      if (!dragging) return;
+      dragging = false;
+      if (window.go && window.go.main && window.go.main.App && window.go.main.App.SavePosition) {
+        window.go.main.App.SavePosition();
+      }
+    });
 
     if (window.runtime && window.runtime.EventsOn) {
       window.runtime.EventsOn('bar', function (msg) {
@@ -133,51 +326,43 @@
         switch (msg.event) {
           case 'state': {
             const next = String(p || 'idle');
-            if (next === 'recording' && phase !== 'recording') {
-              text = '';
-              error = '';
-              elapsed = 0;
-              setLevel(0);
-            }
+            const starting = next === 'loading' || next === 'recording' || next === 'idle';
+            if (starting && phase !== next) resetForSession();
             phase = next;
-            if (phase === 'done') { /* keep done text until hidden */ }
+            render(false);
             break;
           }
           case 'live':
             text = String(p || '');
             error = '';
+            render(false);
             break;
           case 'level':
-            setLevel(p);
+            level = Math.max(0, Math.min(1, Number(p) || 0));
             break;
           case 'elapsed':
             elapsed = Number(p) || 0;
+            elapsedEl.textContent = formatTime(elapsed);
             break;
           case 'done':
             if (p && typeof p === 'object') {
-              if (p.text) text = p.text;
-              if (p.error) error = String(p.error);
-              if (p.error) text = '';
+              if (p.error) {
+                error = String(p.error);
+                text = '';
+                phase = 'error';
+              } else if (p.text) {
+                text = String(p.text);
+                error = '';
+              }
             }
+            render(true);
             break;
         }
-        render();
       });
     }
 
-    document.getElementById('close').addEventListener('click', function () {
-      if (window.go && window.go.main && window.go.main.App) {
-        window.go.main.App.CloseBar();
-      }
-    });
-
-    document.addEventListener('mouseup', function () {
-      if (window.go && window.go.main && window.go.main.App && window.go.main.App.SavePosition) {
-        window.go.main.App.SavePosition();
-      }
-    });
-
-    render();
+    setInterval(tickWave, 30);
+    render(true);
   </script>
 </body>
 </html>

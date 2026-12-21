@@ -111,6 +111,10 @@ type Controller struct {
 	hideLogDelay          time.Duration
 }
 
+func init() {
+	audio.Debugf = Logf
+}
+
 // New creates a controller bound to one UI implementation.
 func New(opts Options, ui UI) *Controller {
 	c := &Controller{
@@ -305,6 +309,7 @@ func (c *Controller) Quit() {
 	c.mu.Lock()
 	busy := c.busy
 	c.mu.Unlock()
+	Logf("bar quit requested (busy=%v)", busy)
 	if busy {
 		select {
 		case c.cancelCh <- struct{}{}:

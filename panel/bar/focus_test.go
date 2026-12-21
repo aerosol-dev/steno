@@ -52,6 +52,11 @@ func TestFocusRestoreAddress(t *testing.T) {
 			want:    "0xabc", wantOK: true,
 		},
 		{
+			name:    "restores when Windows bar class stole focus",
+			current: focusedWindow{Class: "stenoLiveBar", Address: "0xbar"},
+			want:    "0xabc", wantOK: true,
+		},
+		{
 			name:    "already focused",
 			current: focusedWindow{Class: "firefox", Address: "0xabc"},
 		},

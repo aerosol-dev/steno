@@ -9,7 +9,8 @@ type focusedWindow struct {
 }
 
 func (w focusedWindow) isDictationBar() bool {
-	return strings.EqualFold(strings.TrimSpace(w.Class), "steno-live")
+	class := strings.ToLower(strings.TrimSpace(w.Class))
+	return class == "steno-live" || class == "stenolivebar"
 }
 
 func captureFocusTarget(active focusedWindow) focusedWindow {

@@ -13,16 +13,18 @@ import (
 
 var (
 	user32 = syscall.NewLazyDLL("user32.dll")
+	dwmapi = syscall.NewLazyDLL("dwmapi.dll")
 
-	procFindWindowW         = user32.NewProc("FindWindowW")
-	procGetWindowLongPtrW   = user32.NewProc("GetWindowLongPtrW")
-	procSetWindowLongPtrW   = user32.NewProc("SetWindowLongPtrW")
-	procShowWindow          = user32.NewProc("ShowWindow")
-	procGetForegroundWindow = user32.NewProc("GetForegroundWindow")
-	procMonitorFromWindow   = user32.NewProc("MonitorFromWindow")
-	procMonitorFromPoint    = user32.NewProc("MonitorFromPoint")
-	procGetMonitorInfoW     = user32.NewProc("GetMonitorInfoW")
-	procGetCursorPos        = user32.NewProc("GetCursorPos")
+	procFindWindowW           = user32.NewProc("FindWindowW")
+	procGetWindowLongPtrW     = user32.NewProc("GetWindowLongPtrW")
+	procSetWindowLongPtrW     = user32.NewProc("SetWindowLongPtrW")
+	procShowWindow            = user32.NewProc("ShowWindow")
+	procGetForegroundWindow   = user32.NewProc("GetForegroundWindow")
+	procMonitorFromWindow     = user32.NewProc("MonitorFromWindow")
+	procMonitorFromPoint      = user32.NewProc("MonitorFromPoint")
+	procGetMonitorInfoW       = user32.NewProc("GetMonitorInfoW")
+	procGetCursorPos          = user32.NewProc("GetCursorPos")
+	procDwmSetWindowAttribute = dwmapi.NewProc("DwmSetWindowAttribute")
 )
 
 var gwlExStyleArg = func() uintptr {
@@ -36,6 +38,8 @@ const (
 	wsExAppWindow         = 0x00040000
 	swShowNoActivate      = 4
 	monitorDefaultNearest = 2
+	dwmwaCornerPreference = 33
+	dwmwcpRound           = 2
 )
 
 type winPoint struct{ x, y int32 }
@@ -73,14 +77,20 @@ func (u *winUI) prepareWindow() {
 	u.mu.Unlock()
 }
 
-func (u *winUI) applyNoActivate() {
+// showNoActivate styles the bar as a tool window and shows it without
+// taking focus. WS_EX_NOACTIVATE is deliberately NOT set: WebView2 needs the
+// window to be activatable for the close button to receive clicks. It stays
+// out of the foreground until the user clicks it because of SW_SHOWNOACTIVATE.
+func (u *winUI) showNoActivate() {
 	hwnd := u.findWindow()
 	if hwnd == 0 {
 		return
 	}
 	style, _, _ := procGetWindowLongPtrW.Call(hwnd, gwlExStyleArg)
-	style = (style | wsExNoActivate | wsExToolWindow) &^ wsExAppWindow
+	style = (style | wsExToolWindow) &^ (wsExAppWindow | wsExNoActivate)
 	_, _, _ = procSetWindowLongPtrW.Call(hwnd, gwlExStyleArg, style)
+	pref := int32(dwmwcpRound)
+	_, _, _ = procDwmSetWindowAttribute.Call(hwnd, dwmwaCornerPreference, uintptr(unsafe.Pointer(&pref)), unsafe.Sizeof(pref))
 	procShowWindow.Call(hwnd, swShowNoActivate)
 }
 

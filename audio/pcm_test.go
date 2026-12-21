@@ -91,6 +91,29 @@ func TestPCMConverter16kPassthrough(t *testing.T) {
 	}
 }
 
+func TestPCMConverter32BitPCMModerateLevel(t *testing.T) {
+	c, err := newPCMConverter(16000, 1, 32, false, 16000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw := make([]byte, 0, 8)
+	for _, v := range []int32{0x20000000, -0x20000000} {
+		var b [4]byte
+		binary.LittleEndian.PutUint32(b[:], uint32(v))
+		raw = append(raw, b[:]...)
+	}
+	out := c.Feed(raw)
+	out = append(out, c.Flush()...)
+	if len(out) != 4 {
+		t.Fatalf("output bytes = %d, want 4", len(out))
+	}
+	first := int16(binary.LittleEndian.Uint16(out[:2]))
+	second := int16(binary.LittleEndian.Uint16(out[2:4]))
+	if first != 8192 || second != -8192 {
+		t.Fatalf("samples = %d, %d, want 8192, -8192", first, second)
+	}
+}
+
 func TestPCMConverterRejectsUnsupportedWidth(t *testing.T) {
 	if _, err := newPCMConverter(48000, 2, 24, false, 16000); err == nil {
 		t.Fatal("24-bit converter unexpectedly succeeded")
