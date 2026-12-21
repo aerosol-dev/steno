@@ -3,7 +3,7 @@
 //   State() / SetDictation(on) / OpenDictationBar() / ResetBarPosition()
 //   LoadSettings()
 //   SaveCleanup(input) / SetCleanupEnabled(enabled) / SaveDictation(input) / SaveHistory(input) / SaveMeetings(input) / SaveAdvanced(input) / SaveDanger(input)
-//   ApplyHotkey(hotkey) / FetchModels(url, apiKey) / TestCleanup(sample, url, model, apiKey, style)
+//   ApplyHotkey(hotkey) / FetchModels(url, apiKey, gatewayId) / TestCleanup(sample, url, model, apiKey, style, bullets, gatewayId)
 //   ListHistory(query, limit) / GetHistory(id) / DeleteHistory(id)
 //   StartMeeting(title) / StopMeeting() / MeetingPreviewState() / SummarizeMeeting(fromStart)
 //   ListMeetings(limit) / GetMeeting(id) / DeleteMeeting(id) / RetryMeetingTranscribe(id) / ExportMeeting(id, format)
@@ -12,6 +12,16 @@ const $ = (id) => document.getElementById(id);
 
 let view = null; // last LoadSettings() result
 let cleanupProviders = []; // configured LLM provider profiles
+const PROVIDER_PRESETS = [
+  { id: 'custom', label: 'Custom OpenAI-compatible', url: '', modelPlaceholder: 'e.g. deepseek-v4.1-flash', hint: 'Any OpenAI-compatible /v1 endpoint with a /models list.' },
+  { id: 'openai', label: 'OpenAI', url: 'https://api.openai.com/v1', modelPlaceholder: 'gpt-4.1-mini', hint: 'OpenAI API key. Fetch lists available models.' },
+  { id: 'cloudflare', label: 'Cloudflare AI Gateway', url: 'https://api.cloudflare.com/client/v4/accounts/<account_id>/ai/v1', modelPlaceholder: '@cf/meta/llama-3.1-8b-instruct', hint: 'Cloudflare token needs Workers AI Read or AI Gateway Run. Replace <account_id>. Unified Billing bills usage through Cloudflare. Gateway ID sets cf-aig-gateway-id. Fetch uses Cloudflare model search.' },
+  { id: 'openrouter', label: 'OpenRouter', url: 'https://openrouter.ai/api/v1', modelPlaceholder: 'openai/gpt-4.1-mini', hint: 'OpenRouter API key. Model IDs use provider/model.' },
+  { id: 'groq', label: 'Groq', url: 'https://api.groq.com/openai/v1', modelPlaceholder: 'llama-3.3-70b-versatile', hint: 'Groq API key.' },
+  { id: 'mistral', label: 'Mistral', url: 'https://api.mistral.ai/v1', modelPlaceholder: 'mistral-small-latest', hint: 'Mistral API key.' },
+  { id: 'ollama', label: 'Ollama', url: 'http://localhost:11434/v1', modelPlaceholder: 'llama3.2', hint: 'Local Ollama server. API key optional.' },
+  { id: 'lmstudio', label: 'LM Studio', url: 'http://localhost:1234/v1', modelPlaceholder: 'local-model', hint: 'Local LM Studio server. API key optional.' },
+];
 
 // ---------------- navigation ----------------
 let anchorPinned = '';
@@ -357,6 +367,8 @@ const dictModelSelect = makeSelect($('dictModelSelect'));
 const historyModeSelect = makeSelect($('historyModeSelect'));
 const cleanupStyleSelect = makeSelect($('cleanupStyleSelect'));
 const providerSelect = makeSelect($('providerSelect'), (v) => onProviderPicked(v));
+const providerPresetSelect = makeSelect($('providerPresetSelect'), (v) => onProviderPresetPicked(v));
+providerPresetSelect.setOptions(PROVIDER_PRESETS.map((p) => ({ value: p.id, label: p.label })), 'custom');
 const dictationDeviceSelect = makeSelect($('dictationDeviceSelect'));
 const microphoneSelect = makeSelect($('microphoneSelect'));
 const meetingsDeviceSelect = makeSelect($('meetingsDeviceSelect'));
@@ -524,12 +536,50 @@ function setProviderEditor(open) {
   $('editProvider').textContent = open ? 'Done' : 'Edit';
 }
 
+function providerPreset(id) {
+  return PROVIDER_PRESETS.find((p) => p.id === id) || PROVIDER_PRESETS[0];
+}
+
+function isCloudflareURL(url) {
+  return /\/accounts\/[^/]+\/ai\/v1\/?$/i.test((url || '').trim());
+}
+
+function inferProviderPreset(url) {
+  const u = (url || '').trim().replace(/\/+$/, '');
+  if (!u) return 'custom';
+  if (isCloudflareURL(u)) return 'cloudflare';
+  const hit = PROVIDER_PRESETS.find((p) => p.url && p.url.replace(/\/+$/, '') === u);
+  return hit ? hit.id : 'custom';
+}
+
+function syncGatewayField() {
+  const show = isCloudflareURL($('url').value) || providerPresetSelect.getValue() === 'cloudflare';
+  $('gatewayField').classList.toggle('hidden', !show);
+}
+
+function applyProviderPreset(id, fillURL) {
+  const preset = providerPreset(id);
+  providerPresetSelect.setValue(preset.id);
+  if (fillURL && preset.url) $('url').value = preset.url;
+  $('model').placeholder = preset.modelPlaceholder;
+  $('providerPresetHint').textContent = preset.hint;
+  syncGatewayField();
+}
+
+function onProviderPresetPicked(id) {
+  applyProviderPreset(id, true);
+  updateProviderSummary();
+}
+
 function loadProviderForm(name) {
   const adding = name === '__add__';
   const p = providerByName(name);
   $('providerName').value = adding ? '' : (p ? p.name : name);
-  $('url').value = adding ? '' : (p ? p.url || '' : '');
+  const url = adding ? '' : (p ? p.url || '' : '');
+  $('url').value = url;
   $('model').value = adding ? '' : (p ? p.model || '' : '');
+  $('cfGatewayId').value = adding ? '' : (p && p.gatewayId ? p.gatewayId : '');
+  applyProviderPreset(adding ? 'custom' : inferProviderPreset(url), false);
   $('apikey').value = '';
   $('apikey').placeholder = !adding && p && p.keyStored ? 'key saved' : 'API key';
   $('clearKey').disabled = adding || !(p && p.keyStored);
@@ -691,6 +741,7 @@ async function saveCleanup(clearKey) {
       summarizeBullets: $('summarizeBullets').checked,
       apiKey: $('apikey').value,
       clearKey: !!clearKey,
+      gatewayId: $('cfGatewayId').value.trim(),
     });
     if (err) {
       setStatus($('cleanupStatus'), err, 'err');
@@ -711,7 +762,7 @@ async function fetchModels() {
   btn.disabled = true;
   $('modelsState').textContent = 'fetching...';
   try {
-    const res = await window.go.main.App.FetchModels($('url').value.trim(), $('apikey').value);
+    const res = await window.go.main.App.FetchModels($('url').value.trim(), $('apikey').value, $('cfGatewayId').value.trim());
     if (res.error) {
       $('modelsState').textContent = res.error;
       return;
@@ -740,7 +791,8 @@ async function testCleanup() {
   try {
     const out = await window.go.main.App.TestCleanup(
       $('sample').value, $('url').value.trim(), $('model').value.trim(),
-      $('apikey').value, cleanupStyleSelect.getValue(), $('summarizeBullets').checked
+      $('apikey').value, cleanupStyleSelect.getValue(), $('summarizeBullets').checked,
+      $('cfGatewayId').value.trim()
     );
     if (out.startsWith('error: ')) {
       res.textContent = out.slice(7);
@@ -980,6 +1032,9 @@ $('editProvider').addEventListener('click', () => {
 });
 ['url', 'model', 'apikey', 'providerName'].forEach((id) => {
   $(id).addEventListener('input', updateProviderSummary);
+});
+$('url').addEventListener('input', () => {
+  applyProviderPreset(inferProviderPreset($('url').value), false);
 });
 $('saveCleanup').addEventListener('click', () => saveCleanup(false));
 $('clearKey').addEventListener('click', () => saveCleanup(true));

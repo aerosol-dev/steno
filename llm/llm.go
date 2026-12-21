@@ -18,7 +18,9 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -91,10 +93,27 @@ type chatResponse struct {
 	} `json:"error"`
 }
 
+func applyExtraHeaders(req *http.Request, headers map[string]string) {
+	for key, val := range headers {
+		k := strings.TrimSpace(key)
+		v := strings.TrimSpace(val)
+		if k == "" || v == "" || strings.EqualFold(k, "Authorization") {
+			continue
+		}
+		req.Header.Set(k, v)
+	}
+}
+
 // Complete sends a system/user prompt pair to an OpenAI-compatible
 // chat-completions endpoint (baseURL ends in /v1) and returns the text
 // response. Thinking blocks are stripped; errors never include the API key.
 func Complete(ctx context.Context, baseURL, model, apiKey, systemPrompt, userPrompt string) (string, error) {
+	return CompleteWithHeaders(ctx, baseURL, model, apiKey, nil, systemPrompt, userPrompt)
+}
+
+// CompleteWithHeaders is Complete with optional per-profile request headers
+// such as cf-aig-gateway-id.
+func CompleteWithHeaders(ctx context.Context, baseURL, model, apiKey string, headers map[string]string, systemPrompt, userPrompt string) (string, error) {
 	if strings.TrimSpace(userPrompt) == "" {
 		return "", errors.New("llm: empty prompt")
 	}
@@ -121,6 +140,7 @@ func Complete(ctx context.Context, baseURL, model, apiKey, systemPrompt, userPro
 	// The opencode gateway requires this header on chat completions;
 	// other OpenAI-compatible endpoints ignore unknown headers.
 	req.Header.Set("x-opencode-session", "steno-cleanup")
+	applyExtraHeaders(req, headers)
 
 	// No client-side timeout: the caller's context governs (long notes can
 	// take minutes to clean up; the dictation path allows 10 minutes).
@@ -167,19 +187,29 @@ func Clean(ctx context.Context, baseURL, model, apiKey, text string) (string, er
 // CleanWithStyle runs the cleanup pass with the selected style. Unknown or
 // empty style falls back to the professional default.
 func CleanWithStyle(ctx context.Context, baseURL, model, apiKey, style, text string) (string, error) {
+	return CleanWithStyleHeaders(ctx, baseURL, model, apiKey, nil, style, text)
+}
+
+// CleanWithStyleHeaders is CleanWithStyle with optional request headers.
+func CleanWithStyleHeaders(ctx context.Context, baseURL, model, apiKey string, headers map[string]string, style, text string) (string, error) {
 	if strings.TrimSpace(text) == "" {
 		return text, nil
 	}
-	return Complete(ctx, baseURL, model, apiKey, cleanupPrompt(style), text)
+	return CompleteWithHeaders(ctx, baseURL, model, apiKey, headers, cleanupPrompt(style), text)
 }
 
 // CleanBullets runs the lossy bullet-point summary pass. Callers should
 // deliver the raw transcript when it fails.
 func CleanBullets(ctx context.Context, baseURL, model, apiKey, text string) (string, error) {
+	return CleanBulletsHeaders(ctx, baseURL, model, apiKey, nil, text)
+}
+
+// CleanBulletsHeaders is CleanBullets with optional request headers.
+func CleanBulletsHeaders(ctx context.Context, baseURL, model, apiKey string, headers map[string]string, text string) (string, error) {
 	if strings.TrimSpace(text) == "" {
 		return text, nil
 	}
-	return Complete(ctx, baseURL, model, apiKey, bulletSummaryPrompt, text)
+	return CompleteWithHeaders(ctx, baseURL, model, apiKey, headers, bulletSummaryPrompt, text)
 }
 
 // stripThink removes inline think blocks that some DeepSeek-format models
@@ -213,9 +243,22 @@ func truncate(s string, n int) string {
 }
 
 // ListModels fetches the model ids available at an OpenAI-compatible
-// endpoint (GET {baseURL}/models) using the API key. Used by the settings
-// UI to populate the model dropdown from the endpoint the user configured.
+// endpoint (GET {baseURL}/models), or the Cloudflare model search route
+// when baseURL is a Cloudflare REST AI base.
 func ListModels(ctx context.Context, baseURL, apiKey string) ([]string, error) {
+	return ListModelsWithHeaders(ctx, baseURL, apiKey, nil)
+}
+
+// ListModelsWithHeaders is ListModels with optional per-profile headers
+// (for example cf-aig-gateway-id).
+func ListModelsWithHeaders(ctx context.Context, baseURL, apiKey string, headers map[string]string) ([]string, error) {
+	if endpoint, ok := cloudflareModelSearchBase(baseURL); ok {
+		return listCloudflareModels(ctx, endpoint, apiKey, headers)
+	}
+	return listOpenAIModels(ctx, baseURL, apiKey, headers)
+}
+
+func listOpenAIModels(ctx context.Context, baseURL, apiKey string, headers map[string]string) ([]string, error) {
 	endpoint := strings.TrimRight(baseURL, "/") + "/models"
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
@@ -226,6 +269,7 @@ func ListModels(ctx context.Context, baseURL, apiKey string) ([]string, error) {
 		req.Header.Set("Authorization", "Bearer "+apiKey)
 	}
 	req.Header.Set("x-opencode-session", "steno-settings")
+	applyExtraHeaders(req, headers)
 	client := &http.Client{Timeout: 10 * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {
@@ -252,6 +296,153 @@ func ListModels(ctx context.Context, baseURL, apiKey string) ([]string, error) {
 		if m.ID != "" {
 			ids = append(ids, m.ID)
 		}
+	}
+	sort.Strings(ids)
+	if len(ids) == 0 {
+		return nil, errors.New("llm: endpoint returned no models")
+	}
+	return ids, nil
+}
+
+// cloudflareModelSearchBase recognizes a Cloudflare REST AI base URL of the
+// form https://api.cloudflare.com/client/v4/accounts/<id>/ai/v1 and returns
+// the corresponding .../accounts/<id>/ai/models/search endpoint.
+func cloudflareModelSearchBase(baseURL string) (string, bool) {
+	trimmed := strings.TrimRight(strings.TrimSpace(baseURL), "/")
+	u, err := url.Parse(trimmed)
+	if err != nil || u.Scheme == "" || u.Host == "" {
+		return "", false
+	}
+	path := strings.TrimRight(u.Path, "/")
+	if !strings.HasSuffix(path, "/ai/v1") {
+		return "", false
+	}
+	prefix := strings.TrimSuffix(path, "/v1")
+	parts := strings.Split(strings.Trim(prefix, "/"), "/")
+	account := ""
+	for i := 0; i+1 < len(parts); i++ {
+		if parts[i] == "accounts" {
+			account = parts[i+1]
+			break
+		}
+	}
+	if account == "" || !strings.HasSuffix(prefix, "/accounts/"+account+"/ai") {
+		return "", false
+	}
+	search := *u
+	search.Path = prefix + "/models/search"
+	search.RawQuery = ""
+	search.Fragment = ""
+	return search.String(), true
+}
+
+func cloudflareModelID(item map[string]any) string {
+	fallback := ""
+	for _, key := range []string{"id", "name", "model", "model_id", "slug"} {
+		raw, ok := item[key].(string)
+		if !ok {
+			continue
+		}
+		v := strings.TrimSpace(raw)
+		if v == "" {
+			continue
+		}
+		if strings.HasPrefix(v, "@cf/") || strings.Contains(v, "/") {
+			return v
+		}
+		if fallback == "" {
+			fallback = v
+		}
+	}
+	return fallback
+}
+
+type cloudflareModelsPage struct {
+	Success    *bool            `json:"success"`
+	Errors     []any            `json:"errors"`
+	Result     []map[string]any `json:"result"`
+	Data       []map[string]any `json:"data"`
+	ResultInfo *struct {
+		Page       int `json:"page"`
+		PerPage    int `json:"per_page"`
+		TotalPages int `json:"total_pages"`
+		TotalCount int `json:"total_count"`
+	} `json:"result_info"`
+}
+
+func listCloudflareModels(ctx context.Context, searchBase, apiKey string, headers map[string]string) ([]string, error) {
+	client := &http.Client{Timeout: 10 * time.Second}
+	seen := map[string]bool{}
+	const perPage = 100
+	const maxPages = 50
+	page := 1
+	for page <= maxPages {
+		u, err := url.Parse(searchBase)
+		if err != nil {
+			return nil, fmt.Errorf("llm: %w", err)
+		}
+		q := u.Query()
+		q.Set("page", strconv.Itoa(page))
+		q.Set("per_page", strconv.Itoa(perPage))
+		u.RawQuery = q.Encode()
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("Accept", "application/json")
+		if apiKey != "" {
+			req.Header.Set("Authorization", "Bearer "+apiKey)
+		}
+		req.Header.Set("x-opencode-session", "steno-settings")
+		applyExtraHeaders(req, headers)
+		resp, err := client.Do(req)
+		if err != nil {
+			return nil, fmt.Errorf("llm: %w", err)
+		}
+		raw, rerr := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
+		_ = resp.Body.Close()
+		if rerr != nil {
+			return nil, fmt.Errorf("llm: read cloudflare models response: %w", rerr)
+		}
+		if resp.StatusCode/100 != 2 {
+			return nil, fmt.Errorf("llm: %s: %s", resp.Status, truncate(strings.TrimSpace(string(raw)), 200))
+		}
+		var out cloudflareModelsPage
+		if err := json.Unmarshal(raw, &out); err != nil {
+			return nil, fmt.Errorf("llm: bad cloudflare models json: %w", err)
+		}
+		if out.Success != nil && !*out.Success {
+			return nil, fmt.Errorf("llm: cloudflare model search failed: %s", truncate(strings.TrimSpace(string(raw)), 200))
+		}
+		items := out.Result
+		if len(items) == 0 && len(out.Data) > 0 {
+			items = out.Data
+		}
+		added := 0
+		for _, item := range items {
+			id := cloudflareModelID(item)
+			if id == "" || seen[id] {
+				continue
+			}
+			seen[id] = true
+			added++
+		}
+		totalPages := 0
+		if out.ResultInfo != nil {
+			totalPages = out.ResultInfo.TotalPages
+		}
+		if totalPages > 0 {
+			if page >= totalPages {
+				break
+			}
+		} else if len(items) < perPage || added == 0 {
+			break
+		}
+		page++
+	}
+	ids := make([]string, 0, len(seen))
+	for id := range seen {
+		ids = append(ids, id)
 	}
 	sort.Strings(ids)
 	if len(ids) == 0 {

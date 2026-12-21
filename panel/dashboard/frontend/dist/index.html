@@ -168,6 +168,17 @@
           </div>
           <p class="hint provider-summary" id="providerSummary">Not configured</p>
           <div class="provider-editor hidden" id="providerEditor">
+            <label class="field" id="providerPresetField">
+              <span>Provider type</span>
+              <div class="select" id="providerPresetSelect">
+                <button type="button" class="select-trigger" id="providerPresetTrigger" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="providerPresetList">
+                  <span class="select-value" id="providerPresetValue"></span>
+                  <svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </button>
+                <ul class="listbox" id="providerPresetList" role="listbox" hidden></ul>
+              </div>
+            </label>
+            <p class="hint" id="providerPresetHint"></p>
             <label class="field" id="providerNameField">
               <span>Provider name</span>
               <input id="providerName" placeholder="e.g. openrouter" spellcheck="false" autocomplete="off">
@@ -175,6 +186,10 @@
             <label class="field">
               <span>Base URL <em>OpenAI-compatible, ends in /v1</em></span>
               <input id="url" placeholder="https://api.example.com/v1" spellcheck="false" autocomplete="off">
+            </label>
+            <label class="field hidden" id="gatewayField">
+              <span>Gateway ID <em>optional cf-aig-gateway-id header</em></span>
+              <input id="cfGatewayId" placeholder="e.g. steno" spellcheck="false" autocomplete="off">
             </label>
             <label class="field">
               <span>Model <em id="modelsState"></em></span>

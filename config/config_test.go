@@ -373,3 +373,32 @@ func TestCleanupSummarizeBulletsDefaultAndRoundtrip(t *testing.T) {
 		t.Fatalf("cleanup roundtrip = %+v", got.Cleanup)
 	}
 }
+
+func TestLLMProfileHeadersRoundtrip(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, "config.json")
+	cfg := Defaults()
+	cfg.LLM = append(cfg.LLM, LLMProfile{
+		Name: "cf", URL: "https://example.com/v1", Model: "m",
+		Headers: map[string]string{"cf-aig-gateway-id": "steno"},
+	})
+	if err := cfg.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if err := Save(p, cfg); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Load(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pr, ok := got.LLMByKey("cf")
+	if !ok || pr.Headers["cf-aig-gateway-id"] != "steno" {
+		t.Fatalf("headers = %+v ok=%v", pr.Headers, ok)
+	}
+	bad := Defaults()
+	bad.LLM = append(bad.LLM, LLMProfile{Name: "bad", URL: "https://example.com/v1", Headers: map[string]string{"X\nBad": "v"}})
+	if err := bad.Validate(); err == nil {
+		t.Fatal("invalid header name accepted")
+	}
+}

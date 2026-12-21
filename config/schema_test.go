@@ -9,12 +9,13 @@ import (
 )
 
 type schemaDoc struct {
-	Schema     string                `json:"$schema"`
-	Type       string                `json:"type"`
-	Ref        string                `json:"$ref"`
-	Properties map[string]*schemaDoc `json:"properties"`
-	Items      *schemaDoc            `json:"items"`
-	Defs       map[string]*schemaDoc `json:"$defs"`
+	Schema               string                `json:"$schema"`
+	Type                 string                `json:"type"`
+	Ref                  string                `json:"$ref"`
+	Properties           map[string]*schemaDoc `json:"properties"`
+	Items                *schemaDoc            `json:"items"`
+	AdditionalProperties json.RawMessage       `json:"additionalProperties"`
+	Defs                 map[string]*schemaDoc `json:"$defs"`
 }
 
 func TestSchemaMatchesConfigStructs(t *testing.T) {
@@ -92,6 +93,15 @@ func checkSchemaType(goType reflect.Type, doc *schemaDoc, defs map[string]*schem
 			return os.ErrInvalid
 		}
 		return checkSchemaType(goType.Elem(), doc.Items, defs, used)
+	case reflect.Map:
+		if doc.Type != "object" || len(doc.AdditionalProperties) == 0 {
+			return os.ErrInvalid
+		}
+		var elem schemaDoc
+		if err := json.Unmarshal(doc.AdditionalProperties, &elem); err != nil {
+			return os.ErrInvalid
+		}
+		return checkSchemaType(goType.Elem(), &elem, defs, used)
 	default:
 		want := ""
 		switch goType.Kind() {

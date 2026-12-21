@@ -21,6 +21,9 @@ func TestCleanupUIHasBulletWarningAndStyles(t *testing.T) {
 		`id="editProvider"`,
 		`id="providerEditor"`,
 		`id="providerName"`,
+		`id="providerPresetSelect"`,
+		`id="providerPresetHint"`,
+		`id="cfGatewayId"`,
 	} {
 		if !strings.Contains(string(html), want) {
 			t.Fatalf("cleanup UI missing %q", want)

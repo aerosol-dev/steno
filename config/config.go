@@ -35,6 +35,8 @@ type LLMProfile struct {
 	// KeyEnv names an environment variable holding the API key. Optional
 	// dev escape hatch - normal keys live in the OS keyring (steno/secrets).
 	KeyEnv string `json:"key_env,omitempty"`
+	// Headers adds optional request headers, e.g. cf-aig-gateway-id.
+	Headers map[string]string `json:"headers,omitempty"`
 }
 
 // EngineConfig selects how speech becomes text. Phase 1 uses the "cli"
@@ -532,6 +534,26 @@ func (c *Config) Validate() error {
 		}
 		if !strings.HasSuffix(p.URL, "/v1") && !strings.HasSuffix(p.URL, "/v1/") {
 			return fmt.Errorf("llm[%d] (%s): url should end in /v1 (OpenAI-compatible base)", i, p.Name)
+		}
+		for key, val := range p.Headers {
+			k := strings.TrimSpace(key)
+			v := strings.TrimSpace(val)
+			if k == "" {
+				return fmt.Errorf("llm[%d] (%s): empty header name", i, p.Name)
+			}
+			if strings.ContainsAny(k, "\r\n:") || strings.ContainsAny(v, "\r\n") {
+				return fmt.Errorf("llm[%d] (%s): invalid header %q", i, p.Name, k)
+			}
+			delete(c.LLM[i].Headers, key)
+			if v != "" {
+				if c.LLM[i].Headers == nil {
+					c.LLM[i].Headers = map[string]string{}
+				}
+				c.LLM[i].Headers[k] = v
+			}
+		}
+		if len(c.LLM[i].Headers) == 0 {
+			c.LLM[i].Headers = nil
 		}
 	}
 	return nil

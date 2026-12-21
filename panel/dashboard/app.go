@@ -353,6 +353,7 @@ type CleanupProviderView struct {
 	URL       string `json:"url"`
 	Model     string `json:"model"`
 	KeyStored bool   `json:"keyStored"`
+	GatewayID string `json:"gatewayId,omitempty"`
 }
 
 // CleanupView is the LLM cleanup card.
@@ -453,7 +454,10 @@ func buildCleanupView(cfg *config.Config, hasKey func(string) bool) CleanupView 
 	activeUsable := false
 	for _, p := range cfg.LLM {
 		stored := hasKey != nil && hasKey(p.Name)
-		pv := CleanupProviderView{Name: p.Name, URL: p.URL, Model: p.Model, KeyStored: stored}
+		pv := CleanupProviderView{
+			Name: p.Name, URL: p.URL, Model: p.Model, KeyStored: stored,
+			GatewayID: strings.TrimSpace(p.Headers["cf-aig-gateway-id"]),
+		}
 		v.Providers = append(v.Providers, pv)
 		if name != "" && p.Name == name {
 			v.Provider = p.Name
@@ -586,6 +590,7 @@ type CleanupInput struct {
 	SummarizeBullets bool   `json:"summarizeBullets"`
 	APIKey           string `json:"apiKey"`
 	ClearKey         bool   `json:"clearKey"`
+	GatewayID        string `json:"gatewayId"`
 }
 
 // SaveCleanup persists cleanup settings and the keyring entry. Empty
@@ -652,6 +657,20 @@ func (a *App) SaveCleanup(in CleanupInput) string {
 			return "Model is required to enable cleanup"
 		}
 	}
+	gatewayID := strings.TrimSpace(in.GatewayID)
+	headers := cfg.LLM[idx].Headers
+	if gatewayID != "" {
+		if headers == nil {
+			headers = map[string]string{}
+		}
+		headers["cf-aig-gateway-id"] = gatewayID
+	} else if headers != nil {
+		delete(headers, "cf-aig-gateway-id")
+		if len(headers) == 0 {
+			headers = nil
+		}
+	}
+	cfg.LLM[idx].Headers = headers
 	cfg.Cleanup.Enabled = in.Enabled
 	cfg.Cleanup.Profile = name
 	cfg.Cleanup.Style = style
@@ -933,9 +952,18 @@ func resolveKey(apiKey string) string {
 	return ""
 }
 
+func gatewayHeaders(gatewayID string) map[string]string {
+	gatewayID = strings.TrimSpace(gatewayID)
+	if gatewayID == "" {
+		return nil
+	}
+	return map[string]string{"cf-aig-gateway-id": gatewayID}
+}
+
 // FetchModels fetches the endpoint's model list using the current form
 // values (unsaved key allowed, in memory only; falls back to the keyring).
-func (a *App) FetchModels(url, apiKey string) ModelsResult {
+// Cloudflare REST bases use the Cloudflare model search route.
+func (a *App) FetchModels(url, apiKey, gatewayID string) ModelsResult {
 	url = strings.TrimSpace(url)
 	if url == "" {
 		return ModelsResult{Error: "Base URL is required"}
@@ -943,7 +971,7 @@ func (a *App) FetchModels(url, apiKey string) ModelsResult {
 	key := resolveKey(apiKey)
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	ids, err := llm.ListModels(ctx, url, key)
+	ids, err := llm.ListModelsWithHeaders(ctx, url, key, gatewayHeaders(gatewayID))
 	if err != nil {
 		return ModelsResult{Error: err.Error()}
 	}
@@ -1014,7 +1042,7 @@ func (a *App) DeleteModel() string {
 // TestCleanup runs a sample through the cleanup prompt using the current
 // form values (unsaved URL/model/key allowed, key stays in memory; empty
 // key falls back to the keyring). Returns "error: ..." on failure.
-func (a *App) TestCleanup(sample, url, model, apiKey, style string, summarizeBullets bool) string {
+func (a *App) TestCleanup(sample, url, model, apiKey, style string, summarizeBullets bool, gatewayID string) string {
 	url = strings.TrimSpace(url)
 	model = strings.TrimSpace(model)
 	if url == "" {
@@ -1032,10 +1060,11 @@ func (a *App) TestCleanup(sample, url, model, apiKey, style string, summarizeBul
 	defer cancel()
 	var out string
 	var err error
+	headers := gatewayHeaders(gatewayID)
 	if summarizeBullets {
-		out, err = llm.CleanBullets(ctx, url, model, key, sample)
+		out, err = llm.CleanBulletsHeaders(ctx, url, model, key, headers, sample)
 	} else {
-		out, err = llm.CleanWithStyle(ctx, url, model, key, style, sample)
+		out, err = llm.CleanWithStyleHeaders(ctx, url, model, key, headers, style, sample)
 	}
 	if err != nil {
 		return "error: " + err.Error()

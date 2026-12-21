@@ -198,7 +198,7 @@ func TestTestCleanupBulletOptionUsesBulletPrompt(t *testing.T) {
 	}))
 	defer srv.Close()
 	a := &App{}
-	out := a.TestCleanup("um hello there", srv.URL+"/v1", "m", "test-key", "professional", true)
+	out := a.TestCleanup("um hello there", srv.URL+"/v1", "m", "test-key", "professional", true, "")
 	if out != "- First point\n- Second point" {
 		t.Fatalf("TestCleanup = %q", out)
 	}
@@ -312,5 +312,67 @@ func TestSaveCleanupAddsAndRenamesProvider(t *testing.T) {
 		Model:        "m3",
 	}); errStr == "" {
 		t.Fatal("want duplicate provider name error on add")
+	}
+}
+
+func TestSaveCleanupGatewayIDHeader(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	a := &App{}
+	if errStr := a.SaveCleanup(CleanupInput{
+		ProviderName: "cloudflare",
+		URL:          "https://api.cloudflare.com/client/v4/accounts/acct/ai/v1",
+		Model:        "@cf/meta/llama-3.1-8b-instruct",
+		GatewayID:    "steno",
+	}); errStr != "" {
+		t.Fatalf("add cloudflare provider: %s", errStr)
+	}
+	got, err := config.Load("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, ok := got.LLMByKey("cloudflare")
+	if !ok || p.Headers["cf-aig-gateway-id"] != "steno" {
+		t.Fatalf("provider headers = %+v ok=%v", p.Headers, ok)
+	}
+	v := buildCleanupView(got, nil)
+	if v.Provider != "cloudflare" || len(v.Providers) != 1 || v.Providers[0].GatewayID != "steno" {
+		t.Fatalf("view providers = %+v", v.Providers)
+	}
+	if errStr := a.SaveCleanup(CleanupInput{
+		Provider: "cloudflare", ProviderName: "cloudflare",
+		URL:   "https://api.cloudflare.com/client/v4/accounts/acct/ai/v1",
+		Model: "@cf/meta/llama-3.1-8b-instruct",
+	}); errStr != "" {
+		t.Fatalf("clear gateway: %s", errStr)
+	}
+	got, err = config.Load("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, _ = got.LLMByKey("cloudflare")
+	if len(p.Headers) != 0 {
+		t.Fatalf("headers after clear = %+v", p.Headers)
+	}
+}
+
+func TestFetchModelsCloudflareSearchRoute(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/client/v4/accounts/acct/ai/models/search" {
+			t.Errorf("path = %q", r.URL.Path)
+		}
+		if r.Header.Get("cf-aig-gateway-id") != "steno" {
+			t.Errorf("gateway header = %q", r.Header.Get("cf-aig-gateway-id"))
+		}
+		_, _ = w.Write([]byte(`{"success":true,"result":[{"id":"@cf/meta/llama-3.1-8b-instruct"},{"name":"openai/gpt-4.1-mini"}]}`))
+	}))
+	defer srv.Close()
+	a := &App{}
+	res := a.FetchModels(srv.URL+"/client/v4/accounts/acct/ai/v1", "test-key", "steno")
+	if res.Error != "" {
+		t.Fatal(res.Error)
+	}
+	if len(res.Models) != 2 || res.Models[0] != "@cf/meta/llama-3.1-8b-instruct" || res.Models[1] != "openai/gpt-4.1-mini" {
+		t.Fatalf("models = %v", res.Models)
 	}
 }

@@ -152,3 +152,79 @@ func TestBulletSummaryPrompt(t *testing.T) {
 		t.Fatal("bullet summary prompt contains an actual em dash character")
 	}
 }
+
+func TestCompleteWithHeadersSendsProfileHeader(t *testing.T) {
+	var gotGateway, gotAuth string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotGateway = r.Header.Get("cf-aig-gateway-id")
+		gotAuth = r.Header.Get("Authorization")
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"clean"}}]}`))
+	}))
+	defer srv.Close()
+	got, err := CompleteWithHeaders(context.Background(), srv.URL+"/v1", "m", "tok",
+		map[string]string{"cf-aig-gateway-id": "steno"}, "sys", "user")
+	if err != nil || got != "clean" {
+		t.Fatalf("got=%q err=%v", got, err)
+	}
+	if gotGateway != "steno" || gotAuth != "Bearer tok" {
+		t.Fatalf("gateway=%q auth=%q", gotGateway, gotAuth)
+	}
+}
+
+func TestListModelsCloudflareSearchPaginationAndHeaders(t *testing.T) {
+	var pages []string
+	var gotGateway string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/client/v4/accounts/acct123/ai/models/search" {
+			t.Errorf("path = %q", r.URL.Path)
+		}
+		if r.Header.Get("Authorization") != "Bearer tok" {
+			t.Errorf("auth = %q", r.Header.Get("Authorization"))
+		}
+		gotGateway = r.Header.Get("cf-aig-gateway-id")
+		if r.URL.Query().Get("per_page") != "100" {
+			t.Errorf("per_page = %q", r.URL.Query().Get("per_page"))
+		}
+		page := r.URL.Query().Get("page")
+		pages = append(pages, page)
+		switch page {
+		case "1":
+			_, _ = w.Write([]byte(`{"success":true,"result_info":{"page":1,"per_page":100,"total_pages":2},"result":[{"id":"@cf/meta/llama-3"},{"name":"openai/gpt-4.1-mini"}]}`))
+		case "2":
+			_, _ = w.Write([]byte(`{"success":true,"result_info":{"page":2,"per_page":100,"total_pages":2},"result":[{"id":"@cf/meta/llama-3"},{"name":"anthropic/claude-x"}]}`))
+		default:
+			t.Errorf("unexpected page %q", page)
+		}
+	}))
+	defer srv.Close()
+	base := srv.URL + "/client/v4/accounts/acct123/ai/v1"
+	ids, err := ListModelsWithHeaders(context.Background(), base, "tok", map[string]string{"cf-aig-gateway-id": "steno"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"@cf/meta/llama-3", "anthropic/claude-x", "openai/gpt-4.1-mini"}
+	if len(ids) != len(want) {
+		t.Fatalf("ids = %v, want %v", ids, want)
+	}
+	for i := range want {
+		if ids[i] != want[i] {
+			t.Fatalf("ids = %v, want %v", ids, want)
+		}
+	}
+	if len(pages) != 2 || pages[0] != "1" || pages[1] != "2" {
+		t.Fatalf("pages = %v", pages)
+	}
+	if gotGateway != "steno" {
+		t.Fatalf("gateway header = %q", gotGateway)
+	}
+}
+
+func TestCloudflareModelSearchBase(t *testing.T) {
+	got, ok := cloudflareModelSearchBase("https://api.cloudflare.com/client/v4/accounts/abc123/ai/v1")
+	if !ok || got != "https://api.cloudflare.com/client/v4/accounts/abc123/ai/models/search" {
+		t.Fatalf("base = %q ok=%v", got, ok)
+	}
+	if _, ok := cloudflareModelSearchBase("https://api.example.com/v1"); ok {
+		t.Fatal("plain OpenAI-compatible URL matched Cloudflare")
+	}
+}

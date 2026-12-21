@@ -39,7 +39,7 @@ func meetingLLMCompleter(cfg *config.Config) (meetings.CompleteFunc, error) {
 		}
 	}
 	return func(ctx context.Context, systemPrompt, userPrompt string) (string, error) {
-		return llm.Complete(ctx, p.URL, p.Model, key, systemPrompt, userPrompt)
+		return llm.CompleteWithHeaders(ctx, p.URL, p.Model, key, p.Headers, systemPrompt, userPrompt)
 	}, nil
 }
 

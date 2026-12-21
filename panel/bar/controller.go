@@ -493,9 +493,9 @@ func cleanupText(text string) (string, error) {
 	var out string
 	if cfg.Cleanup.SummarizeBullets {
 		Logf("cleanup summary: bullets")
-		out, err = llm.CleanBullets(ctx, profile.URL, profile.Model, key, text)
+		out, err = llm.CleanBulletsHeaders(ctx, profile.URL, profile.Model, key, profile.Headers, text)
 	} else {
-		out, err = llm.CleanWithStyle(ctx, profile.URL, profile.Model, key, cfg.Cleanup.Style, text)
+		out, err = llm.CleanWithStyleHeaders(ctx, profile.URL, profile.Model, key, profile.Headers, cfg.Cleanup.Style, text)
 	}
 	if err != nil {
 		return "", err

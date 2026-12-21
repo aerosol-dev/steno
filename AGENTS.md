@@ -52,6 +52,7 @@ Work tracking rules:
 | [docs/live-preview.md](docs/live-preview.md) | Live preview internals: every constant (liveTick, min-new, overlap, stable-N), adaptive VAD (`SpeechThreshold` = max(0.006, p10×2.2) capped to MinSpeechPeak, `speechSegments` spans, minVoicedFrames), HasSpeechEnergy piece/new-audio guards, tick/commit algorithm, `Stop()` VAD-segmented final decode, failure modes table (Yeah/Thank you/Продолжение hallucinations, duplicate preview, commit-boundary fragment), diagnostics (`STENO_TICK_LOG`, `STENO_SAVE_AUDIO`, wav replay), test list. |
 | [docs/research/overlay-dictation-architecture.md](docs/research/overlay-dictation-architecture.md) | Survey of hyprwhspr / whisper-overlay / OpenHyprWhisper / SwayOSD: resident daemon + resident overlay, layer-shell overlays, delivery ladder, FIFO/socket IPC, hotkey patterns. Recommended architecture for steno. |
 | [docs/research/cf-ai-gateway-notes.md](docs/research/cf-ai-gateway-notes.md) | Cloudflare AI Gateway endpoints/auth/caching. When it wins (managed flow) vs direct provider (latency-sensitive dictation). Read before touching AI routing. |
+| [docs/ai-providers.md](docs/ai-providers.md) | Cleanup provider presets, Cloudflare model search and gateway header, provider matrix and native protocol gaps. |
 | [docs/research/go-speech-standards-cheatsheet.md](docs/research/go-speech-standards-cheatsheet.md) | Layout/config/logging/cgo/testing conventions from peer Go speech projects. |
 | [docs/plan-hyprland-ipc.md](docs/plan-hyprland-ipc.md) | Ordered plan and status: Hyprland IPC client design (verified 0.57.2 socket protocol, package API, dialect handling, migration map), Phase 1 packaging prep and Flatpak implementation notes, Windows phases. |
 | [packaging/flatpak/README.md](packaging/flatpak/README.md) | Flatpak build, run and Hyprland setup steps for `dev.aerosol.Steno`. |
@@ -313,7 +314,7 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   is configured, existing explicit `cleanup` profiles still work).
 - **Keys** (`config/config.go`): `debug`, `hotkey`, `language`,
   `model_path` (whispercpp path), `sample_rate` (fixed, hidden),
-  `llm[]` {name,url,model,key_env}, `cleanup.{enabled,profile,style,
+  `llm[]` {name,url,model,key_env,headers}, `cleanup.{enabled,profile,style,
   summarize_bullets}` (LLM cleanup pass, profile names an actual `llm[]`
   entry and is empty until one is added; style `professional` default,
   `natural` or `super_casual`; `summarize_bullets` default false,
