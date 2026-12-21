@@ -12,8 +12,6 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
-    env:
-      CGO_ENABLED: "0"
     steps:
       - uses: actions/checkout@v4
         with:
@@ -26,39 +24,64 @@ jobs:
             go.sum
             panel/go.sum
 
-      - name: Build Windows root binaries
-        shell: bash
-        run: |
-          mkdir -p bin
-          go build -o bin/steno.exe ./cmd/steno
-          go build -o bin/steno-asr-worker.exe ./cmd/steno-asr-worker
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: false
+          path-type: inherit
+          install: >-
+            mingw-w64-x86_64-gcc
+            mingw-w64-x86_64-cmake
+            mingw-w64-x86_64-ninja
 
-      - name: Build Windows panel apps
-        shell: bash
-        run: |
-          cd panel
-          go build -tags "desktop,production" -ldflags "-H windowsgui" -o ../bin/steno-dashboard.exe ./dashboard
-          go build -tags "desktop,production" -ldflags "-H windowsgui" -o ../bin/steno-meetbar.exe ./meetbar
-          go build -tags "desktop,production" -ldflags "-H windowsgui" -o ../bin/steno-live.exe ./winbar
+      - name: Build engine DLLs and Windows binaries
+        shell: msys2 {0}
+        run: bash packaging/windows/build.sh
 
       - name: Compile all root tests
-        run: go test -run '^$' ./...
+        shell: msys2 {0}
+        run: |
+          source packaging/windows/env.sh
+          go test -run '^$' ./...
 
       - name: Compile all panel tests
-        shell: bash
+        shell: msys2 {0}
         run: |
+          source packaging/windows/env.sh
           cd panel
           go test -tags "desktop,production" -run '^$' ./dashboard ./bar
 
       - name: Run Windows facade tests
-        run: go test ./audio ./livecontrol ./dashboardinstance ./platform ./config ./meetbar ./secrets ./internal/clipboard ./internal/hotkey ./paste ./vad ./live ./store ./llm
+        shell: msys2 {0}
+        run: |
+          source packaging/windows/env.sh
+          go test ./audio ./livecontrol ./dashboardinstance ./platform ./config ./meetbar ./secrets ./internal/clipboard ./internal/hotkey ./paste ./vad ./live ./store ./llm
 
-      - name: CLI smoke
-        run: .\bin\steno.exe version
+      - name: CLI and worker smoke
+        shell: msys2 {0}
+        run: |
+          ./bin/steno.exe version
+          set +e
+          out=$(./bin/steno-asr-worker.exe -model C:/steno-missing-model.bin 2>&1)
+          rc=$?
+          set -e
+          echo "$out"
+          if [ "$rc" -eq 0 ]; then
+            echo "worker unexpectedly succeeded with a missing model" >&2
+            exit 1
+          fi
+          echo "$out" | grep -q '"ready":false'
+          ldd ./bin/steno-asr-worker.exe | tee /tmp/ldd-worker.txt
+          if grep -q 'not found' /tmp/ldd-worker.txt; then
+            echo "worker has missing DLL dependencies" >&2
+            exit 1
+          fi
 
-      - name: Upload Windows skeleton artifact
+      - name: Upload Windows artifact
         uses: actions/upload-artifact@v4
         with:
-          name: steno-windows-skeleton
-          path: bin/*.exe
+          name: steno-windows
+          path: |
+            bin/*.exe
+            bin/*.dll
           if-no-files-found: error
