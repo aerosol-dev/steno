@@ -790,7 +790,11 @@ and [docs/research/overlay-dictation-architecture.md](docs/research/overlay-dict
   (for example a silent system channel) decode as an empty channel instead
   of failing retry transcription. Auto-detect remains a no-op on Windows
   until #58 adds a Windows detector.
-  The bound struct is exported `App` so JS reaches ResizeWindow/CloseBar
+  `packaging/windows/build.sh` generates `rsrc_windows_amd64.syso` with
+  `windres` for every exe: icon resource IDs 1 and 3 (Wails uses 3, tray
+  loads 1) plus the PerMonitorV2/supportedOS/longPath manifest. `*.syso`
+  stays gitignored. The bound struct is exported `App` so JS reaches
+  ResizeWindow/CloseBar
   at `window.go.main.App`; the bar expands to 280 px with scrolling
   transcript, has no CSS border (relies on the DWM frame), and its ✕ only
   cancels/hides while the resident and hotkey stay active. Windows hotkey

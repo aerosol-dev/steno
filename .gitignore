@@ -5,3 +5,4 @@ answers.log
 build-flatpak/
 dist/
 build/
+*.syso

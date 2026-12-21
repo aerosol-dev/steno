@@ -21,6 +21,8 @@ func TestTrayProcsResolve(t *testing.T) {
 		{"PostMessageW", procPostMessageW.Find},
 		{"GetModuleHandleW", procGetModuleHandleW.Find},
 		{"LoadIconW", procLoadIconW.Find},
+		{"LoadImageW", procLoadImageW.Find},
+		{"GetSystemMetrics", procGetSystemMetrics.Find},
 		{"GetCursorPos", procGetCursorPos.Find},
 		{"SetForegroundWindow", procSetForegroundWindow.Find},
 		{"CreatePopupMenu", procCreatePopupMenu.Find},

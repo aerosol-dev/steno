@@ -37,6 +37,14 @@ else
   touch "$ENGINE_DIST/.engine-cache-ok"
 fi
 
+# Embed the steno icon (IDs 1 and 3; Wails uses resource ID 3) and the
+# Windows application manifest (PerMonitorV2, supported OS, long paths).
+for dir in cmd/steno cmd/steno-asr-worker panel/dashboard panel/meetbar panel/winbar; do
+  windres -I "$ROOT/packaging/windows" -O coff \
+    -i "$ROOT/packaging/windows/steno.rc" \
+    -o "$ROOT/$dir/rsrc_windows_amd64.syso"
+done
+
 source "$ROOT/packaging/windows/env.sh"
 VERSION="$(git describe --tags --always --dirty 2>/dev/null || echo dev)"
 BUILDTIME="$(date -u +%Y-%m-%dT%H:%M:%SZ)"

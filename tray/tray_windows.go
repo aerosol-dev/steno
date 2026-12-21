@@ -33,6 +33,10 @@ const (
 	mfString        = 0x00000000
 	tpmRightButton  = 0x0002
 	tpmBottomAlign  = 0x0020
+	imageIcon       = 0x00000001
+	lrDefaultColor  = 0x00000000
+	smCxSmIcon      = 49
+	smCySmIcon      = 50
 )
 
 var (
@@ -52,6 +56,8 @@ var (
 	procPostMessageW           = user32.NewProc("PostMessageW")
 	procGetModuleHandleW       = kernel32.NewProc("GetModuleHandleW")
 	procLoadIconW              = user32.NewProc("LoadIconW")
+	procLoadImageW             = user32.NewProc("LoadImageW")
+	procGetSystemMetrics       = user32.NewProc("GetSystemMetrics")
 	procGetCursorPos           = user32.NewProc("GetCursorPos")
 	procSetForegroundWindow    = user32.NewProc("SetForegroundWindow")
 	procCreatePopupMenu        = user32.NewProc("CreatePopupMenu")
@@ -163,6 +169,24 @@ func Start(opts Options) (func(), error) {
 	}, nil
 }
 
+func loadTrayIcon(hInst uintptr) windows.Handle {
+	// Prefer the executable's embedded steno icon (resource ID 1). Use the
+	// DPI-scaled small-icon metric so the tray bitmap stays crisp.
+	cx, _, _ := procGetSystemMetrics.Call(smCxSmIcon)
+	cy, _, _ := procGetSystemMetrics.Call(smCySmIcon)
+	if cx == 0 || cy == 0 {
+		cx, cy = 16, 16
+	}
+	if h, _, _ := procLoadImageW.Call(hInst, 1, imageIcon, cx, cy, lrDefaultColor); h != 0 {
+		return windows.Handle(h)
+	}
+	if h, _, _ := procLoadIconW.Call(hInst, 1); h != 0 {
+		return windows.Handle(h)
+	}
+	h, _, _ := procLoadIconW.Call(0, uintptr(idiApplication))
+	return windows.Handle(h)
+}
+
 func (t *windowsTray) run(ready chan<- error) error {
 	className, err := windows.UTF16PtrFromString("steno_tray_class")
 	if err != nil {
@@ -197,8 +221,7 @@ func (t *windowsTray) run(ready chan<- error) error {
 		return fmt.Errorf("tray: CreateWindowExW: %w", callErr)
 	}
 	t.hwnd = windows.Handle(hwnd)
-	iconHandle, _, _ := procLoadIconW.Call(0, uintptr(idiApplication))
-	t.icon = windows.Handle(iconHandle)
+	t.icon = loadTrayIcon(hInst)
 	setActive(t)
 	if err := t.addIcon(); err != nil {
 		procDestroyWindow.Call(hwnd)
