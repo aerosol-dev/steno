@@ -27,32 +27,28 @@ jobs:
             panel/go.sum
 
       - name: Build Windows root binaries
-        shell: pwsh
+        shell: bash
         run: |
-          New-Item -ItemType Directory -Force bin | Out-Null
+          mkdir -p bin
           go build -o bin/steno.exe ./cmd/steno
           go build -o bin/steno-asr-worker.exe ./cmd/steno-asr-worker
 
       - name: Build Windows panel apps
-        shell: pwsh
+        shell: bash
         run: |
-          Push-Location panel
-          $tags = "desktop,production"
-          $ldflags = "-H windowsgui"
-          go build -tags $tags -ldflags $ldflags -o ../bin/steno-dashboard.exe ./dashboard
-          go build -tags $tags -ldflags $ldflags -o ../bin/steno-meetbar.exe ./meetbar
-          go build -tags $tags -ldflags $ldflags -o ../bin/steno-live.exe ./winbar
-          Pop-Location
+          cd panel
+          go build -tags "desktop,production" -ldflags "-H windowsgui" -o ../bin/steno-dashboard.exe ./dashboard
+          go build -tags "desktop,production" -ldflags "-H windowsgui" -o ../bin/steno-meetbar.exe ./meetbar
+          go build -tags "desktop,production" -ldflags "-H windowsgui" -o ../bin/steno-live.exe ./winbar
 
       - name: Compile all root tests
         run: go test -run '^$' ./...
 
       - name: Compile all panel tests
-        shell: pwsh
+        shell: bash
         run: |
-          Push-Location panel
+          cd panel
           go test -tags "desktop,production" -run '^$' ./dashboard ./bar
-          Pop-Location
 
       - name: Run Windows facade tests
         run: go test ./livecontrol ./paste ./vad ./live ./store ./llm

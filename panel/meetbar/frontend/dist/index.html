@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>steno meeting</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="bar">
+    <div id="top">
+      <span id="dot" class="dot"></span>
+      <span id="phase">Recording</span>
+      <span id="title"></span>
+      <span class="spacer"></span>
+      <span id="timer">00:00</span>
+      <button id="closeBtn" class="icon-btn" type="button" title="Close bar" aria-label="Close bar">&#10005;</button>
+    </div>
+    <div id="bottom">
+      <div id="meters">
+        <div class="meter-row">
+          <span class="chan">Me</span>
+          <span id="micMutedBadge" class="muted-badge hidden">muted</span>
+          <div class="meter"><div id="micMeter" class="meter-fill"></div></div>
+        </div>
+        <div class="meter-row">
+          <span class="chan">Other</span>
+          <div class="meter"><div id="sysMeter" class="meter-fill other"></div></div>
+        </div>
+      </div>
+      <div id="actions">
+        <button id="muteBtn" class="ghost" type="button">Mute mic</button>
+        <button id="stopBtn" class="stop" type="button">Stop &amp; save</button>
+        <button id="openBtn" class="ghost" type="button">Open dashboard</button>
+      </div>
+    </div>
+    <div id="progress" class="progress hidden"><div class="progress-bar"></div></div>
+  </div>
+  <script src="main.js"></script>
+</body>
+</html>
