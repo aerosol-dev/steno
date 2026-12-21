@@ -30,7 +30,7 @@ Every binary embeds `git describe --tags --always --dirty` + UTC build time
 (via ldflags). Verify what you're running:
 
 ```bash
-./bin/steno version        # → steno v0.7.2-beta.1 (built …)
+./bin/steno version        # → steno v0.7.3-beta.1 (built …)
 ```
 
 The resident bar logs session stages to `/run/user/1000/steno/live.log`

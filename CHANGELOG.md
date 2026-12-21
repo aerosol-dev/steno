@@ -2,6 +2,13 @@
 
 Versioning uses `0.MINOR.PATCH-beta.N`. Feature milestones bump `MINOR`, bug fixes and small polish bump `PATCH`. `N` increments when re-cutting the same version. Releases before `0.6.1-beta.1` are renamed to match this scheme.
 
+## v0.7.3-beta.1 - Lower default bar position (2026-12-20)
+
+### Dictation bar
+
+- Changed the default top margin from 10 px to 100 px so newly placed and reset bars open lower below the top of the screen.
+- Existing dragged positions still persist unchanged.
+
 ## v0.7.2-beta.1 - Focused monitor bar and dashboard window bounds (2026-12-20)
 
 ### Movable dictation bar
