@@ -1,3 +1,5 @@
+//go:build cgo
+
 // Package whispercpp is steno's sys-layer adapter over the official
 // whisper.cpp Go bindings (vendored in third_party/whisper.cpp/bindings/go).
 //

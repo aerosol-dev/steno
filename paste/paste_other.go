@@ -1,11 +1,19 @@
 //go:build !linux
 
-// Non-Linux paste is unimplemented until the Linux path is proven.
-// (Windows: win32 clipboard + SendInput; macOS: NSPasteboard + CGEvent with
-// Accessibility permission - both behind this same Paste signature.)
+// Non-Linux paste hooks. Linux implements the Linux-specific helpers in
+// paste_linux.go. Windows and macOS implementations land with their ports.
 package paste
 
 import "context"
 
-// Paste delivers text to the focused window. Unimplemented off-Linux.
-func Paste(ctx context.Context, text string) error { return ErrUnsupportedOS }
+func setClipboard(string) error { return ErrUnsupportedOS }
+
+func activeWindow() (string, string, error) { return "", "", ErrUnsupportedOS }
+
+func sendKeystroke(context.Context, string, string) error { return ErrUnsupportedOS }
+
+// FocusedWindow reports the focused window for the live overlay.
+func FocusedWindow() (class, addr string, err error) { return activeWindow() }
+
+// FocusWindow restores focus to a destination window.
+func FocusWindow(string) error { return ErrUnsupportedOS }

@@ -1,0 +1,66 @@
+name: Windows build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    env:
+      CGO_ENABLED: "0"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            panel/go.sum
+
+      - name: Build Windows root binaries
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force bin | Out-Null
+          go build -o bin/steno.exe ./cmd/steno
+          go build -o bin/steno-asr-worker.exe ./cmd/steno-asr-worker
+
+      - name: Build Windows panel apps
+        shell: pwsh
+        run: |
+          Push-Location panel
+          $tags = "desktop,production"
+          $ldflags = "-H windowsgui"
+          go build -tags $tags -ldflags $ldflags -o ../bin/steno-dashboard.exe ./dashboard
+          go build -tags $tags -ldflags $ldflags -o ../bin/steno-meetbar.exe ./meetbar
+          go build -tags $tags -ldflags $ldflags -o ../bin/steno-live.exe ./winbar
+          Pop-Location
+
+      - name: Compile all root tests
+        run: go test -run '^$' ./...
+
+      - name: Compile all panel tests
+        shell: pwsh
+        run: |
+          Push-Location panel
+          go test -tags "desktop,production" -run '^$' ./dashboard ./bar
+          Pop-Location
+
+      - name: Run Windows facade tests
+        run: go test ./livecontrol ./paste ./vad ./live ./store ./llm
+
+      - name: CLI smoke
+        run: .\bin\steno.exe version
+
+      - name: Upload Windows skeleton artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: steno-windows-skeleton
+          path: bin/*.exe
+          if-no-files-found: error

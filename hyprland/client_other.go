@@ -19,8 +19,11 @@ func (c *Client) Eval(context.Context, string) error              { return ErrUn
 func (c *Client) Bind(context.Context, string, string, string) error {
 	return ErrUnsupported
 }
-func (c *Client) Unbind(context.Context, string) error      { return ErrUnsupported }
-func (c *Client) Reload(context.Context) error              { return ErrUnsupported }
+func (c *Client) Unbind(context.Context, string) error { return ErrUnsupported }
+func (c *Client) Reload(context.Context) error         { return ErrUnsupported }
+
+// Reload is unavailable off Linux.
+func Reload(context.Context) error                          { return ErrUnsupported }
 func (c *Client) FocusWindow(context.Context, string) error { return ErrUnsupported }
 func (c *Client) SendShortcut(context.Context, []string, string, string) error {
 	return ErrUnsupported
