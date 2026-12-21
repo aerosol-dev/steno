@@ -105,3 +105,51 @@ func TestTestCleanupBulletOptionUsesBulletPrompt(t *testing.T) {
 		t.Fatalf("bullet system prompt = %q", system)
 	}
 }
+
+func TestSaveCleanupAddsAndSwitchesProvider(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	a := &App{}
+	if errStr := a.SaveCleanup(CleanupInput{
+		Provider: "openrouter",
+		URL:      "https://openrouter.ai/api/v1",
+		Model:    "deepseek/deepseek-chat",
+		Style:    "super_casual",
+	}); errStr != "" {
+		t.Fatalf("add provider: %s", errStr)
+	}
+	got, err := config.Load("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Cleanup.Profile != "openrouter" {
+		t.Fatalf("cleanup profile = %q, want openrouter", got.Cleanup.Profile)
+	}
+	p, ok := got.LLMByKey("openrouter")
+	if !ok || p.URL != "https://openrouter.ai/api/v1" || p.Model != "deepseek/deepseek-chat" {
+		t.Fatalf("provider = %+v ok=%v", p, ok)
+	}
+	if errStr := a.SaveCleanup(CleanupInput{
+		Provider: "cleanup",
+		URL:      "https://api.example.com/v1",
+		Model:    "m2",
+	}); errStr != "" {
+		t.Fatalf("add second provider: %s", errStr)
+	}
+	got, err = config.Load("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Cleanup.Profile != "cleanup" {
+		t.Fatalf("cleanup profile = %q, want cleanup", got.Cleanup.Profile)
+	}
+	if _, ok := got.LLMByKey("openrouter"); !ok {
+		t.Fatal("first provider lost after adding second")
+	}
+	if p, ok := got.LLMByKey("cleanup"); !ok || p.URL != "https://api.example.com/v1" || p.Model != "m2" {
+		t.Fatalf("second provider = %+v ok=%v", p, ok)
+	}
+	if errStr := a.SaveCleanup(CleanupInput{Provider: "new-one", Style: "professional"}); errStr == "" {
+		t.Fatal("want missing URL error for new provider")
+	}
+}

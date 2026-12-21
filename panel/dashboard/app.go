@@ -351,14 +351,25 @@ func (a *App) OpenDictationBar() DictationState {
 
 // ---------- Settings module ----------
 
-// CleanupView is the LLM cleanup card (single "cleanup" profile).
+// CleanupProviderView is one configured LLM provider profile. It never
+// contains a secret, only whether the OS keyring holds a key for it.
+type CleanupProviderView struct {
+	Name      string `json:"name"`
+	URL       string `json:"url"`
+	Model     string `json:"model"`
+	KeyStored bool   `json:"keyStored"`
+}
+
+// CleanupView is the LLM cleanup card.
 type CleanupView struct {
-	Enabled          bool   `json:"enabled"`
-	URL              string `json:"url"`
-	Model            string `json:"model"`
-	Style            string `json:"style"`
-	SummarizeBullets bool   `json:"summarizeBullets"`
-	KeyStored        bool   `json:"keyStored"`
+	Enabled          bool                  `json:"enabled"`
+	Provider         string                `json:"provider"`
+	Providers        []CleanupProviderView `json:"providers"`
+	URL              string                `json:"url"`
+	Model            string                `json:"model"`
+	Style            string                `json:"style"`
+	SummarizeBullets bool                  `json:"summarizeBullets"`
+	KeyStored        bool                  `json:"keyStored"`
 }
 
 // DictationView is the dictation card.
@@ -481,12 +492,28 @@ func (a *App) LoadSettings() SettingsView {
 	}
 	v.Cleanup.SummarizeBullets = cfg.Cleanup.SummarizeBullets
 	name := cleanupProfileName(cfg)
-	if p, ok := cfg.LLMByKey(name); ok {
-		v.Cleanup.URL = p.URL
-		v.Cleanup.Model = p.Model
+	v.Cleanup.Provider = name
+	activeFound := false
+	for _, p := range cfg.LLM {
+		pv := CleanupProviderView{Name: p.Name, URL: p.URL, Model: p.Model}
+		if k, kerr := secrets.Get("llm:" + p.Name); kerr == nil && k != "" {
+			pv.KeyStored = true
+		}
+		v.Cleanup.Providers = append(v.Cleanup.Providers, pv)
+		if p.Name == name {
+			activeFound = true
+			v.Cleanup.URL = p.URL
+			v.Cleanup.Model = p.Model
+			v.Cleanup.KeyStored = pv.KeyStored
+		}
 	}
-	if k, kerr := secrets.Get("llm:" + name); kerr == nil && k != "" {
-		v.Cleanup.KeyStored = true
+	if !activeFound {
+		pv := CleanupProviderView{Name: name}
+		if k, kerr := secrets.Get("llm:" + name); kerr == nil && k != "" {
+			pv.KeyStored = true
+			v.Cleanup.KeyStored = true
+		}
+		v.Cleanup.Providers = append(v.Cleanup.Providers, pv)
 	}
 	v.Dictation.Hotkey = platform.HotkeyDisplay(cfg.Hotkey)
 	v.Dictation.Language = cfg.Language
@@ -550,6 +577,7 @@ func (a *App) LoadSettings() SettingsView {
 // the stored key; ClearKey removes it from the keyring.
 type CleanupInput struct {
 	Enabled          bool   `json:"enabled"`
+	Provider         string `json:"provider"`
 	URL              string `json:"url"`
 	Model            string `json:"model"`
 	Style            string `json:"style"`
@@ -565,18 +593,33 @@ func (a *App) SaveCleanup(in CleanupInput) string {
 	if err != nil {
 		return err.Error()
 	}
-	name := cleanupProfileName(cfg)
+	name := strings.TrimSpace(in.Provider)
+	if name == "" {
+		name = cleanupProfileName(cfg)
+	}
+	if name == "__add__" {
+		return "Provider name is required"
+	}
 	style, err := config.NormalizeCleanupStyle(in.Style)
 	if err != nil {
 		return err.Error()
 	}
-	cfg.Cleanup.Enabled = in.Enabled
-	cfg.Cleanup.Profile = name
-	cfg.Cleanup.Style = style
-	cfg.Cleanup.SummarizeBullets = in.SummarizeBullets
-
 	url := strings.TrimSpace(in.URL)
 	model := strings.TrimSpace(in.Model)
+	found := false
+	for i := range cfg.LLM {
+		if cfg.LLM[i].Name == name {
+			if url != "" {
+				cfg.LLM[i].URL = url
+			}
+			cfg.LLM[i].Model = model
+			found = true
+			break
+		}
+	}
+	if !found && url == "" && name != cleanupProfileName(cfg) {
+		return "Base URL is required for a new provider"
+	}
 	if in.Enabled {
 		if url == "" {
 			return "Base URL is required to enable cleanup"
@@ -585,15 +628,10 @@ func (a *App) SaveCleanup(in CleanupInput) string {
 			return "Model is required to enable cleanup"
 		}
 	}
-	found := false
-	for i := range cfg.LLM {
-		if cfg.LLM[i].Name == name {
-			cfg.LLM[i].URL = url
-			cfg.LLM[i].Model = model
-			found = true
-			break
-		}
-	}
+	cfg.Cleanup.Enabled = in.Enabled
+	cfg.Cleanup.Profile = name
+	cfg.Cleanup.Style = style
+	cfg.Cleanup.SummarizeBullets = in.SummarizeBullets
 	if !found && url != "" {
 		cfg.LLM = append(cfg.LLM, config.LLMProfile{Name: name, URL: url, Model: model})
 	}

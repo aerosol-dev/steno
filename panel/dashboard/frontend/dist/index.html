@@ -132,21 +132,6 @@
           </label>
         </div>
 
-        <label class="field">
-          <span>Base URL <em>OpenAI-compatible, ends in /v1</em></span>
-          <input id="url" placeholder="https://api.example.com/v1" spellcheck="false" autocomplete="off">
-        </label>
-        <label class="field">
-          <span>Model <em id="modelsState"></em></span>
-          <div class="row field-row">
-            <div class="select combobox" id="modelCombo">
-              <input id="model" placeholder="e.g. deepseek-v4.1-flash" spellcheck="false" autocomplete="off" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="modelComboList">
-              <svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-              <ul class="listbox" id="modelComboList" role="listbox" hidden></ul>
-            </div>
-            <button id="fetchModels" class="ghost" title="Fetch model list from the endpoint">Fetch</button>
-          </div>
-        </label>
         <div class="field">
           <span>Style</span>
           <div class="select" id="cleanupStyleSelect">
@@ -168,14 +153,52 @@
             <span>Rewrites dictation into a short bullet summary. May drop details or change wording.</span>
           </div>
         </div>
-        <label class="field">
-          <span>API key</span>
-          <input id="apikey" type="password" placeholder="API key" autocomplete="off">
-        </label>
+
+        <div class="field" id="cleanupProvider">
+          <span>Provider</span>
+          <div class="row field-row">
+            <div class="select" id="providerSelect">
+              <button type="button" class="select-trigger" id="providerTrigger" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="providerList">
+                <span class="select-value" id="providerValue"></span>
+                <svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </button>
+              <ul class="listbox" id="providerList" role="listbox" hidden></ul>
+            </div>
+            <button id="editProvider" class="ghost" type="button">Edit</button>
+          </div>
+          <p class="hint provider-summary" id="providerSummary">Not configured</p>
+          <div class="provider-editor hidden" id="providerEditor">
+            <label class="field hidden" id="providerNameField">
+              <span>Provider name</span>
+              <input id="providerName" placeholder="e.g. openrouter" spellcheck="false" autocomplete="off">
+            </label>
+            <label class="field">
+              <span>Base URL <em>OpenAI-compatible, ends in /v1</em></span>
+              <input id="url" placeholder="https://api.example.com/v1" spellcheck="false" autocomplete="off">
+            </label>
+            <label class="field">
+              <span>Model <em id="modelsState"></em></span>
+              <div class="row field-row">
+                <div class="select combobox" id="modelCombo">
+                  <input id="model" placeholder="e.g. deepseek-v4.1-flash" spellcheck="false" autocomplete="off" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="modelComboList">
+                  <svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                  <ul class="listbox" id="modelComboList" role="listbox" hidden></ul>
+                </div>
+                <button id="fetchModels" class="ghost" title="Fetch model list from the endpoint">Fetch</button>
+              </div>
+            </label>
+            <label class="field">
+              <span>API key</span>
+              <input id="apikey" type="password" placeholder="API key" autocomplete="off">
+            </label>
+            <div class="row actions provider-actions">
+              <button id="clearKey" class="ghost" type="button">Remove stored key</button>
+            </div>
+          </div>
+        </div>
 
         <div class="row actions">
           <button id="saveCleanup" class="primary">Save</button>
-          <button id="clearKey" class="ghost">Remove stored key</button>
           <span id="cleanupStatus" class="status"></span>
         </div>
 

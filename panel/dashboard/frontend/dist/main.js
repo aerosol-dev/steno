@@ -11,6 +11,7 @@
 const $ = (id) => document.getElementById(id);
 
 let view = null; // last LoadSettings() result
+let cleanupProviders = []; // configured LLM provider profiles
 
 // ---------------- navigation ----------------
 let anchorPinned = '';
@@ -355,6 +356,7 @@ $('openBar').addEventListener('click', async () => {
 const dictModelSelect = makeSelect($('dictModelSelect'));
 const historyModeSelect = makeSelect($('historyModeSelect'));
 const cleanupStyleSelect = makeSelect($('cleanupStyleSelect'));
+const providerSelect = makeSelect($('providerSelect'), (v) => onProviderPicked(v));
 const dictationDeviceSelect = makeSelect($('dictationDeviceSelect'));
 const microphoneSelect = makeSelect($('microphoneSelect'));
 const meetingsDeviceSelect = makeSelect($('meetingsDeviceSelect'));
@@ -494,6 +496,56 @@ function renderHotkeySection(v) {
   }
 }
 
+function providerByName(name) {
+  return cleanupProviders.find((p) => p.name === name) || null;
+}
+
+function providerSummaryText(name) {
+  if (name === '__add__') {
+    const n = $('providerName').value.trim();
+    return n ? 'New provider: ' + n : 'New provider';
+  }
+  const url = $('url').value.trim();
+  if (!url) return 'Not configured';
+  const model = $('model').value.trim();
+  const p = providerByName(name);
+  const key = $('apikey').value.trim() ? 'key entered' : (p && p.keyStored ? 'key saved' : 'no key');
+  return url + (model ? ' · ' + model : '') + ' · ' + key;
+}
+
+function updateProviderSummary() {
+  $('providerSummary').textContent = providerSummaryText(providerSelect.getValue());
+}
+
+function setProviderEditor(open) {
+  $('providerEditor').classList.toggle('hidden', !open);
+  $('editProvider').textContent = open ? 'Done' : 'Edit';
+}
+
+function loadProviderForm(name) {
+  const adding = name === '__add__';
+  const p = providerByName(name);
+  $('providerNameField').classList.toggle('hidden', !adding);
+  $('providerName').value = adding ? '' : (p ? p.name : name);
+  $('url').value = adding ? '' : (p ? p.url || '' : '');
+  $('model').value = adding ? '' : (p ? p.model || '' : '');
+  $('apikey').value = '';
+  $('apikey').placeholder = !adding && p && p.keyStored ? 'key saved' : 'API key';
+  $('clearKey').disabled = adding || !(p && p.keyStored);
+  $('modelsState').textContent = '';
+  comboModels = [];
+  closeCombo();
+  updateProviderSummary();
+}
+
+function onProviderPicked(v) {
+  loadProviderForm(v);
+  if (v === '__add__') {
+    setProviderEditor(true);
+    $('providerName').focus();
+  }
+}
+
 async function loadSettings() {
   try {
     const v = await window.go.main.App.LoadSettings();
@@ -505,17 +557,27 @@ async function loadSettings() {
 
     // cleanup
     $('enabled').checked = !!v.cleanup.enabled;
-    $('url').value = v.cleanup.url || '';
-    $('model').value = v.cleanup.model || '';
     cleanupStyleSelect.setOptions([
       { value: 'professional', label: 'Professional' },
       { value: 'natural', label: 'Natural' },
       { value: 'super_casual', label: 'Super casual' },
     ], v.cleanup.style || 'professional');
     $('summarizeBullets').checked = !!v.cleanup.summarizeBullets;
-    // A stored key is never sent back into the UI. An empty field means
-    // "keep the saved key", so the placeholder tells the user one is saved.
-    $('apikey').placeholder = v.cleanup.keyStored ? 'key saved' : 'API key';
+    cleanupProviders = (v.cleanup.providers || []).slice();
+    if (!cleanupProviders.length) {
+      cleanupProviders = [{
+        name: v.cleanup.provider || 'cleanup',
+        url: v.cleanup.url || '',
+        model: v.cleanup.model || '',
+        keyStored: !!v.cleanup.keyStored,
+      }];
+    }
+    const providerOpts = cleanupProviders.map((p) => ({ value: p.name, label: p.name }));
+    providerOpts.push({ value: '__add__', label: '+ Add provider...' });
+    const activeProvider = v.cleanup.provider || cleanupProviders[0].name;
+    providerSelect.setOptions(providerOpts, activeProvider);
+    loadProviderForm(activeProvider);
+    setProviderEditor(false);
 
     // dictation
     renderHotkeySection(v);
@@ -611,10 +673,17 @@ async function loadSettings() {
 async function saveCleanup(clearKey) {
   const btn = $('saveCleanup');
   btn.disabled = true;
+  const selectedProvider = providerSelect.getValue();
+  if (selectedProvider === '__add__' && !$('providerName').value.trim()) {
+    setStatus($('cleanupStatus'), 'Provider name is required', 'err');
+    btn.disabled = false;
+    return;
+  }
   setStatus($('cleanupStatus'), 'saving...');
   try {
     const err = await window.go.main.App.SaveCleanup({
       enabled: $('enabled').checked,
+      provider: selectedProvider === '__add__' ? $('providerName').value.trim() : selectedProvider,
       url: $('url').value.trim(),
       model: $('model').value.trim(),
       style: cleanupStyleSelect.getValue(),
@@ -903,6 +972,14 @@ $('enabled').addEventListener('change', async (e) => {
   }
 });
 
+$('editProvider').addEventListener('click', () => {
+  const open = $('providerEditor').classList.contains('hidden');
+  setProviderEditor(open);
+  if (open && providerSelect.getValue() === '__add__') $('providerName').focus();
+});
+['url', 'model', 'apikey', 'providerName'].forEach((id) => {
+  $(id).addEventListener('input', updateProviderSummary);
+});
 $('saveCleanup').addEventListener('click', () => saveCleanup(false));
 $('clearKey').addEventListener('click', () => saveCleanup(true));
 $('fetchModels').addEventListener('click', fetchModels);

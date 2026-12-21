@@ -194,12 +194,17 @@ fallback a drag click can focus the bar, then hands focus back on release.
   `show-dashboard`.
   Home has a Dictation card: resident status pill, on/off toggle for the
   resident bar, hotkey keycaps, "Open dictation bar" button. Settings
-  cards: LLM cleanup (toggle saves enabled immediately, Base URL, model
-  dropdown fetched from `GET {url}/models` with the key plus editable
-  fallback, style Professional/Natural/Super casual default Professional,
-  Summarize as bullets toggle with a visible amber warning box (lossy,
-  dictation only, no meeting cleanup), keyring API key, Test cleanup using
-  current unsaved form values, style and bullet toggle),
+  cards: LLM cleanup (toggle saves enabled immediately; style
+  Professional/Natural/Super casual default Professional; Summarize as
+  bullets toggle with a visible amber warning box (lossy, dictation only,
+  no meeting cleanup); Provider section shows a provider dropdown of
+  `llm[]` profiles plus "+ Add provider...", a collapsed summary line and
+  an Edit/Done editor containing provider name for new providers, Base URL,
+  model dropdown fetched from `GET {url}/models` with editable fallback,
+  keyring API key and Remove stored key; Save persists the selected/edited
+  provider as `cleanup.profile` and creates a new `llm[]` entry when named;
+  Test cleanup uses current unsaved form values, style, bullet toggle and
+  edits from the open provider form),
   Dictation (hotkey per
   environment with Apply on Hyprland, language, model dropdown scanning
   the per-OS data dir `models/*.bin`), History (save mode: Off, On this
