@@ -62,7 +62,6 @@
                   WorkingDirectory="INSTALLFOLDER"
                   Icon="steno.ico" />
         <RegistryValue Root="HKCU" Key="Software\Aerosol\steno" Name="StartMenuShortcut" Type="integer" Value="1" KeyPath="yes" />
-        <RemoveFolder Id="RemoveInstallFolder" Directory="INSTALLFOLDER" On="uninstall" />
       </Component>
     </DirectoryRef>
 
@@ -78,44 +77,23 @@
     </DirectoryRef>
 
     <ComponentGroup Id="MainFiles" Directory="INSTALLFOLDER">
-      <Component Id="Cmp_steno_dashboard" Guid="*">
-        <File Id="File_steno_dashboard" Source="$(var.BinDir)\steno-dashboard.exe" KeyPath="yes" />
-      </Component>
-      <Component Id="Cmp_steno_live" Guid="*">
-        <File Id="File_steno_live" Source="$(var.BinDir)\steno-live.exe" KeyPath="yes" />
-      </Component>
-      <Component Id="Cmp_steno_meetbar" Guid="*">
-        <File Id="File_steno_meetbar" Source="$(var.BinDir)\steno-meetbar.exe" KeyPath="yes" />
-      </Component>
-      <Component Id="Cmp_steno_worker" Guid="*">
-        <File Id="File_steno_worker" Source="$(var.BinDir)\steno-asr-worker.exe" KeyPath="yes" />
-      </Component>
-      <Component Id="Cmp_steno_cli" Guid="*">
-        <File Id="File_steno_cli" Source="$(var.BinDir)\steno.exe" KeyPath="yes" />
-      </Component>
-      <Component Id="Cmp_parakeet_dll" Guid="*">
-        <File Id="File_parakeet_dll" Source="$(var.BinDir)\libparakeet.dll" KeyPath="yes" />
-      </Component>
-      <Component Id="Cmp_whisper_dll" Guid="*">
-        <File Id="File_whisper_dll" Source="$(var.BinDir)\libwhisper.dll" KeyPath="yes" />
-      </Component>
-      <Component Id="Cmp_ggml_dll" Guid="*">
-        <File Id="File_ggml_dll" Source="$(var.BinDir)\ggml.dll" KeyPath="yes" />
-      </Component>
-      <Component Id="Cmp_ggml_base_dll" Guid="*">
-        <File Id="File_ggml_base_dll" Source="$(var.BinDir)\ggml-base.dll" KeyPath="yes" />
-      </Component>
-      <Component Id="Cmp_ggml_cpu_dll" Guid="*">
-        <File Id="File_ggml_cpu_dll" Source="$(var.BinDir)\ggml-cpu.dll" KeyPath="yes" />
-      </Component>
-      <Component Id="Cmp_libgcc_dll" Guid="*">
-        <File Id="File_libgcc_dll" Source="$(var.BinDir)\libgcc_s_seh-1.dll" KeyPath="yes" />
-      </Component>
-      <Component Id="Cmp_libstdcpp_dll" Guid="*">
-        <File Id="File_libstdcpp_dll" Source="$(var.BinDir)\libstdc++-6.dll" KeyPath="yes" />
-      </Component>
-      <Component Id="Cmp_libwinpthread_dll" Guid="*">
-        <File Id="File_libwinpthread_dll" Source="$(var.BinDir)\libwinpthread-1.dll" KeyPath="yes" />
+      <Component Id="MainFiles" Guid="*">
+        <RegistryValue Root="HKCU" Key="Software\Aerosol\steno" Name="InstallDir" Type="string" Value="[INSTALLFOLDER]" KeyPath="yes" />
+        <RemoveFolder Id="RemoveInstallFolder" Directory="INSTALLFOLDER" On="uninstall" />
+        <RemoveFolder Id="RemoveProgramsFolder" Directory="ProgramsFolder" On="uninstall" />
+        <File Id="File_steno_dashboard" Source="$(var.BinDir)\steno-dashboard.exe" />
+        <File Id="File_steno_live" Source="$(var.BinDir)\steno-live.exe" />
+        <File Id="File_steno_meetbar" Source="$(var.BinDir)\steno-meetbar.exe" />
+        <File Id="File_steno_worker" Source="$(var.BinDir)\steno-asr-worker.exe" />
+        <File Id="File_steno_cli" Source="$(var.BinDir)\steno.exe" />
+        <File Id="File_parakeet_dll" Source="$(var.BinDir)\libparakeet.dll" />
+        <File Id="File_whisper_dll" Source="$(var.BinDir)\libwhisper.dll" />
+        <File Id="File_ggml_dll" Source="$(var.BinDir)\ggml.dll" />
+        <File Id="File_ggml_base_dll" Source="$(var.BinDir)\ggml-base.dll" />
+        <File Id="File_ggml_cpu_dll" Source="$(var.BinDir)\ggml-cpu.dll" />
+        <File Id="File_libgcc_dll" Source="$(var.BinDir)\libgcc_s_seh-1.dll" />
+        <File Id="File_libstdcpp_dll" Source="$(var.BinDir)\libstdc++-6.dll" />
+        <File Id="File_libwinpthread_dll" Source="$(var.BinDir)\libwinpthread-1.dll" />
       </Component>
     </ComponentGroup>
   </Fragment>
