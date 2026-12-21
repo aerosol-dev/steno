@@ -36,8 +36,9 @@ const (
 )
 
 var (
-	user32  = windows.NewLazySystemDLL("user32.dll")
-	shell32 = windows.NewLazySystemDLL("shell32.dll")
+	user32   = windows.NewLazySystemDLL("user32.dll")
+	kernel32 = windows.NewLazySystemDLL("kernel32.dll")
+	shell32  = windows.NewLazySystemDLL("shell32.dll")
 
 	procRegisterClassExW       = user32.NewProc("RegisterClassExW")
 	procUnregisterClassW       = user32.NewProc("UnregisterClassW")
@@ -49,7 +50,7 @@ var (
 	procDispatchMessageW       = user32.NewProc("DispatchMessageW")
 	procPostQuitMessage        = user32.NewProc("PostQuitMessage")
 	procPostMessageW           = user32.NewProc("PostMessageW")
-	procGetModuleHandleW       = user32.NewProc("GetModuleHandleW")
+	procGetModuleHandleW       = kernel32.NewProc("GetModuleHandleW")
 	procLoadIconW              = user32.NewProc("LoadIconW")
 	procGetCursorPos           = user32.NewProc("GetCursorPos")
 	procSetForegroundWindow    = user32.NewProc("SetForegroundWindow")

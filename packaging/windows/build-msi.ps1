@@ -40,8 +40,10 @@ $work = Join-Path $outAbs 'wixobj'
 Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force -Path $work | Out-Null
 
-$ver = $Version
-if ($ver -match '^v?(\d+)\.(\d+)\.(\d+)') {
+$rev = 0
+if ($Version -match '^v?(\d+)\.(\d+)\.(\d+)(?:-[^-]+)?-(\d+)-g[0-9a-f]+') {
+  $productVersion = "$($Matches[1]).$($Matches[2]).$($Matches[3]).$($Matches[4])"
+} elseif ($Version -match '^v?(\d+)\.(\d+)\.(\d+)') {
   $productVersion = "$($Matches[1]).$($Matches[2]).$($Matches[3]).0"
 } else {
   $productVersion = '0.0.0.0'
