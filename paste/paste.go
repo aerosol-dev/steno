@@ -67,6 +67,8 @@ var terminalClasses = map[string]bool{
 	"konsole": true, "org.gnome.terminal": true,
 	"gnome-terminal-server": true, "st": true, "st-256color": true,
 	"urxvt": true, "rxvt": true, "terminator": true, "tilix": true,
+	"cascadia_hosting_window_class": true, "consolewindowclass": true,
+	"mintty": true, "windowsterminal": true, "conemu": true, "conemu64": true,
 }
 
 // modsFor returns the modifier string for a window class.

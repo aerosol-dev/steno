@@ -1,4 +1,4 @@
-//go:build !linux
+//go:build !linux && !windows
 
 // Non-Linux stubs - Windows Credential Manager / macOS Keychain backends
 // land with their ports behind the same Get/Set/Delete API.

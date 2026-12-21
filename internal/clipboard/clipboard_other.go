@@ -1,4 +1,4 @@
-//go:build !linux
+//go:build !linux && !windows
 
 // Package clipboard: delivery facade - other-OS stubs. Linux is
 // first-class; Windows/macOS implementations land with their ports

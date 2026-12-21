@@ -1,4 +1,4 @@
-//go:build !linux
+//go:build !linux && !windows
 
 // Non-Linux paste hooks. Linux implements the Linux-specific helpers in
 // paste_linux.go. Windows and macOS implementations land with their ports.

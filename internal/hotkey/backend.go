@@ -17,6 +17,7 @@ const (
 	BackendHyprland Backend = "hyprland"
 	BackendX11      Backend = "x11"
 	BackendPortal   Backend = "global-shortcuts"
+	BackendWindows  Backend = "win32"
 	BackendNone     Backend = "none"
 )
 
