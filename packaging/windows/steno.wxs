@@ -81,19 +81,7 @@
         <RegistryValue Root="HKCU" Key="Software\Aerosol\steno" Name="InstallDir" Type="string" Value="[INSTALLFOLDER]" KeyPath="yes" />
         <RemoveFolder Id="RemoveInstallFolder" Directory="INSTALLFOLDER" On="uninstall" />
         <RemoveFolder Id="RemoveProgramsFolder" Directory="ProgramsFolder" On="uninstall" />
-        <File Id="File_steno_dashboard" Source="$(var.BinDir)\steno-dashboard.exe" />
-        <File Id="File_steno_live" Source="$(var.BinDir)\steno-live.exe" />
-        <File Id="File_steno_meetbar" Source="$(var.BinDir)\steno-meetbar.exe" />
-        <File Id="File_steno_worker" Source="$(var.BinDir)\steno-asr-worker.exe" />
-        <File Id="File_steno_cli" Source="$(var.BinDir)\steno.exe" />
-        <File Id="File_parakeet_dll" Source="$(var.BinDir)\libparakeet.dll" />
-        <File Id="File_whisper_dll" Source="$(var.BinDir)\libwhisper.dll" />
-        <File Id="File_ggml_dll" Source="$(var.BinDir)\ggml.dll" />
-        <File Id="File_ggml_base_dll" Source="$(var.BinDir)\ggml-base.dll" />
-        <File Id="File_ggml_cpu_dll" Source="$(var.BinDir)\ggml-cpu.dll" />
-        <File Id="File_libgcc_dll" Source="$(var.BinDir)\libgcc_s_seh-1.dll" />
-        <File Id="File_libstdcpp_dll" Source="$(var.BinDir)\libstdc++-6.dll" />
-        <File Id="File_libwinpthread_dll" Source="$(var.BinDir)\libwinpthread-1.dll" />
+        <!--BIN_FILES-->
       </Component>
     </ComponentGroup>
   </Fragment>

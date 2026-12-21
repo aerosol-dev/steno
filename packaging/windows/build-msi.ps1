@@ -50,9 +50,20 @@ if ($Version -match '^v?(\d+)\.(\d+)\.(\d+)(?:-[^-]+)?-(\d+)-g[0-9a-f]+') {
 }
 $displayVersion = $Version
 $safeVersion = ($Version -replace '[^0-9A-Za-z._+-]', '_')
-$wxs = Join-Path $PSScriptRoot 'steno.wxs'
+$wxsTemplate = Join-Path $PSScriptRoot 'steno.wxs'
+$wxs = Join-Path $work 'steno.wxs'
 $icon = Join-Path $PSScriptRoot 'steno.ico'
 $license = Join-Path $PSScriptRoot 'license.rtf'
+$binFiles = Get-ChildItem -Path $binAbs -File | Sort-Object Name
+if (-not $binFiles) { throw "no files found in BinDir $binAbs" }
+$fileXml = ($binFiles | ForEach-Object {
+  $id = 'File_' + ($_.Name -replace '[^0-9A-Za-z_]', '_')
+  '        <File Id="{0}" Source="{1}" />' -f $id, [System.Security.SecurityElement]::Escape($_.FullName)
+}) -join "`r`n"
+$wxsText = Get-Content -Raw -Path $wxsTemplate
+if (-not $wxsText.Contains('<!--BIN_FILES-->')) { throw 'steno.wxs missing <!--BIN_FILES--> marker' }
+$wxsText = $wxsText.Replace('<!--BIN_FILES-->', $fileXml)
+[System.IO.File]::WriteAllText($wxs, $wxsText, [System.Text.UTF8Encoding]::new($false))
 $wixobj = Join-Path $work 'steno.wixobj'
 $msi = Join-Path $outAbs "steno-$safeVersion-x64.msi"
 
