@@ -3,7 +3,19 @@ name: Linux build
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - '.github/workflows/windows.yml'
+      - 'packaging/windows/**'
+      - 'panel/winbar/**'
+      - 'docs/plan-windows-port.md'
+      - 'docs/research/windows-port.md'
   pull_request:
+    paths-ignore:
+      - '.github/workflows/windows.yml'
+      - 'packaging/windows/**'
+      - 'panel/winbar/**'
+      - 'docs/plan-windows-port.md'
+      - 'docs/research/windows-port.md'
   workflow_dispatch:
 
 permissions:
