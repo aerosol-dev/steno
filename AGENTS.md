@@ -761,11 +761,16 @@ and [docs/research/overlay-dictation-architecture.md](docs/research/overlay-dict
 ## Open items
 
 - **Windows port** (plan in [docs/plan-windows-port.md](docs/plan-windows-port.md), research in [docs/research/windows-port.md](docs/research/windows-port.md)):
-  detection, key names (`SUPER` maps to `WIN`), per-OS data dirs and docs
-  are in place. Still needed: compile skeleton, WASAPI capture,
-  RegisterHotKey loop, Win32 clipboard/SendInput delivery, Credential
-  Manager secrets, Run-key autostart, named-pipe control, Windows engine
-  DLL builds, NSIS packaging. macOS is not scoped yet.
+  Phase 0 compile skeleton landed (`eb800b6`, `9055c76`): Windows
+  `CGO_ENABLED=0` builds all five exes (`sto`/`steno`, `steno-asr-worker`,
+  `steno-dashboard`, `steno-meetbar`, `steno-live`). `panel/winbar` is a
+  minimal Wails skeleton, `sys/parakeet` and `sys/whispercpp` have
+  `windows && !cgo` stubs, and livecontrol AF_UNIX is tested on Windows.
+  CI has separate `Linux build` and `Windows build` workflows. Tracked
+  missing `panel/meetbar/frontend/dist` and winbar frontend. Still needed:
+  real WASAPI capture, Win32 clipboard/SendInput, RegisterHotKey, Credential
+  Manager, tray/lifecycle, Windows engine DLLs, MSI packaging and meetings.
+  Next sub-issue #51. macOS is not scoped yet.
 - **Portability / packaging**: Phase 0 (Hyprland IPC client, no hyprctl
   spawns, `STENO_CHORD=compositor` chord without uinput) and Phase 1
   (model resolver/downloader, Flatpak hotkey bound automatically at
