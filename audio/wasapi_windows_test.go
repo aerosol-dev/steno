@@ -48,8 +48,9 @@ func TestWasapiMixFormat(t *testing.T) {
 }
 
 func TestParseWasapiExtensibleSubFormat(t *testing.T) {
-	if unsafe.Sizeof(wca.WAVEFORMATEX{}) != 18 {
-		t.Fatalf("WAVEFORMATEX size = %d, want 18", unsafe.Sizeof(wca.WAVEFORMATEX{}))
+	var layout wca.WAVEFORMATEX
+	if unsafe.Offsetof(layout.CbSize) != 16 {
+		t.Fatalf("WAVEFORMATEX CbSize offset = %d, want 16", unsafe.Offsetof(layout.CbSize))
 	}
 	cases := []struct {
 		name string
