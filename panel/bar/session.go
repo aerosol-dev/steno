@@ -3,6 +3,7 @@ package bar
 import (
 	"bytes"
 	"context"
+	"errors"
 	"os"
 	"strings"
 	"sync"
@@ -12,6 +13,7 @@ import (
 	"steno"
 	"steno/audio"
 	"steno/live"
+	"steno/llm"
 	"steno/platform"
 	"steno/vad"
 )
@@ -29,6 +31,10 @@ func (c *Controller) startSession(device string) {
 	c.busy = true
 	select {
 	case <-c.finishCh:
+	default:
+	}
+	select {
+	case <-c.cancelCh:
 	default:
 	}
 	c.mu.Unlock()
@@ -345,12 +351,24 @@ func (c *Controller) finalText(text string, startedAt time.Time, duration time.D
 
 	if cleanupEnabled() {
 		c.setPhase(phaseCleaning)
-	}
-	if cleaned, err := cleanupText(text); err != nil {
-		Logf("cleanup skipped/failed (raw text delivered): %v", err)
-	} else if cleaned != "" {
-		Logf("cleanup: %d -> %d chars: %q", len(text), len(cleaned), cleaned)
-		text = cleaned
+		cleaned, err := c.cleanupTranscript(text)
+		switch {
+		case err == nil:
+			if cleaned != "" {
+				Logf("cleanup: %d -> %d chars: %q", len(text), len(cleaned), cleaned)
+				text = cleaned
+			}
+		case errors.Is(err, errCleanupCancelled), errors.Is(err, context.Canceled):
+			Logf("cleanup cancelled (raw text delivered)")
+			if c.ui != nil {
+				c.ui.NotifyError("AI cleanup cancelled. Raw transcript pasted.")
+			}
+		default:
+			Logf("cleanup failed (raw text delivered): %v", err)
+			if c.ui != nil {
+				c.ui.NotifyError("AI cleanup failed: " + llm.DescribeError(err) + ". Raw transcript pasted.")
+			}
+		}
 	}
 	if corrected := applyDictionary(text); corrected != text {
 		Logf("dictionary applied")

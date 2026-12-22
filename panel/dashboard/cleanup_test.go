@@ -207,6 +207,19 @@ func TestTestCleanupBulletOptionUsesBulletPrompt(t *testing.T) {
 	}
 }
 
+func TestTestCleanupReportsFriendlyAuthError(t *testing.T) {
+	a := &App{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusUnauthorized)
+		_, _ = w.Write([]byte(`{"error":{"message":"invalid key"}}`))
+	}))
+	defer srv.Close()
+	out := a.TestCleanup("hello", srv.URL+"/v1", "m", "bad-key", "professional", false, "")
+	if out != "error: API key rejected (401)" {
+		t.Fatalf("TestCleanup = %q, want friendly 401 error", out)
+	}
+}
+
 func TestSaveCleanupAddsAndSwitchesProvider(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("XDG_DATA_HOME", t.TempDir())

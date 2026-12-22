@@ -8,6 +8,7 @@ package bar
 import (
 	"context"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"math"
 	"os"
@@ -76,6 +77,10 @@ const (
 	phaseDone      phase = "done"
 )
 
+const defaultDictationCleanupTimeout = 30 * time.Second
+
+var errCleanupCancelled = errors.New("cleanup cancelled")
+
 // Controller is the resident bar state machine. One Controller serves many
 // dictation sessions for the lifetime of the process.
 type Controller struct {
@@ -85,15 +90,16 @@ type Controller struct {
 	initOnce   sync.Once
 	finalizing atomic.Bool
 
-	mu         sync.Mutex
-	busy       bool
-	phase      phase
-	eng        steno.Engine
-	tx         steno.Transcriber
-	stream     captureStream
-	sess       *live.Session
-	streamSess steno.StreamSession
-	start      time.Time
+	mu             sync.Mutex
+	busy           bool
+	phase          phase
+	cleanupTimeout time.Duration
+	eng            steno.Engine
+	tx             steno.Transcriber
+	stream         captureStream
+	sess           *live.Session
+	streamSess     steno.StreamSession
+	start          time.Time
 
 	finishCh chan struct{}
 	cancelCh chan struct{}
@@ -137,6 +143,7 @@ func New(opts Options, ui UI) *Controller {
 		hideBeforePasteHold:   120 * time.Millisecond,
 		focusRestoreDelays:    []time.Duration{50 * time.Millisecond, 150 * time.Millisecond},
 		hideLogDelay:          80 * time.Millisecond,
+		cleanupTimeout:        defaultDictationCleanupTimeout,
 	}
 	c.buildEngine = c.defaultBuildEngine
 	c.bindEscape = func(ctx context.Context, command string, onTrigger func()) (hotkey.Binding, error) {
@@ -522,24 +529,28 @@ func saveDictationHistory(rawText, finalText string, startedAt time.Time, durati
 
 func cleanupEnabled() bool {
 	cfg, err := config.Load("")
-	return err == nil && cfg.Cleanup.Enabled
+	if err != nil {
+		Logf("cleanup config load failed: %v", err)
+		return false
+	}
+	return cfg.Cleanup.Enabled
 }
 
-func cleanupText(text string) (string, error) {
+func cleanupText(ctx context.Context, text string) (string, error) {
 	cfg, err := config.Load("")
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("cleanup config: %w", err)
 	}
 	if !cfg.Cleanup.Enabled {
 		return "", nil
 	}
 	name := strings.TrimSpace(cfg.Cleanup.Profile)
 	if name == "" {
-		return "", fmt.Errorf("cleanup not configured (open steno settings)")
+		return "", fmt.Errorf("cleanup not configured (open Settings > AI cleanup)")
 	}
 	profile, ok := cfg.LLMByKey(name)
 	if !ok {
-		return "", fmt.Errorf("cleanup profile %q not configured (open steno settings)", name)
+		return "", fmt.Errorf("cleanup profile %q not configured (open Settings > AI cleanup)", name)
 	}
 	key := ""
 	source := ""
@@ -554,11 +565,9 @@ func cleanupText(text string) (string, error) {
 		}
 	}
 	if key == "" {
-		return "", fmt.Errorf("no API key for profile %q (set it in steno settings)", profile.Name)
+		return "", fmt.Errorf("no API key for profile %q (open Settings > AI cleanup)", profile.Name)
 	}
 	Logf("cleanup via %s model %s (profile %s, key from %s)", profile.URL, profile.Model, profile.Name, source)
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
-	defer cancel()
 	if cfg.Cleanup.SummarizeBullets {
 		Logf("cleanup summary: bullets")
 	}
@@ -575,6 +584,43 @@ func cleanupText(text string) (string, error) {
 		return "", err
 	}
 	return strings.TrimSpace(out), nil
+}
+
+// cleanupTranscript runs one bounded, cancellable cleanup pass. A timeout,
+// cancellation or provider error returns an error so the session can deliver
+// the raw transcript and tell the user what happened.
+func (c *Controller) cleanupTranscript(text string) (string, error) {
+	timeout := c.cleanupTimeout
+	if timeout <= 0 {
+		timeout = defaultDictationCleanupTimeout
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	type result struct {
+		out string
+		err error
+	}
+	done := make(chan result, 1)
+	go func() {
+		out, err := cleanupText(ctx, text)
+		done <- result{out: out, err: err}
+	}()
+	Logf("cleanup start (timeout %s)", timeout)
+	select {
+	case r := <-done:
+		if r.err != nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			return "", fmt.Errorf("cleanup timed out after %s: %w", timeout, context.DeadlineExceeded)
+		}
+		return r.out, r.err
+	case <-c.cancelCh:
+		cancel()
+		return "", errCleanupCancelled
+	case <-ctx.Done():
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			return "", fmt.Errorf("cleanup timed out after %s: %w", timeout, context.DeadlineExceeded)
+		}
+		return "", ctx.Err()
+	}
 }
 
 // applyDictionary applies deterministic personal dictionary corrections to

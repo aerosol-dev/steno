@@ -93,6 +93,75 @@ type chatResponse struct {
 	} `json:"error"`
 }
 
+// HTTPError is a non-2xx response from an OpenAI-compatible or Cloudflare
+// endpoint. The detail is truncated and never contains the API key.
+type HTTPError struct {
+	StatusCode int
+	Status     string
+	Detail     string
+}
+
+func (e *HTTPError) Error() string {
+	return fmt.Sprintf("llm: %s: %s", e.Status, e.Detail)
+}
+
+func httpStatusError(resp *http.Response, raw []byte) error {
+	return &HTTPError{
+		StatusCode: resp.StatusCode,
+		Status:     resp.Status,
+		Detail:     truncate(strings.TrimSpace(string(raw)), 200),
+	}
+}
+
+// DescribeError turns provider, network and context failures into a short
+// message suitable for a notification or settings status. Full details stay
+// in the caller's log.
+func DescribeError(err error) string {
+	if err == nil {
+		return ""
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		return "timed out"
+	}
+	if errors.Is(err, context.Canceled) {
+		return "cancelled"
+	}
+	var httpErr *HTTPError
+	if errors.As(err, &httpErr) {
+		switch httpErr.StatusCode {
+		case 400, 422:
+			return fmt.Sprintf("bad request (%d)", httpErr.StatusCode)
+		case 401:
+			return "API key rejected (401)"
+		case 403:
+			return "access denied (403)"
+		case 404:
+			return "endpoint or model not found (404)"
+		case 408, 504:
+			return fmt.Sprintf("provider timed out (%d)", httpErr.StatusCode)
+		case 429:
+			return "rate limited (429)"
+		default:
+			if httpErr.StatusCode >= 500 {
+				return fmt.Sprintf("provider error (%d)", httpErr.StatusCode)
+			}
+			return fmt.Sprintf("request failed (%d)", httpErr.StatusCode)
+		}
+	}
+	var urlErr *url.Error
+	if errors.As(err, &urlErr) {
+		if urlErr.Timeout() {
+			return "network timeout"
+		}
+		return "network error"
+	}
+	msg := strings.TrimSpace(strings.TrimPrefix(err.Error(), "llm:"))
+	if msg == "" {
+		return "unknown error"
+	}
+	return msg
+}
+
 func applyExtraHeaders(req *http.Request, headers map[string]string) {
 	for key, val := range headers {
 		k := strings.TrimSpace(key)
@@ -155,7 +224,7 @@ func CompleteWithHeaders(ctx context.Context, baseURL, model, apiKey string, hea
 		return "", fmt.Errorf("llm: read response: %w", err)
 	}
 	if resp.StatusCode/100 != 2 {
-		return "", fmt.Errorf("llm: %s: %s", resp.Status, truncate(strings.TrimSpace(string(raw)), 200))
+		return "", httpStatusError(resp, raw)
 	}
 	var out chatResponse
 	if err := json.Unmarshal(raw, &out); err != nil {
@@ -308,7 +377,7 @@ func listOpenAIModels(ctx context.Context, baseURL, apiKey string, headers map[s
 		return nil, fmt.Errorf("llm: read models response: %w", err)
 	}
 	if resp.StatusCode/100 != 2 {
-		return nil, fmt.Errorf("llm: %s: %s", resp.Status, truncate(strings.TrimSpace(string(raw)), 200))
+		return nil, httpStatusError(resp, raw)
 	}
 	var out struct {
 		Data []struct {
@@ -432,7 +501,7 @@ func listCloudflareModels(ctx context.Context, searchBase, apiKey string, header
 			return nil, fmt.Errorf("llm: read cloudflare models response: %w", rerr)
 		}
 		if resp.StatusCode/100 != 2 {
-			return nil, fmt.Errorf("llm: %s: %s", resp.Status, truncate(strings.TrimSpace(string(raw)), 200))
+			return nil, httpStatusError(resp, raw)
 		}
 		var out cloudflareModelsPage
 		if err := json.Unmarshal(raw, &out); err != nil {

@@ -38,6 +38,9 @@ func meetingLLMCompleter(cfg *config.Config) (meetings.CompleteFunc, error) {
 			key = k
 		}
 	}
+	if key == "" {
+		return nil, fmt.Errorf("no API key for profile %q (open Settings > AI cleanup)", p.Name)
+	}
 	return func(ctx context.Context, systemPrompt, userPrompt string) (string, error) {
 		return llm.CompleteWithHeaders(ctx, p.URL, p.Model, key, p.Headers, systemPrompt, userPrompt)
 	}, nil
@@ -56,7 +59,7 @@ func (a *App) applyMeetingLLM(ctx context.Context, st *store.Store, id string, c
 	}
 	complete, err := meetingLLMCompleter(cfg)
 	if err != nil {
-		return "AI cleanup not set up"
+		return "AI cleanup skipped: " + err.Error()
 	}
 	llmCtx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 	defer cancel()
@@ -65,9 +68,9 @@ func (a *App) applyMeetingLLM(ctx context.Context, st *store.Store, id string, c
 		a.emitMeetingProgress("ai_cleanup")
 		cleaned, cerr := meetings.CleanSegments(llmCtx, complete, detail.Segments, cfg.Cleanup.Style)
 		if cerr != nil {
-			notices = append(notices, "cleanup skipped")
+			notices = append(notices, "cleanup skipped: "+llm.DescribeError(cerr))
 		} else if rerr := st.ReplaceSegments(ctx, id, cleaned); rerr != nil {
-			notices = append(notices, "cleanup save failed")
+			notices = append(notices, "cleanup save failed: "+rerr.Error())
 		} else {
 			detail.Segments = cleaned
 		}
@@ -76,9 +79,9 @@ func (a *App) applyMeetingLLM(ctx context.Context, st *store.Store, id string, c
 		a.emitMeetingProgress("ai_notes")
 		notes, nerr := meetings.Notes(llmCtx, complete, detail)
 		if nerr != nil {
-			notices = append(notices, "notes skipped")
+			notices = append(notices, "notes skipped: "+llm.DescribeError(nerr))
 		} else if serr := st.SetSessionNotes(ctx, id, notes); serr != nil {
-			notices = append(notices, "notes save failed")
+			notices = append(notices, "notes save failed: "+serr.Error())
 		}
 	}
 	return strings.Join(notices, ", ")
@@ -116,7 +119,7 @@ func (a *App) GenerateMeetingNotes(id string) MeetingNotesResult {
 	defer cancel()
 	notes, err := meetings.Notes(llmCtx, complete, detail)
 	if err != nil {
-		return MeetingNotesResult{Error: err.Error()}
+		return MeetingNotesResult{Error: llm.DescribeError(err)}
 	}
 	if err := st.SetSessionNotes(ctx, id, notes); err != nil {
 		return MeetingNotesResult{Error: err.Error()}

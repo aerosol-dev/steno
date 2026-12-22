@@ -1106,7 +1106,7 @@ func (a *App) FetchModels(url, apiKey, gatewayID string) ModelsResult {
 	defer cancel()
 	ids, err := llm.ListModelsWithHeaders(ctx, url, key, gatewayHeaders(gatewayID))
 	if err != nil {
-		return ModelsResult{Error: err.Error()}
+		return ModelsResult{Error: llm.DescribeError(err)}
 	}
 	return ModelsResult{Models: ids}
 }
@@ -1200,7 +1200,7 @@ func (a *App) TestCleanup(sample, url, model, apiKey, style string, summarizeBul
 	if sample == "" {
 		sample = "um so like yeah I think we should probably you know start on the panel"
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	var dictEntries []dictionary.Entry
 	if cfg, cerr := config.Load(""); cerr == nil {
@@ -1216,7 +1216,7 @@ func (a *App) TestCleanup(sample, url, model, apiKey, style string, summarizeBul
 		DictionaryPrompt: dictionary.Prompt(dictEntries),
 	}, sample)
 	if err != nil {
-		return "error: " + err.Error()
+		return "error: " + llm.DescribeError(err)
 	}
 	return dictionary.Replace(out, dictEntries)
 }

@@ -116,6 +116,45 @@ func TestCompleteRespectsContextTimeout(t *testing.T) {
 	}
 }
 
+func TestHTTPErrorAndDescribeError(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusUnauthorized)
+		_, _ = w.Write([]byte(`{"error":{"message":"invalid api key"}}`))
+	}))
+	defer srv.Close()
+	_, err := Clean(context.Background(), srv.URL+"/v1", "m", "k", "hi")
+	if err == nil {
+		t.Fatal("want error")
+	}
+	var httpErr *HTTPError
+	if !errors.As(err, &httpErr) || httpErr.StatusCode != 401 {
+		t.Fatalf("error = %T %v, want HTTPError 401", err, err)
+	}
+	if got := DescribeError(err); got != "API key rejected (401)" {
+		t.Fatalf("DescribeError = %q", got)
+	}
+	cases := []struct {
+		err  error
+		want string
+	}{
+		{&HTTPError{StatusCode: 403}, "access denied (403)"},
+		{&HTTPError{StatusCode: 404}, "endpoint or model not found (404)"},
+		{&HTTPError{StatusCode: 429}, "rate limited (429)"},
+		{&HTTPError{StatusCode: 502}, "provider error (502)"},
+		{context.DeadlineExceeded, "timed out"},
+		{context.Canceled, "cancelled"},
+		{errors.New("llm: empty response"), "empty response"},
+	}
+	for _, tc := range cases {
+		if got := DescribeError(tc.err); got != tc.want {
+			t.Errorf("DescribeError(%v) = %q, want %q", tc.err, got, tc.want)
+		}
+	}
+	if got := DescribeError(nil); got != "" {
+		t.Fatalf("DescribeError(nil) = %q", got)
+	}
+}
+
 func TestCleanPromptStyles(t *testing.T) {
 	prof := cleanupPrompt("professional")
 	nat := cleanupPrompt("natural")

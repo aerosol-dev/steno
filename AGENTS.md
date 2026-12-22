@@ -407,7 +407,9 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   fallback when the catalog GGUF is not installed.
 - **LLM cleanup (BYOK)**: when `cleanup.enabled`, the final transcript is
   sent to the profile's OpenAI-compatible `/chat/completions` (package
-  `steno/llm`, caller context with a 10 minute cap). `cleanup.style`
+  `steno/llm`). Dictation cleanup is bounded to 30 seconds and can be
+  cancelled through the session cancel path; meetings use a 5 minute cap
+  and Settings test cleanup 30 seconds. `cleanup.style`
   defaults to `professional` (clear professional prose, may expand slang
   like "gonna" to "going to"), `natural` (keep wording/contractions) or
   `super_casual` (relaxed conversational tone, lowercase sentence starts and
@@ -419,7 +421,11 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   instead, outputting short `- ` bullet points; the Settings UI shows an
   amber warning box that it rewrites into a summary and may drop details.
   Bullet summary is dictation-only: meeting cleanup and notes stay separate.
-  Any failure delivers the RAW transcript (logged `cleanup skipped/failed`).
+  Any cleanup failure, timeout or cancellation delivers the RAW transcript,
+  logs the full error and shows a short notification (`AI cleanup failed:
+  API key rejected (401). Raw transcript pasted.` and similar; `llm.HTTPError`
+  and `llm.DescribeError` map 400/401/403/404/429/5xx, network and timeout
+  failures). Meeting cleanup and notes notices include the friendly reason.
   Live preview is never cleaned. Meeting cleanup uses the same style; meeting
   notes and live summaries omit empty sections and placeholders such as
   "None" / "No action items" after generation via `trimEmptyNoteSections`. API key resolution at use time: profile's
