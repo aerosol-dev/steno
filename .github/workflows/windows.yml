@@ -87,7 +87,7 @@ jobs:
         shell: msys2 {0}
         run: |
           source packaging/windows/env.sh
-          go test ./audio ./livecontrol ./dashboardinstance ./platform ./config ./meetbar ./secrets ./internal/clipboard ./internal/hotkey ./paste ./vad ./live ./store ./meetings ./llm ./tray
+          go test ./audio ./livecontrol ./dashboardinstance ./platform ./config ./meetbar ./notify ./meetingdetect ./secrets ./internal/clipboard ./internal/hotkey ./paste ./vad ./live ./store ./meetings ./llm ./tray
 
       - name: CLI and worker smoke
         shell: msys2 {0}
