@@ -29,8 +29,9 @@ the Home setup checklist, and it does not configure the app for the user.
   on a fresh profile, unless a meeting prompt is already visible.
 - It is a six step card tour. Each step can navigate to a page or settings
   pane, scroll a target into view and draw an accent ring around it.
-- The card sits bottom center on wide windows and becomes a full width bottom
-  sheet under 720 px. It never covers the sidebar targets.
+- The first step sits at the top of the window. Later steps sit bottom center
+  on wide windows and become a full width bottom sheet under 720 px. The
+  targeted steps never cover the sidebar targets.
 - Back, Next and Skip are always available except on the last step. Back
   returns to earlier steps, including steps that changed page or pane.
 - Escape or a backdrop click pauses the tour and saves the current step, so

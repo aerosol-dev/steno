@@ -1090,6 +1090,7 @@ button.stop-btn:hover { filter: brightness(1.07); }
   justify-content: center;
   padding: 24px;
 }
+.tour-overlay.tour-top { align-items: flex-start; }
 
 .tour-card {
   width: min(520px, 100%);
@@ -1131,13 +1132,6 @@ button.stop-btn:hover { filter: brightness(1.07); }
   font-size: 10.5px;
   color: var(--accent);
   letter-spacing: 0.03em;
-}
-.tour-kicker::before {
-  content: "";
-  width: 12px;
-  height: 1px;
-  background: var(--accent);
-  opacity: 0.6;
 }
 .tour-kicker:empty { display: none; }
 .tour-card h2 { font-size: 15px; font-weight: 640; margin-top: -2px; }
@@ -1188,6 +1182,11 @@ button.stop-btn:hover { filter: brightness(1.07); }
 }
 @keyframes tour-rise {
   from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+.tour-overlay.tour-top .tour-card.tour-step-open { animation-name: tour-drop; }
+@keyframes tour-drop {
+  from { opacity: 0; transform: translateY(-10px); }
   to { opacity: 1; transform: none; }
 }
 

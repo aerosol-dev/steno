@@ -117,6 +117,8 @@
     } else if (step.page) {
       deps.showPage(step.page);
     }
+    const overlay = document.getElementById('tourOverlay');
+    if (overlay) overlay.classList.toggle('tour-top', index === 0);
     renderStep(step, context());
     animateStep(prev === index ? 'open' : next < prev ? 'back' : 'next');
     highlight(step.target);
@@ -128,7 +130,9 @@
     if (!active) return;
     active = false;
     clearHighlight();
-    document.getElementById('tourOverlay').classList.add('hidden');
+    const overlay = document.getElementById('tourOverlay');
+    overlay.classList.add('hidden');
+    overlay.classList.remove('tour-top');
     if (returnHome) deps.showPage('home');
     if (opener && document.contains(opener) && opener.focus) {
       opener.focus();
