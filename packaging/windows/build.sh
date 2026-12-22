@@ -56,6 +56,15 @@ else
     -DCMAKE_INSTALL_PREFIX="$TRANSCRIBE_PREFIX"
   cmake --build "$TRANSCRIBE_BUILD" --config Release -j"$(nproc)"
   cmake --install "$TRANSCRIBE_BUILD" >/dev/null
+  # ggml's install rules omit the static archives on some generators; copy
+  # them from the build tree explicitly before linking the bundled DLL.
+  mkdir -p "$TRANSCRIBE_PREFIX/lib"
+  for lib in libtranscribe.a libggml.a libggml-cpu.a libggml-vulkan.a libggml-base.a; do
+    found="$(find "$TRANSCRIBE_BUILD" -name "$lib" -print -quit)"
+    if [ -n "$found" ]; then
+      cp -f "$found" "$TRANSCRIBE_PREFIX/lib/$lib"
+    fi
+  done
 
   cp "$TRANSCRIBE_PREFIX/include/transcribe.h" "$ENGINE_DIST/include/"
   cp -r "$TRANSCRIBE_PREFIX/include/transcribe" "$ENGINE_DIST/include/"
