@@ -174,13 +174,15 @@ running. The Hyprland autostart block is retired (installer strips legacy
 copies). steno-live.desktop is hidden as a portal helper inside Flatpak,
 steno.svg is the icon, bar window rule float+pin without no_focus
 (no_focus makes Hyprland click-through; uses no_initial_focus, no_follow_mouse, focus_on_activate=false, suppress_event).
-The bar is movable from its six-dot grip on the top row. Dragging grabs the
-pointer (`gtk_grab_add` on the window) so motion and release events keep
-arriving even when the window lags the pointer, then coalesces cursor reads
-and moves to one frame tick (`drag_tick_cb`). It uses global pointer
-coordinates (Hyprland `cursorpos`, X11 root coords), clamps
-to the visible monitor, supports multi-monitor layer transitions and
-persists the top-left position in `$XDG_DATA_HOME/steno/bar-position.ini`.
+The bar is movable from its six-dot grip on the top row. Plain GTK windows
+(the Flatpak path) use the compositor's native interactive move
+(`gtk_window_begin_move_drag`, `xdg_toplevel.move` on Wayland,
+`_NET_WM_MOVERESIZE` on X11), so the compositor owns the pointer grab and
+cursor. Host layer-shell surfaces cannot use a native move; they use the
+fallback grab (`gtk_grab_add`), coalesced frame tick (`drag_tick_cb`) and
+global pointer coordinates (Hyprland `cursorpos`, X11 root coords). Both
+clamp to the visible monitor, support multi-monitor transitions and persist
+the top-left position in `$XDG_DATA_HOME/steno/bar-position.ini`.
 On show the bar selects the focused monitor from Hyprland
 (`goBarUIFocusOrigin`, monitor geometry match). A saved position is restored
 only when it belongs to that focused monitor, otherwise the bar opens top

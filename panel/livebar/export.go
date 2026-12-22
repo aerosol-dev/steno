@@ -126,12 +126,16 @@ func hyprContext() (context.Context, context.CancelFunc) {
 	return context.WithTimeout(context.Background(), 350*time.Millisecond)
 }
 
-func findBarWindow(ctx context.Context, c *hyprland.Client) (string, error) {
+func findBarClient(ctx context.Context, c *hyprland.Client) (hyprland.ClientWindow, error) {
 	clients, err := c.Clients(ctx)
 	if err != nil {
-		return "", err
+		return hyprland.ClientWindow{}, err
 	}
-	fallback := ""
+	barHyprMu.Lock()
+	cached := barWinAddr
+	barHyprMu.Unlock()
+	var fallback hyprland.ClientWindow
+	found := false
 	for _, w := range clients {
 		if !strings.EqualFold(strings.TrimSpace(w.Class), "steno-live") {
 			continue
@@ -139,17 +143,35 @@ func findBarWindow(ctx context.Context, c *hyprland.Client) (string, error) {
 		if !w.Visible || w.Hidden {
 			continue
 		}
-		if w.PID == ownPID() {
-			return w.Address, nil
+		if cached != "" && w.Address == cached {
+			return w, nil
 		}
-		if fallback == "" {
-			fallback = w.Address
+		if w.PID == ownPID() {
+			barHyprMu.Lock()
+			barWinAddr = w.Address
+			barHyprMu.Unlock()
+			return w, nil
+		}
+		if !found {
+			fallback = w
+			found = true
 		}
 	}
-	if fallback != "" {
+	if found {
+		barHyprMu.Lock()
+		barWinAddr = fallback.Address
+		barHyprMu.Unlock()
 		return fallback, nil
 	}
-	return "", errors.New("steno-live window not found")
+	return hyprland.ClientWindow{}, errors.New("steno-live window not found")
+}
+
+func findBarWindow(ctx context.Context, c *hyprland.Client) (string, error) {
+	w, err := findBarClient(ctx, c)
+	if err != nil {
+		return "", err
+	}
+	return w.Address, nil
 }
 
 //export goBarUIMovePlain
@@ -186,6 +208,26 @@ func goBarUIMovePlain(x, y C.int) C.int {
 
 const cursorUnavailable = C.longlong(-1 << 63)
 
+func packCoords(x, y int) C.longlong {
+	packed := (uint64(uint32(int32(x))) << 32) | uint64(uint32(int32(y)))
+	return C.longlong(int64(packed))
+}
+
+//export goBarUIPlainPosition
+func goBarUIPlainPosition() C.longlong {
+	c := hyprClient()
+	if c == nil {
+		return cursorUnavailable
+	}
+	ctx, cancel := hyprContext()
+	defer cancel()
+	w, err := findBarClient(ctx, c)
+	if err != nil {
+		return cursorUnavailable
+	}
+	return packCoords(w.At[0], w.At[1])
+}
+
 //export goBarUICursorPos
 func goBarUICursorPos() C.longlong {
 	c := hyprClient()
@@ -198,8 +240,7 @@ func goBarUICursorPos() C.longlong {
 	if err != nil {
 		return cursorUnavailable
 	}
-	packed := (uint64(uint32(int32(x))) << 32) | uint64(uint32(int32(y)))
-	return C.longlong(int64(packed))
+	return packCoords(x, y)
 }
 
 //export goBarUIFocusOrigin

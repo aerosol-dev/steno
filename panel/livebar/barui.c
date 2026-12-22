@@ -10,6 +10,7 @@
 
 extern void goBarUIQuit(void);
 extern long long goBarUICursorPos(void);
+extern long long goBarUIPlainPosition(void);
 extern long long goBarUIFocusOrigin(void);
 extern int goBarUIMovePlain(int x, int y);
 extern void goBarUISavePosition(int x, int y);
@@ -84,6 +85,8 @@ static int g_drag_grab_active = 0;
 static guint g_drag_tick_id = 0;
 static int g_drag_offset_x = 0;
 static int g_drag_offset_y = 0;
+static int g_native_drag = 0;
+static gint64 g_native_started_us = 0;
 static int g_allocated_height = 0;
 static int g_elapsed = 0;
 static double g_level = 0.0;
@@ -103,6 +106,7 @@ static void update_placeholder(void);
 static void update_height(void);
 static void apply_bar_position(void);
 static void finish_drag(void);
+static void finish_native_drag(void);
 
 #define CURSOR_UNAVAILABLE (-9223372036854775807LL - 1)
 
@@ -132,6 +136,29 @@ static int current_pointer_global(double *x, double *y) {
     if (!pointer) return 0;
     int gx = 0, gy = 0;
     gdk_device_get_position(pointer, NULL, &gx, &gy);
+    *x = gx;
+    *y = gy;
+    return 1;
+}
+
+static int using_x11_display(void) {
+    const char *backend = g_getenv("GDK_BACKEND");
+    if (backend && g_ascii_strcasecmp(backend, "x11") == 0) return 1;
+    const char *wayland = g_getenv("WAYLAND_DISPLAY");
+    return !(wayland && *wayland);
+}
+
+static int plain_window_position(int *x, int *y) {
+    long long packed = goBarUIPlainPosition();
+    if (packed != CURSOR_UNAVAILABLE) {
+        uint64_t u = (uint64_t)packed;
+        *x = (int32_t)(u >> 32);
+        *y = (int32_t)(u & 0xffffffffULL);
+        return 1;
+    }
+    if (!g_window || !using_x11_display()) return 0;
+    int gx = 0, gy = 0;
+    gtk_window_get_position(GTK_WINDOW(g_window), &gx, &gy);
     *x = gx;
     *y = gy;
     return 1;
@@ -309,7 +336,7 @@ static void sync_focus_monitor(void) {
 }
 
 static void apply_bar_position(void) {
-    if (!g_window) return;
+    if (!g_window || g_native_drag) return;
     clamp_bar_position();
     if (g_use_layer) {
         GdkDisplay *display = gdk_display_get_default();
@@ -407,7 +434,7 @@ static void update_placeholder(void) {
 }
 
 static void update_height(void) {
-    if (!g_window) return;
+    if (!g_window || g_native_drag) return;
     int text_h = count_lines_height(g_current_text);
     if (text_h == 0 && g_phase == PHASE_RECORDING) text_h = 22; /* listening... line */
     int desired = BAR_TOP_ROW + (text_h > 0 ? text_h + 14 : 2);
@@ -726,7 +753,7 @@ static gboolean apply_position_timeout_cb(gpointer data) {
 
 static gboolean clamp_idle_cb(gpointer data) {
     (void)data;
-    if (!g_window) return G_SOURCE_REMOVE;
+    if (!g_window || g_native_drag) return G_SOURCE_REMOVE;
     int ox = g_bar_x, oy = g_bar_y;
     clamp_bar_position();
     if (g_bar_x != ox || g_bar_y != oy) apply_bar_position();
@@ -744,7 +771,7 @@ static void window_size_allocate_cb(GtkWidget *widget, GdkRectangle *alloc, gpoi
 
 static gboolean reclamp_idle(gpointer data) {
     (void)data;
-    if (!g_window) return G_SOURCE_REMOVE;
+    if (!g_window || g_native_drag) return G_SOURCE_REMOVE;
     int n = monitor_count();
     if (g_monitor_index < 0 || g_monitor_index >= n) {
         default_bar_position(default_monitor_index());
@@ -790,12 +817,15 @@ static gboolean show_idle(gpointer data) {
 static gboolean hide_idle(gpointer data) {
     (void)data;
     if (g_dragging) finish_drag();
+    if (g_native_drag) finish_native_drag();
     if (g_window) gtk_widget_hide(g_window);
     return G_SOURCE_REMOVE;
 }
 
 static gboolean quit_idle(gpointer data) {
     (void)data;
+    if (g_dragging) finish_drag();
+    if (g_native_drag) finish_native_drag();
     gtk_main_quit();
     return G_SOURCE_REMOVE;
 }
@@ -822,7 +852,7 @@ static gboolean drag_handle_draw_cb(GtkWidget *widget, cairo_t *cr, gpointer dat
     int h = gtk_widget_get_allocated_height(widget);
     double cx = w / 2.0;
     double cy = h / 2.0;
-    double alpha = g_dragging ? 0.75 : 0.38;
+    double alpha = (g_dragging || g_native_drag) ? 0.75 : 0.38;
     cairo_set_source_rgba(cr, 0.745, 0.780, 0.824, alpha);
     for (int col = -1; col <= 1; col += 2) {
         for (int row = -1; row <= 1; row++) {
@@ -868,9 +898,9 @@ static void finish_drag(void) {
     if (g_drag_handle) gtk_widget_queue_draw(g_drag_handle);
 }
 
-// One cursor query and one window move per frame, driven by the widget
-// timer instead of per-event IPC. Motion events only mark the drag dirty
-// and a GTK grab keeps them coming even when the window lags the pointer.
+// Layer-shell surfaces cannot ask the compositor for a native move, so the
+// host path tracks the pointer itself: one cursor read and margin update per
+// frame, with a GTK grab keeping events alive even if the surface lags.
 static gboolean drag_tick_cb(gpointer data) {
     (void)data;
     if (!g_dragging) {
@@ -896,10 +926,55 @@ static gboolean drag_tick_cb(gpointer data) {
     return G_SOURCE_CONTINUE;
 }
 
+// Plain windows use the compositor's own interactive move (xdg_toplevel.move
+// on Wayland, _NET_WM_MOVERESIZE on X11), exactly like a titlebar drag. The
+// compositor owns the pointer grab and cursor, so there is no app-side cursor
+// tracking, no window move loop and no feedback with the pointer. Hyprland
+// swallows release during that grab, so the first enter/motion after the drag
+// or a hide/quit finishes the bookkeeping: read the final geometry, clamp and
+// save.
+static int native_drag_past_initial_events(void) {
+    return g_native_drag && g_native_started_us != 0 &&
+        g_get_monotonic_time() - g_native_started_us > 80000;
+}
+
+static void finish_native_drag(void) {
+    if (!g_native_drag) return;
+    g_native_drag = 0;
+    g_native_started_us = 0;
+    int x = 0, y = 0;
+    if (plain_window_position(&x, &y)) {
+        g_bar_x = x;
+        g_bar_y = y;
+    }
+    int cx = g_bar_x + BAR_WIDTH / 2;
+    int cy = g_bar_y + bar_height_for_clamp() / 2;
+    int mon = monitor_containing(cx, cy);
+    if (mon < 0) mon = monitor_nearest(cx, cy);
+    g_monitor_index = mon;
+    clamp_bar_position();
+    apply_bar_position();
+    goBarUISavePosition(g_bar_x, g_bar_y);
+    goBarUIDragEnd();
+    update_height();
+    if (g_drag_handle) gtk_widget_queue_draw(g_drag_handle);
+}
+
 static gboolean drag_button_press_cb(GtkWidget *widget, GdkEventButton *event, gpointer data) {
     (void)widget;
     (void)data;
-    if (event->button != 1 || g_dragging) return FALSE;
+    if (event->button != 1) return FALSE;
+    if (g_native_drag) finish_native_drag();
+    if (g_dragging) return FALSE;
+    goBarUIDragStart();
+    if (!g_use_layer) {
+        g_native_drag = 1;
+        g_native_started_us = g_get_monotonic_time();
+        if (g_drag_handle) gtk_widget_queue_draw(g_drag_handle);
+        gtk_window_begin_move_drag(GTK_WINDOW(g_window), event->button,
+            (gint)llround(event->x_root), (gint)llround(event->y_root), event->time);
+        return TRUE;
+    }
     double px = 0, py = 0;
     if (!event_pointer_global((GdkEvent *)event, &px, &py)) {
         px = g_bar_x + event->x;
@@ -909,7 +984,6 @@ static gboolean drag_button_press_cb(GtkWidget *widget, GdkEventButton *event, g
     g_drag_offset_y = (int)llround(py) - g_bar_y;
     g_dragging = 1;
     g_drag_dirty = 0;
-    goBarUIDragStart();
     start_drag_grab();
     set_widget_cursor(g_drag_handle, "grabbing");
     set_widget_cursor(g_window, "grabbing");
@@ -921,6 +995,12 @@ static gboolean drag_button_press_cb(GtkWidget *widget, GdkEventButton *event, g
 static gboolean drag_motion_cb(GtkWidget *widget, GdkEventMotion *event, gpointer data) {
     (void)widget;
     (void)data;
+    if (g_native_drag) {
+        // A motion queued just before the compositor takes over can arrive
+        // right after the press. Only a later motion means the grab ended.
+        if (native_drag_past_initial_events()) finish_native_drag();
+        return TRUE;
+    }
     if (!g_dragging) return FALSE;
     // A release can be lost while the compositor moves the window. Recover
     // from the button state instead of keeping the pointer grabbed.
@@ -943,9 +1023,22 @@ static gboolean drag_motion_cb(GtkWidget *widget, GdkEventMotion *event, gpointe
 static gboolean drag_button_release_cb(GtkWidget *widget, GdkEventButton *event, gpointer data) {
     (void)widget;
     (void)data;
-    if (!g_dragging || event->button != 1) return FALSE;
+    if (event->button != 1) return FALSE;
+    if (g_native_drag) {
+        finish_native_drag();
+        return TRUE;
+    }
+    if (!g_dragging) return FALSE;
     finish_drag();
     return TRUE;
+}
+
+static gboolean window_button_press_cb(GtkWidget *widget, GdkEventButton *event, gpointer data) {
+    (void)widget;
+    (void)event;
+    (void)data;
+    if (g_native_drag) finish_native_drag();
+    return FALSE;
 }
 
 static gboolean drag_grab_broken_cb(GtkWidget *widget, GdkEventGrabBroken *event, gpointer data) {
@@ -960,13 +1053,15 @@ static gboolean drag_enter_cb(GtkWidget *widget, GdkEventCrossing *event, gpoint
     (void)widget;
     (void)event;
     (void)data;
-    if (!g_dragging) goBarUIHover();
+    if (native_drag_past_initial_events()) finish_native_drag();
+    if (!g_dragging && !g_native_drag) goBarUIHover();
     return FALSE;
 }
 
 static gboolean reset_position_idle(gpointer data) {
     (void)data;
     if (!g_window) return G_SOURCE_REMOVE;
+    if (g_native_drag) finish_native_drag();
     int idx = g_monitor_index;
     if (idx < 0 || idx >= monitor_count()) idx = default_monitor_index();
     default_bar_position(idx);
@@ -1092,6 +1187,7 @@ int barui_init(int mode, int initial_x, int initial_y, int has_position) {
     g_signal_connect(g_drag_handle, "button-release-event", G_CALLBACK(drag_button_release_cb), NULL);
     g_signal_connect(g_drag_handle, "enter-notify-event", G_CALLBACK(drag_enter_cb), NULL);
     g_signal_connect(g_window, "motion-notify-event", G_CALLBACK(drag_motion_cb), NULL);
+    g_signal_connect(g_window, "button-press-event", G_CALLBACK(window_button_press_cb), NULL);
     g_signal_connect(g_window, "button-release-event", G_CALLBACK(drag_button_release_cb), NULL);
     g_signal_connect(g_window, "grab-broken-event", G_CALLBACK(drag_grab_broken_cb), NULL);
     gtk_box_pack_start(GTK_BOX(g_toprow), g_drag_handle, FALSE, FALSE, 0);
