@@ -29,9 +29,10 @@ the Home setup checklist, and it does not configure the app for the user.
   on a fresh profile, unless a meeting prompt is already visible.
 - It is a six step card tour. Each step can navigate to a page or settings
   pane, scroll a target into view and draw an accent ring around it.
-- The first step sits at the top of the window. Later steps sit bottom center
-  on wide windows and become a full width bottom sheet under 720 px. The
-  targeted steps never cover the sidebar targets.
+- The card is a top-right rail on wide windows. The dashboard reserves the
+  rail width so the card never covers the page or the highlighted target.
+  Under 1100 px it becomes a bottom sheet, and under 720 px a full width
+  bottom sheet.
 - Back, Next and Skip are always available except on the last step. Back
   returns to earlier steps, including steps that changed page or pane.
 - Escape or a backdrop click pauses the tour and saves the current step, so
@@ -163,10 +164,10 @@ Behavior:
 - The card carries small accent pieces: a full-bleed progress line, a mono
   kicker with a short accent rule, accent bullet markers and inline keycaps
   for the hotkey.
-- Motion is short and directional. The card rises on open, slides right when
-  moving forward and left when moving back, the progress line fills, the ring
-  settles from 8 px to 4 px offset and the mini bar waveform drifts. All of it
-  is disabled under reduced motion.
+- Motion is short and directional. The card drops in on open, slides right
+  when moving forward and left when moving back, the progress line fills, the
+  ring settles from 8 px to 4 px offset and the mini bar waveform drifts. All
+  of it is disabled under reduced motion.
 - Copy follows the house style: no em dashes, no semicolons in prose, short
   sentences, no marketing voice.
 

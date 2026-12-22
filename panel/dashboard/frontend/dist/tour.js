@@ -38,11 +38,11 @@
     target.classList.add('tour-target');
     highlighted = target;
     // The ring is immediate. Scrolling waits one frame so the page or pane
-    // switch has been laid out before the target is measured.
+    // switch has been laid out.
     requestAnimationFrame(() => {
       if (highlighted !== target) return;
       try {
-        target.scrollIntoView({ block: 'center', inline: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' });
+        target.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' });
       } catch (e) {
         target.scrollIntoView();
       }
@@ -117,8 +117,6 @@
     } else if (step.page) {
       deps.showPage(step.page);
     }
-    const overlay = document.getElementById('tourOverlay');
-    if (overlay) overlay.classList.toggle('tour-top', index === 0);
     renderStep(step, context());
     animateStep(prev === index ? 'open' : next < prev ? 'back' : 'next');
     highlight(step.target);
@@ -132,7 +130,7 @@
     clearHighlight();
     const overlay = document.getElementById('tourOverlay');
     overlay.classList.add('hidden');
-    overlay.classList.remove('tour-top');
+    document.body.classList.remove('tour-open');
     if (returnHome) deps.showPage('home');
     if (opener && document.contains(opener) && opener.focus) {
       opener.focus();
@@ -190,6 +188,7 @@
     if (!steps.length) return;
     active = true;
     index = Math.max(0, Math.min(steps.length - 1, opts.step || 0));
+    document.body.classList.add('tour-open');
     document.getElementById('tourOverlay').classList.remove('hidden');
     enterStep(index);
   }

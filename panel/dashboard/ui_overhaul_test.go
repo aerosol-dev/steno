@@ -247,7 +247,7 @@ func TestUIOverhaulStaticContracts(t *testing.T) {
 	for _, want := range []string{
 		"const STEPS =", "tour-target", "prefers-reduced-motion", "event.key === 'Escape'",
 		"SaveOnboarding", "tour-bar-mock", "showSettingsPane", "tourProgressFill",
-		"tourKicker", "tour-points", "tour-inline-keys", "tour-step-next", "tour-step-back", "tour-top",
+		"tourKicker", "tour-points", "tour-inline-keys", "tour-step-next", "tour-step-back", "tour-open",
 	} {
 		if !strings.Contains(tour, want) {
 			t.Fatalf("tour.js missing %q", want)
@@ -258,7 +258,7 @@ func TestUIOverhaulStaticContracts(t *testing.T) {
 	}
 	for _, want := range []string{
 		".tour-overlay", ".tour-card", ".tour-target", ".tour-bar-mock", "@media (max-width: 720px)",
-		".tour-progress-fill", ".tour-kicker", ".tour-points", ".tour-step-next", ".tour-step-back", ".tour-overlay.tour-top",
+		".tour-progress-fill", ".tour-kicker", ".tour-points", ".tour-step-next", ".tour-step-back", "tour-drop", "body.tour-open main",
 	} {
 		if !strings.Contains(css, want) {
 			t.Fatalf("style.css missing tour style %q", want)
