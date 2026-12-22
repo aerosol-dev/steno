@@ -24,7 +24,14 @@ const (
 	// RuntimeBindDescription tags the session bind added by the app so a
 	// later startup or shutdown removes only our own runtime bind.
 	RuntimeBindDescription = "steno dictation (app)"
+	// RuntimeEscapeBindDescription tags the temporary bare-Escape cancel
+	// bind installed only while a dictation session is recording.
+	RuntimeEscapeBindDescription = "steno cancel (dictation)"
 )
+
+func isRuntimeBindDescription(description string) bool {
+	return description == RuntimeBindDescription || description == RuntimeEscapeBindDescription
+}
 
 // Hyprland modifier mask bits used by j/binds.
 const (
@@ -51,7 +58,7 @@ func EnsureRuntimeBind(ctx context.Context, p Parsed, recordCmd string) error {
 		return err
 	}
 	for _, b := range binds {
-		if b.Description != RuntimeBindDescription {
+		if !isRuntimeBindDescription(b.Description) {
 			continue
 		}
 		if err := c.Unbind(ctx, bindCombo(b)); err != nil {
@@ -59,7 +66,7 @@ func EnsureRuntimeBind(ctx context.Context, p Parsed, recordCmd string) error {
 		}
 	}
 	for _, b := range binds {
-		if b.Description == RuntimeBindDescription {
+		if isRuntimeBindDescription(b.Description) {
 			continue
 		}
 		if b.Submap == "" && bindMatches(b, p) {
@@ -82,7 +89,7 @@ func ClearRuntimeBind(ctx context.Context) error {
 	}
 	var firstErr error
 	for _, b := range binds {
-		if b.Description != RuntimeBindDescription {
+		if !isRuntimeBindDescription(b.Description) {
 			continue
 		}
 		if err := c.Unbind(ctx, bindCombo(b)); err != nil && firstErr == nil {

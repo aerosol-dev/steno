@@ -33,6 +33,26 @@ func (c *Controller) startSession(device string) {
 	}
 	c.mu.Unlock()
 
+	// Escape cancels an active dictation just like the bar X button. Bind it
+	// only for the session so the destination app gets Escape at other times.
+	if c.bindEscape != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 1500*time.Millisecond)
+		binding, berr := c.bindEscape(ctx, escapeCancelCommand(), func() { c.Quit() })
+		cancel()
+		if berr != nil {
+			Logf("escape cancel unavailable: %v", berr)
+		} else if binding != nil {
+			Logf("escape cancel bound")
+			defer func() {
+				if err := binding.Close(); err != nil {
+					Logf("escape cancel unbind failed: %v", err)
+				} else {
+					Logf("escape cancel unbound")
+				}
+			}()
+		}
+	}
+
 	c.mu.Lock()
 	tx := c.tx
 	c.mu.Unlock()

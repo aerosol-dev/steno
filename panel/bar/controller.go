@@ -25,10 +25,12 @@ import (
 	"steno/history"
 	"steno/internal/clipboard"
 	"steno/internal/engines"
+	"steno/internal/hotkey"
 	"steno/live"
 	"steno/livecontrol"
 	"steno/llm"
 	"steno/model"
+	"steno/platform"
 	"steno/runtimedir"
 	"steno/secrets"
 	"steno/store"
@@ -98,6 +100,7 @@ type Controller struct {
 
 	// Test seams: production defaults are wired in New.
 	buildEngine           func() (steno.Engine, error)
+	bindEscape            func(context.Context, string, func()) (hotkey.Binding, error)
 	startStream           func(context.Context, audio.Options) (captureStream, error)
 	sendPasteChord        func(terminal bool) error
 	isTerminal            func(class string) bool
@@ -136,6 +139,9 @@ func New(opts Options, ui UI) *Controller {
 		hideLogDelay:          80 * time.Millisecond,
 	}
 	c.buildEngine = c.defaultBuildEngine
+	c.bindEscape = func(ctx context.Context, command string, onTrigger func()) (hotkey.Binding, error) {
+		return hotkey.BindEscape(ctx, command, onTrigger)
+	}
 	c.startStream = func(ctx context.Context, opts audio.Options) (captureStream, error) {
 		return audio.StartStream(ctx, opts)
 	}
@@ -373,6 +379,21 @@ func vadSensitivity() float64 {
 		return cfg.Asr.VadSensitivity
 	}
 	return 2.2
+}
+
+// escapeCancelCommand is the command bound to bare Escape while dictation
+// is recording on Hyprland. Inside Flatpak the host has no steno binary, so
+// the bind runs the Flatpak CLI cancel subcommand instead.
+func escapeCancelCommand() string {
+	if id := os.Getenv("FLATPAK_ID"); id != "" {
+		return "flatpak run --command=steno " + id + " cancel"
+	}
+	if sib := platform.SiblingBinary("steno"); sib != "" {
+		if _, err := os.Stat(sib); err == nil {
+			return sib + " cancel"
+		}
+	}
+	return "steno cancel"
 }
 
 // Logf appends a diagnostic line to live.log in the runtime directory.

@@ -12,6 +12,7 @@ import (
 
 	"steno"
 	"steno/audio"
+	"steno/internal/hotkey"
 	"steno/livecontrol"
 )
 
@@ -455,5 +456,54 @@ func TestControllerStreamingPreviewAndFinalize(t *testing.T) {
 	}
 	if !sawParts {
 		t.Fatalf("no streaming live parts event in %#v", events)
+	}
+}
+
+type fakeEscapeBinding struct {
+	closed bool
+}
+
+func (b *fakeEscapeBinding) Close() error {
+	b.closed = true
+	return nil
+}
+
+func TestControllerEscapeBindingCancelsAndCloses(t *testing.T) {
+	ui := &fakeUI{clipboard: "prev", focusClass: "firefox", focusAddr: "0xabc"}
+	stream := newFakeStream(loudPCM())
+	c := newTestController(t, ui, stream)
+	var gotCommand string
+	var trigger func()
+	binding := &fakeEscapeBinding{}
+	c.bindEscape = func(_ context.Context, command string, onTrigger func()) (hotkey.Binding, error) {
+		gotCommand = command
+		trigger = onTrigger
+		return binding, nil
+	}
+	pasted := false
+	c.sendPasteChord = func(bool) error { pasted = true; return nil }
+
+	c.HandleCommand(livecontrol.Cmd{Cmd: "start"})
+	waitFor(t, "recording phase", func() bool {
+		busy, ph := c.testState()
+		return busy && ph == phaseRecording
+	})
+	if trigger == nil || !strings.HasSuffix(gotCommand, " cancel") {
+		t.Fatalf("escape binding setup: cmd=%q trigger=%v", gotCommand, trigger != nil)
+	}
+	select {
+	case <-stream.served:
+	default:
+	}
+	trigger()
+	waitFor(t, "idle after escape cancel", func() bool {
+		busy, ph := c.testState()
+		return !busy && ph == phaseIdle
+	})
+	if pasted {
+		t.Fatal("escape cancel pasted text")
+	}
+	if !binding.closed {
+		t.Fatal("escape binding was not closed after cancel")
 	}
 }

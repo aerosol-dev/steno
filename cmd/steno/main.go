@@ -1,6 +1,7 @@
 // steno is the CLI for steno's resident app and dev workflows.
 //
 //	steno record              (invoked by the compositor hotkey bind)
+//	steno cancel              (cancel active dictation, used by Escape bind)
 //	steno meet capture|transcribe
 //	steno hotkey --install    (update Hyprland window rules)
 //	steno model download
@@ -116,6 +117,17 @@ func run(args []string) int {
 			return 2
 		}
 		return runRecordToggle()
+
+	case "cancel":
+		if len(args) > 1 {
+			fmt.Fprintln(os.Stderr, "usage: steno cancel")
+			return 2
+		}
+		if err := livecontrol.SendCancel(); err != nil {
+			fmt.Fprintln(os.Stderr, "steno: app not running - nothing to cancel")
+			return 1
+		}
+		return 0
 
 	case "hotkey":
 		fs := flag.NewFlagSet("hotkey", flag.ExitOnError)
@@ -925,6 +937,8 @@ Commands:
   record
                    hotkey toggle: press = start, press again = transcribe+paste.
                    Exec this from a compositor bind.
+  cancel
+                   cancel the active dictation session and discard audio.
   meet capture [-duration 5s] [-title t] [-mic d] [-system s] [-transcribe=false]
                    record mic (me) + default sink monitor (other) to two WAVs
                    and a local SQLite session row, then run chunked Parakeet

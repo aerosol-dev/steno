@@ -309,9 +309,11 @@
       }
     }
 
-    closeBtn.addEventListener('click', function (ev) {
-      ev.preventDefault();
-      ev.stopPropagation();
+    function requestClose(ev) {
+      if (ev) {
+        ev.preventDefault();
+        ev.stopPropagation();
+      }
       const fallback = function () {
         if (window.runtime && window.runtime.WindowHide) window.runtime.WindowHide();
       };
@@ -324,6 +326,11 @@
       } catch (e) {
         fallback();
       }
+    }
+
+    closeBtn.addEventListener('click', requestClose);
+    document.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Escape') requestClose(ev);
     });
 
     grip.addEventListener('mousedown', function () {

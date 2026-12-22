@@ -778,6 +778,16 @@ static void close_clicked(GtkButton *button, gpointer data) {
     goBarUIQuit();
 }
 
+static gboolean key_press_cb(GtkWidget *widget, GdkEventKey *event, gpointer data) {
+    (void)widget;
+    (void)data;
+    if (event && event->keyval == GDK_KEY_Escape) {
+        goBarUIQuit();
+        return TRUE;
+    }
+    return FALSE;
+}
+
 static gboolean drag_handle_draw_cb(GtkWidget *widget, cairo_t *cr, gpointer data) {
     (void)data;
     int w = gtk_widget_get_allocated_width(widget);
@@ -942,7 +952,8 @@ int barui_init(int mode, int initial_x, int initial_y, int has_position) {
     gtk_window_set_keep_above(GTK_WINDOW(g_window), TRUE);
     gtk_widget_add_events(g_window,
         GDK_ENTER_NOTIFY_MASK | GDK_LEAVE_NOTIFY_MASK |
-        GDK_POINTER_MOTION_MASK | GDK_BUTTON_PRESS_MASK | GDK_BUTTON_RELEASE_MASK);
+        GDK_POINTER_MOTION_MASK | GDK_BUTTON_PRESS_MASK | GDK_BUTTON_RELEASE_MASK |
+        GDK_KEY_PRESS_MASK);
 
     if (g_use_layer) {
         gtk_layer_init_for_window(GTK_WINDOW(g_window));
@@ -954,6 +965,7 @@ int barui_init(int mode, int initial_x, int initial_y, int has_position) {
     g_signal_connect(g_window, "map-event", G_CALLBACK(map_event_cb), NULL);
     g_signal_connect(g_window, "size-allocate", G_CALLBACK(window_size_allocate_cb), NULL);
     g_signal_connect(g_window, "enter-notify-event", G_CALLBACK(drag_enter_cb), NULL);
+    g_signal_connect(g_window, "key-press-event", G_CALLBACK(key_press_cb), NULL);
     GdkDisplay *display = gdk_display_get_default();
     if (display) {
         g_signal_connect(display, "monitor-added", G_CALLBACK(monitor_changed_cb), NULL);

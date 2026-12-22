@@ -15,13 +15,14 @@ import (
 )
 
 const (
-	modAlt     = 0x0001
-	modControl = 0x0002
-	modShift   = 0x0004
-	modWin     = 0x0008
-	wmHotKey   = 0x0312
-	wmQuit     = 0x0012
-	hotkeyID   = 1
+	modAlt         = 0x0001
+	modControl     = 0x0002
+	modShift       = 0x0004
+	modWin         = 0x0008
+	wmHotKey       = 0x0312
+	wmQuit         = 0x0012
+	hotkeyID       = 1
+	escapeHotkeyID = 2
 
 	vkReturn = 0x0D
 	vkEscape = 0x1B
@@ -63,17 +64,10 @@ var (
 	procGetCurrentThreadID = kernel32.NewProc("GetCurrentThreadId")
 )
 
-// BindRuntime registers the configured shortcut with RegisterHotKey on a
-// dedicated locked thread with its own message loop. The dashboard owns the
-// binding while it is open and releases it with Close.
-func BindRuntime(_ context.Context, p Parsed, _ string, onTrigger func()) (BindingInfo, Binding, error) {
-	if len(p) < 2 {
-		return BindingInfo{}, nil, fmt.Errorf("hotkey: incomplete combo %q", p.String())
-	}
-	mods, vk, err := windowsShortcut(p)
-	if err != nil {
-		return BindingInfo{}, nil, err
-	}
+// registerWinHotKey registers one shortcut on a dedicated locked thread with
+// its own message loop. The id keeps the configured dictation hotkey and the
+// temporary Escape cancel binding independent.
+func registerWinHotKey(id uintptr, mods, vk uint32, onTrigger func()) (Binding, error) {
 	ready := make(chan error, 1)
 	done := make(chan struct{})
 	binding := &winBinding{done: done}
@@ -82,7 +76,7 @@ func BindRuntime(_ context.Context, p Parsed, _ string, onTrigger func()) (Bindi
 		defer runtime.UnlockOSThread()
 		tid, _, _ := procGetCurrentThreadID.Call()
 		binding.threadID = tid
-		r1, _, callErr := procRegisterHotKey.Call(0, hotkeyID, uintptr(mods), uintptr(vk))
+		r1, _, callErr := procRegisterHotKey.Call(0, id, uintptr(mods), uintptr(vk))
 		if r1 == 0 {
 			ready <- fmt.Errorf("hotkey: RegisterHotKey: %w", callErr)
 			close(done)
@@ -95,16 +89,34 @@ func BindRuntime(_ context.Context, p Parsed, _ string, onTrigger func()) (Bindi
 			if int32(r) <= 0 {
 				break
 			}
-			if msg.message == wmHotKey && msg.wParam == hotkeyID && onTrigger != nil {
+			if msg.message == wmHotKey && msg.wParam == id && onTrigger != nil {
 				go onTrigger()
 			}
 			procTranslateMessage.Call(uintptr(unsafe.Pointer(&msg)))
 			procDispatchMessageW.Call(uintptr(unsafe.Pointer(&msg)))
 		}
-		procUnregisterHotKey.Call(0, hotkeyID)
+		procUnregisterHotKey.Call(0, id)
 		close(done)
 	}()
 	if err := <-ready; err != nil {
+		return nil, err
+	}
+	return binding, nil
+}
+
+// BindRuntime registers the configured shortcut with RegisterHotKey on a
+// dedicated locked thread with its own message loop. The dashboard owns the
+// binding while it is open and releases it with Close.
+func BindRuntime(_ context.Context, p Parsed, _ string, onTrigger func()) (BindingInfo, Binding, error) {
+	if len(p) < 2 {
+		return BindingInfo{}, nil, fmt.Errorf("hotkey: incomplete combo %q", p.String())
+	}
+	mods, vk, err := windowsShortcut(p)
+	if err != nil {
+		return BindingInfo{}, nil, err
+	}
+	binding, err := registerWinHotKey(hotkeyID, mods, vk, onTrigger)
+	if err != nil {
 		return BindingInfo{}, nil, err
 	}
 	return BindingInfo{Backend: BackendWindows, Detail: "RegisterHotKey"}, binding, nil
