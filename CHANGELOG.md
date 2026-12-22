@@ -2,6 +2,20 @@
 
 Versioning uses `0.MINOR.PATCH-beta.N`. Feature milestones bump `MINOR`, bug fixes and small polish bump `PATCH`. `N` increments when re-cutting the same version. Releases before `0.6.1-beta.1` are renamed to match this scheme.
 
+## v0.9.2-beta.1 - Cleanup failure handling and bar drag fixes (2026-12-22)
+
+### AI cleanup reliability
+
+- Dictation cleanup requests now time out after 30 seconds and cancel with the session instead of hanging for up to 10 minutes.
+- Provider and network failures show short messages such as `API key rejected (401)`, `rate limited (429)` or `network error` in Settings and notifications.
+- Failed or cancelled cleanup still pastes the raw transcript and reports that raw text was used. Meeting cleanup and notes notices use the same descriptions.
+
+### Dictation bar dragging
+
+- Linux plain GTK bar windows use the compositor native move without writing the position back through Hyprland while visible. Hyprland geometry is polled read-only and saved once settled.
+- Hyprland drag startup sets a temporary `no_focus` property so the bar cannot steal focus. Focus handback uses a no-warp path that keeps the pointer in place.
+- Windows bar dragging reads the native window rectangle, ignores movement while the mouse button is held and clamps and saves the position after release.
+
 ## v0.9.1-beta.1 - Windows meeting detection, notifications and UI parity (2026-12-22)
 
 ### Windows meeting detection
