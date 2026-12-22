@@ -732,8 +732,8 @@ button.ghost.danger-btn:hover { color: var(--err); border-color: rgba(229, 72, 7
 .nav-children {
   display: none;
   flex-direction: column;
-  gap: 1px;
-  margin: 2px 0 4px 17px;
+  gap: 2px;
+  margin: 4px 0 6px 17px;
   padding-left: 10px;
   border-left: 1px solid var(--line);
 }
@@ -746,17 +746,64 @@ button.ghost.danger-btn:hover { color: var(--err); border-color: rgba(229, 72, 7
   font: inherit;
   font-size: 12px;
   text-align: left;
-  padding: 5px 8px;
-  border-radius: 6px;
+  padding: 6px 9px;
+  border-radius: 7px;
   cursor: pointer;
   transition: color 110ms ease, background 110ms ease;
 }
 .nav-child:hover { color: var(--text); background: rgba(255, 255, 255, 0.04); }
-.nav-child.active { color: var(--accent); font-weight: 600; }
+.nav-child.active { color: var(--accent); font-weight: 600; background: rgba(78, 222, 163, 0.09); }
 
 /* ---------------- settings cards ---------------- */
 
 #page-settings { scroll-behavior: smooth; }
+
+/* More air between sections and inside cards, so each group reads as its own
+   block instead of a single dense form. Anchors land with a top gap. */
+#page-settings {
+  gap: 28px;
+  padding-bottom: 52px;
+}
+#page-settings > .page-head { margin-bottom: 4px; }
+#page-settings > .page-head h1 { font-size: 21px; }
+#page-settings > .card {
+  padding: 22px 24px;
+  border-radius: 16px;
+  scroll-margin-top: 28px;
+}
+#page-settings > details.fold { padding: 0; }
+#page-settings > .card > h2 { font-size: 15px; margin-bottom: 6px; }
+#page-settings > .card > .row.head { margin-bottom: 4px; }
+#page-settings .field { margin-top: 18px; }
+#page-settings .field > span { margin-bottom: 7px; }
+#page-settings .field .hint { margin-top: 6px; }
+#page-settings .hint { line-height: 1.55; }
+#page-settings .row.actions { margin-top: 20px; }
+#page-settings .save-row {
+  padding-top: 16px;
+  border-top: 1px solid var(--line-soft);
+}
+#page-settings .test-row {
+  margin-top: 22px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line-soft);
+}
+#page-settings .test-row + .row.actions {
+  margin-top: 12px;
+  padding-top: 0;
+  border-top: 0;
+}
+#page-settings .provider-editor {
+  margin-top: 14px;
+  padding: 16px 18px 18px;
+}
+#page-settings .provider-actions { margin-top: 14px; }
+#page-settings details.fold > summary { padding: 18px 24px; }
+#page-settings details.fold[open] > summary { padding-bottom: 14px; }
+#page-settings details.fold > summary h2 { font-size: 15px; }
+#page-settings details.fold > :not(summary) { margin-left: 24px; margin-right: 24px; }
+#page-settings details.fold > label.field:first-of-type { margin-top: 18px; }
+#page-settings details.fold > .row.actions { margin-bottom: 20px; }
 
 .field-row { gap: 8px; }
 .field-row input { flex: 1; }
