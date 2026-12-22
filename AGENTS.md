@@ -62,6 +62,7 @@ Work tracking rules:
 | [docs/research/flatpak-packaging.md](docs/research/flatpak-packaging.md) | Flatpak packaging research: what to bundle (engines, wl-clipboard, libsecret, model), sandbox facts (`/dev/uinput`, `xdg-run/hypr`, network, autostart), proposed manifest/finish-args, three integration decisions. |
 | [docs/research/windows-port.md](docs/research/windows-port.md) | Windows port research: current stub audit, Win32 facades (WASAPI, RegisterHotKey, clipboard/SendInput, Credential Manager, Run key, named pipe), engine DLL builds, Wails packaging and phasing. |
 | [docs/plan-windows-port.md](docs/plan-windows-port.md) | Windows 11 port plan: one source tree with Windows-tag facades, separate `panel/winbar` Wails bar, Windows CI runner, engine DLLs, MSI via WiX, phasing and Linux build guardrails. |
+| [docs/windows-testing.md](docs/windows-testing.md) | Windows 11 beta install steps, data paths, manual test checklist (dictation, cleanup, dictionary, history, meetings, tray, upgrade) and known limits. |
 | [third_party/PIN.md](third_party/PIN.md) | Vendored toolchain (transcribe.cpp + whisper.cpp / legacy parakeet), versions, model catalog, rebuild commands. |
 | Ingest v2 (external) | `auto-school/docs/planning/recorder-decoupling-plan.md` §3, `auto-school-recorder/README.md` (repo family at `/mnt/dev/Repos/`). |
 
@@ -885,8 +886,13 @@ and [docs/research/overlay-dictation-architecture.md](docs/research/overlay-dict
   unavailable.
   MSI packaging landed in `6a9847c` (#56): WiX per-user MSI, Start Menu
   shortcut, optional startup feature, bundled DLLs, icon and portable zip
-  in `.github/workflows/windows.yml`. Remaining: meetings (#57), polish
-  (#58) and signing (#59). macOS is not scoped yet.
+  in `.github/workflows/windows.yml`. Windows meetings capture and WASAPI
+  loopback landed in `3e1015a` (#57) and are awaiting hardware verification.
+  `v0.9.0-beta.1` attaches the Windows MSI and portable zip to the GitHub
+  release. Installation, data paths and the manual checklist are in
+  `docs/windows-testing.md`. Remaining: Windows meeting detection and toast
+  notifications (#58), code signing (#59), and live Windows 11 verification
+  for #50 to #57, #63 and #67. macOS is not scoped yet.
 - **Portability / packaging**: Phase 0 (Hyprland IPC client, no hyprctl
   spawns, `STENO_CHORD=compositor` chord without uinput) and Phase 1
   (model resolver/downloader, Flatpak hotkey bound automatically at

@@ -1,8 +1,8 @@
 # steno
 
-Local speech-to-text for Linux (Hyprland-first): dictation and meetings.
-Go, MIT. Created to work in the auto-school ecosystem as
-**auto-school-recorder v2** (Ingest v2 comes later).
+Local speech-to-text for Linux (Hyprland-first) with a Windows 11 beta:
+dictation and meetings. Go, MIT. Created to work in the auto-school
+ecosystem as **auto-school-recorder v2** (Ingest v2 comes later).
 
 Daily install is the **Flatpak** (`dev.aerosol.Steno`), built locally
 for now. ASR runs in a separate `steno-asr-worker` process with Vulkan GPU
@@ -241,6 +241,33 @@ automatically when the app is installed from a prebuilt repo/bundle.
 `org.gnome.Sdk//50` and `org.flatpak.Builder` are needed only to build the
 Flatpak from source. The Parakeet model is not bundled: the app downloads it
 on first use from Settings > Dictation.
+
+## Windows (beta)
+
+Windows 11 x64 tester builds are attached to GitHub releases as
+`steno-<version>-x64.msi` (per-user install, no admin prompt) and
+`steno-<version>-windows-x64.zip` (portable folder). Start `steno` from the
+Start Menu or run `steno-dashboard.exe` from the unzipped folder.
+
+- The resident dictation bar warms hidden and loads the selected model.
+  Download a model in **Settings > Dictation** (`Auto` picks Unified English
+  for English, Parakeet v3 otherwise). Models live in
+  `%LOCALAPPDATA%\steno\models`.
+- Press `Win + Shift + D` to start and stop dictation. Delivery uses the
+  Win32 clipboard plus `SendInput` (Ctrl+V, Ctrl+Shift+V in recognized
+  terminals), restores the previous clipboard and keeps Win+V history clean.
+- Closing the dashboard hides it to the tray. Left-click the tray icon to
+  restore it, or use the tray menu to quit steno.
+- Config lives in `%APPDATA%\steno\config.json`, data, models and SQLite in
+  `%LOCALAPPDATA%\steno`, runtime sockets and logs in
+  `%LOCALAPPDATA%\steno\run`.
+- Beta builds are unsigned, so Windows shows a SmartScreen warning on first
+  launch: choose **More info** then **Run anyway**.
+- Install steps, known limits and the manual test checklist are in
+  [docs/windows-testing.md](docs/windows-testing.md).
+
+Known limits: meeting auto-detect and Windows toast notifications are not
+implemented yet (#58), and code signing is pending (#59).
 
 ## Other desktops and OSes
 

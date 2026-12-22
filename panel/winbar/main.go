@@ -110,12 +110,19 @@ func (a *App) shutdown(context.Context) {
 	a.ctl.Shutdown()
 }
 
-// SavePosition persists the current bar top-left position after a drag.
+// SavePosition persists the current bar top-left position after a drag and
+// keeps the bar inside the monitor work area.
 func (a *App) SavePosition() {
 	if a.ctx == nil {
 		return
 	}
 	x, y := wailsruntime.WindowGetPosition(a.ctx)
+	if a.ui != nil {
+		if cx, cy := a.ui.clampPosition(x, y); cx != x || cy != y {
+			wailsruntime.WindowSetPosition(a.ctx, cx, cy)
+			x, y = cx, cy
+		}
+	}
 	if err := bar.SavePosition(bar.Position{X: x, Y: y}); err != nil {
 		bar.Logf("bar position save failed: %v", err)
 	}

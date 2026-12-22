@@ -1,9 +1,15 @@
 # Windows 11 port plan
 
-Status: proposed plan, no Windows build shipped yet.
-Scope: bring the working dictation path to Windows 11 x64 and deliver a
-testable `.msi`. Meetings, meeting detection and optional GPU decoding follow
-after the first dictation milestone.
+Status (2026-12-22): beta builds are produced by the Windows CI workflow and
+attached to `v0.9.0-beta.1` and later releases as an MSI and portable zip.
+Phases 0-3 are implemented, including WASAPI capture and loopback, the
+resident dictation bar, meetings, and CPU plus Vulkan engine DLLs with CPU
+fallback. Live Windows 11 hardware verification is pending. Windows meeting
+detection, toast notifications and code signing remain in #58 and #59.
+Manual test checklist: [windows-testing.md](windows-testing.md).
+Scope: bring the working dictation and meetings pipeline to Windows 11 x64
+and deliver a testable `.msi`. Meeting detection, notifications and code
+signing follow after the core capture and meeting checks.
 
 The Linux build stays the primary build. Nothing in this plan changes the
 default Linux Makefile targets, Linux source paths or the Flatpak pipeline.
@@ -32,31 +38,25 @@ Add a separate Windows build path instead of folding Windows into `make`:
 This gives one shared pipeline for VAD, live preview, cleanup, history and
 meetings while keeping Windows-only imports out of Linux compilation.
 
-## Current gaps found in the tree
+## Original gaps found in the tree (resolved during Phases 0-2)
 
-- The non-Linux stubs currently have compile errors: `audio/capture_other.go`
-  misses `os`, `paste/paste_other.go` redeclares `Paste` and
-  `internal/hotkey/hotkey_other.go` refers to an undefined error. These must
-  be fixed as the compile-skeleton step.
-- `panel/livebar` is Linux-only GTK3 and cgo. It cannot and should not be
-  compiled on Windows.
+- Fixed the non-Linux compile blockers in the original stubs, including
+  `audio`, `paste` and `internal/hotkey`.
+- `panel/livebar` stays Linux-only GTK3 and cgo. Windows uses
+  `panel/winbar` with the shared Wails-free `panel/bar.Controller`.
 - `livecontrol`, `meetbar` and `dashboardinstance` use newline JSON over
-  Unix-domain sockets. Go supports `AF_UNIX` on Windows 10/11, so the
-  protocol can stay shared with a per-OS runtime-directory helper. Verify it
-  in the skeleton phase. If stale socket cleanup is unreliable on Windows,
-  replace only the listener transport with named pipes behind the same
-  package API.
-- The tray is a no-op off Linux. On Windows `BeforeClose` would hide the
-  dashboard without a tray entry to restore it. Windows needs a real tray
-  implementation before the hide-to-tray lifecycle is enabled.
-- `internal/clipboard`, `paste`, `secrets`, `uinput`, `platform` and
-  `notify` are Linux implementations or stubs today.
-- Cross-platform paths and binary names need Windows handling: sibling binaries
-  need `.exe`, runtime logs move from `$XDG_RUNTIME_DIR` to a Windows runtime
-  directory, and config/data locations need to be explicit.
-- The Parakeet and whisper.cpp libraries are Linux static builds in
-  `third_party/toolchain`. Windows needs its own DLL build of the pinned
-  `third_party/whisper.cpp` v1.9.5 source.
+  `AF_UNIX` sockets with the per-OS runtime directory
+  `%LOCALAPPDATA%\steno\run` on Windows.
+- Windows has a real `Shell_NotifyIconW` tray, single-instance socket,
+  clean quit lifecycle, Win32 clipboard with history exclusion, `SendInput`
+  paste, Credential Manager secrets and `RegisterHotKey` via
+  `internal/hotkey/backend_windows.go`.
+- Paths are explicit: `%APPDATA%\steno` for config and
+  `%LOCALAPPDATA%\steno` for data, models and the SQLite store.
+- Windows builds its own engine DLLs from the pinned whisper.cpp and
+  transcribe.cpp sources on the Windows runner.
+- Still open: Windows meeting detection and toast notifications (#58), and
+  code signing (#59).
 
 ## Windows architecture decisions
 
@@ -152,8 +152,10 @@ runner with MinGW-w64 and CMake:
 - Copy all required DLLs beside `steno-asr-worker.exe` and the GUI
   executables. Verify dependencies with `dumpbin`/`objdump` and a clean
   folder launch.
-- Windows v1 is CPU-only. Vulkan GPU support can be added later after the
-  Windows build is stable. Linux keeps its existing static toolchain and
+- The Windows build compiles whisper.cpp and transcribe.cpp with Vulkan
+  enabled, bundles the engine DLLs plus `vulkan-1.dll`, and keeps CPU as
+  the automatic fallback. `asr.device=cpu` (or the per-module device
+  settings) forces CPU. Linux keeps its existing static toolchain and
   Flatpak build unchanged.
 - Use the same MinGW-w64 GCC toolchain for whisper.cpp and Go cgo. Do not
   mix MSVC-built engine libraries with MinGW cgo import libraries unless a
@@ -238,15 +240,16 @@ SmartScreen warnings are expected for unsigned test builds.
 
 ### Phase 3: meetings and parity
 
-- Add WASAPI loopback for system audio and endpoint pickers in Settings.
-- Verify the existing meeting capture, chunked transcription, cleanup,
-  notes, summaries, export and retry flows on Windows, including the Wails
-  meeting bar and stop-from-bar path.
-- Add Windows meeting detection only after core capture works.
-- Add Windows toast notifications, tray prompt actions and optional
-  diagnostics.
-- Consider Vulkan GPU engine DLLs and code signing after the CPU build is
-  stable.
+- WASAPI loopback for system audio, render endpoint pickers, the shared
+  meeting capture pipeline and empty-channel handling are implemented.
+- Hardware verification of meeting capture, chunked transcription, cleanup,
+  notes, summaries, export and retry is pending, including the Wails meeting
+  bar and stop-from-bar path.
+- Vulkan GPU engine DLLs with automatic CPU fallback are included in the
+  Windows build.
+- Open items: Windows meeting detection and toast notifications (#58), and
+  code signing (#59). Diagnostics stay in
+  `%LOCALAPPDATA%\steno\run\live.log`.
 
 ## Build and test guardrails
 
@@ -258,13 +261,6 @@ SmartScreen warnings are expected for unsigned test builds.
   shared edits are small path, `.exe` suffix, platform-info and test seams.
 - Linux CI must keep running the existing Makefile targets. Windows CI is a
   separate job and artifact.
-- Manual Windows 11 checklist for each candidate MSI:
-  - install, launch from Start Menu, warm bar hidden
-  - Win+Shift+D into Notepad, Windows Terminal and a browser field
-  - clipboard restore and Win+V history check
-  - cancel, empty speech and failed model cases
-  - Settings provider save, keyring persistence across restart, model
-    download, history on/off
-  - tray restore, hide to tray while recording, quit
-  - upgrade and uninstall with config/data preserved
+- Manual Windows 11 checklist for each candidate MSI is maintained in
+  [windows-testing.md](windows-testing.md).
 ```

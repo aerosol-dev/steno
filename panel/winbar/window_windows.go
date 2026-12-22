@@ -139,6 +139,49 @@ func monitorForPoint(x, y int) winRect {
 
 func sameWorkArea(a, b winRect) bool { return a == b }
 
+func (u *winUI) currentHeight() int {
+	u.mu.Lock()
+	h := u.height
+	u.mu.Unlock()
+	if h < barMinHeight {
+		h = barMinHeight
+	}
+	if h > barMaxHeight {
+		h = barMaxHeight
+	}
+	return h
+}
+
+func clampToWorkArea(work winRect, x, y, width, height int) (int, int) {
+	maxX := int(work.right) - width
+	maxY := int(work.bottom) - height
+	minX, minY := int(work.left), int(work.top)
+	if maxX < minX {
+		maxX = minX
+	}
+	if maxY < minY {
+		maxY = minY
+	}
+	if x < minX {
+		x = minX
+	}
+	if x > maxX {
+		x = maxX
+	}
+	if y < minY {
+		y = minY
+	}
+	if y > maxY {
+		y = maxY
+	}
+	return x, y
+}
+
+func (u *winUI) clampPosition(x, y int) (int, int) {
+	work := monitorForPoint(x+barWidth/2, y+u.currentHeight()/2)
+	return clampToWorkArea(work, x, y, barWidth, u.currentHeight())
+}
+
 func defaultBarPosition() (int, int) {
 	work := activeMonitor()
 	w := int(work.right - work.left)
@@ -160,13 +203,15 @@ func (u *winUI) ensurePosition() {
 	}
 	u.mu.Unlock()
 	work := activeMonitor()
+	height := u.currentHeight()
 	if pos, ok := bar.LoadPosition(); ok {
-		savedWork := monitorForPoint(pos.X, pos.Y)
+		savedWork := monitorForPoint(pos.X+barWidth/2, pos.Y+height/2)
 		if sameWorkArea(savedWork, work) {
+			x, y := clampToWorkArea(savedWork, pos.X, pos.Y, barWidth, height)
 			u.mu.Lock()
 			u.posSet = true
 			u.mu.Unlock()
-			wailsruntime.WindowSetPosition(u.app.ctx, pos.X, pos.Y)
+			wailsruntime.WindowSetPosition(u.app.ctx, x, y)
 			return
 		}
 	}

@@ -101,8 +101,13 @@ native backend will use a global shortcut plus Cmd-based delivery.
 
 ### Windows
 
-Coming soon. The UI shows Win + Shift + D and hides the Apply button. The
-native backend will use RegisterHotKey plus SendInput delivery.
+Windows 11 x64 is in beta. While steno is running, the dashboard binds
+`SUPER + SHIFT + D` (shown as Win + Shift + D) with `RegisterHotKey` on a
+dedicated message-loop thread. Settings > Dictation > Apply rebinds the
+runtime hotkey and reports the Win32 backend or a clear error. Paste uses
+Win32 clipboard plus `SendInput` (Ctrl+V, or Ctrl+Shift+V in recognized
+terminal window classes). Install and test steps are in
+[windows-testing.md](windows-testing.md).
 
 ## Login autostart
 
@@ -115,9 +120,10 @@ resident dictation bar (hidden, model loaded). The bar is never
 autostarted standalone. Host dev `steno hotkey --install` no longer writes
 host launcher/autostart files (it removes old copies instead).
 
-Other OSes will use their native startup mechanism (macOS `LaunchAgents`,
-Windows Run key or Startup folder) behind the same app-opens-then-warms-bar
-lifecycle. Those integrations are not built yet.
+On Windows the MSI `Start with Windows` feature writes a per-user HKCU Run
+entry that starts `steno-dashboard.exe` at login behind the same
+app-opens-then-warms-bar lifecycle. macOS will use `LaunchAgents` later and
+is not built yet.
 
 ## Data and model locations
 
@@ -127,14 +133,14 @@ Model paths are platform specific (`config.DefaultDataDir()`):
 | --- | --- |
 | Linux/BSD | `$XDG_DATA_HOME/steno` (fallback `~/.local/share/steno`) |
 | macOS | `~/Library/Application Support/steno` |
-| Windows | `%AppData%\steno` |
+| Windows | `%LOCALAPPDATA%\steno` |
 
-Dictation models are `*.bin` files under `<data dir>/models`. The Settings
-Dictation card scans that folder for the model dropdown. Config always lives
-under `os.UserConfigDir()`: `~/.config/steno/config.json` on Linux,
-`~/Library/Application Support/steno/config.json` on macOS,
-`%AppData%\steno\config.json` on Windows. Runtime state (socket, logs)
-follows `$XDG_RUNTIME_DIR/steno` on Linux.
+Dictation models live under `<data dir>/models`. Config lives under
+`os.UserConfigDir()`: `~/.config/steno/config.json` on Linux,
+`~/Library/Application Support/steno/config.json` on macOS and
+`%APPDATA%\steno\config.json` on Windows. Runtime state (socket, logs) lives
+in `$XDG_RUNTIME_DIR/steno` on Linux and `%LOCALAPPDATA%\steno\run` on
+Windows.
 
 ## Manual test matrix (Linux + Flatpak)
 
