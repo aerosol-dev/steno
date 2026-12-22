@@ -129,6 +129,15 @@ Repeat into Notepad, Windows Terminal and a browser text field.
 6. Test a meeting with a silent system channel. It should save instead
    of failing transcription.
 
+## ASR and GPU
+
+Windows bundles the CPU and Vulkan engine DLLs. The ASR worker runs on
+Vulkan when a usable GPU is present and falls back to CPU automatically.
+Choose `auto`, `gpu` or `cpu` per module in Settings > Dictation and
+Settings > Meetings (`asr.device` is the fallback). `cpu` forces the
+supported CPU path. The worker logs its selected backend and fallback
+reason to `%LOCALAPPDATA%\steno\run\live.log`.
+
 ## Meeting detection and notifications
 
 1. With `Offer to record meetings` on, join a call in Discord, Slack,
