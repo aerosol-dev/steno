@@ -59,11 +59,16 @@ else
   # ggml's install rules omit the static archives on some generators; copy
   # them from the build tree explicitly before linking the bundled DLL.
   mkdir -p "$TRANSCRIBE_PREFIX/lib"
-  for lib in libtranscribe.a libggml.a libggml-cpu.a libggml-vulkan.a libggml-base.a; do
-    found="$(find "$TRANSCRIBE_BUILD" -name "$lib" -print -quit)"
-    if [ -n "$found" ]; then
-      cp -f "$found" "$TRANSCRIBE_PREFIX/lib/$lib"
+  # ggml on Windows drops the lib prefix (ggml.a, ggml-cpu.a, ...), while
+  # transcribe keeps libtranscribe.a. Normalize all archives to lib*.a so
+  # the link line below is identical on Unix and UCRT64.
+  for base in transcribe ggml ggml-cpu ggml-vulkan ggml-base; do
+    found="$(find "$TRANSCRIBE_BUILD" \( -name "lib$base.a" -o -name "$base.a" \) -print -quit)"
+    if [ -z "$found" ]; then
+      echo "missing transcribe archive: $base.a" >&2
+      exit 1
     fi
+    cp -f "$found" "$TRANSCRIBE_PREFIX/lib/lib$base.a"
   done
 
   cp "$TRANSCRIBE_PREFIX/include/transcribe.h" "$ENGINE_DIST/include/"
