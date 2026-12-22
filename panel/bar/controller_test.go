@@ -12,6 +12,7 @@ import (
 
 	"steno"
 	"steno/audio"
+	"steno/config"
 	"steno/internal/hotkey"
 	"steno/livecontrol"
 )
@@ -239,8 +240,8 @@ func TestControllerDictationSessionWithFakes(t *testing.T) {
 		t.Fatalf("paste saw clipboard %q", pastedClipboard)
 	}
 	events, shows, hides, clipSets, notifies, _ := ui.snapshot()
-	if shows == 0 || hides < 2 {
-		t.Fatalf("shows=%d hides=%d, want show and hide before paste plus endSession", shows, hides)
+	if shows < 2 || hides < 1 {
+		t.Fatalf("shows=%d hides=%d, want show on start, hide before paste, show at idle", shows, hides)
 	}
 	if len(clipSets) < 2 || clipSets[0] != "hello from fake audio" {
 		t.Fatalf("clipboard sets = %#v, want transcript then restore", clipSets)
@@ -288,6 +289,42 @@ func TestControllerCancelDoesNotPaste(t *testing.T) {
 	_, _, _, clipSets, _, _ := ui.snapshot()
 	if len(clipSets) != 0 {
 		t.Fatalf("cancelled session touched clipboard: %#v", clipSets)
+	}
+}
+
+func TestControllerIdleBarVisibility(t *testing.T) {
+	ui := &fakeUI{}
+	c := newTestController(t, ui, nil)
+
+	// Default config keeps the bar visible at idle.
+	c.syncIdleBarVisibility()
+	_, shows, hides, _, _, _ := ui.snapshot()
+	if shows != 1 || hides != 0 {
+		t.Fatalf("default idle visibility shows=%d hides=%d, want 1/0", shows, hides)
+	}
+
+	cfg, err := config.Load("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.Dictation.HideBarWhenIdle = true
+	if err := config.Save("", cfg); err != nil {
+		t.Fatal(err)
+	}
+	c.syncIdleBarVisibility()
+	_, shows, hides, _, _, _ = ui.snapshot()
+	if shows != 1 || hides != 1 {
+		t.Fatalf("hidden idle visibility shows=%d hides=%d, want 1/1", shows, hides)
+	}
+
+	cfg.Dictation.HideBarWhenIdle = false
+	if err := config.Save("", cfg); err != nil {
+		t.Fatal(err)
+	}
+	c.syncIdleBarVisibility()
+	_, shows, hides, _, _, _ = ui.snapshot()
+	if shows != 2 || hides != 1 {
+		t.Fatalf("restored idle visibility shows=%d hides=%d, want 2/1", shows, hides)
 	}
 }
 

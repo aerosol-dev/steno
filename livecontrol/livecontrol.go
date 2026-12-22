@@ -17,6 +17,7 @@
 //	{"cmd":"toggle"}                               resident decides start/finish
 //	{"cmd":"cancel"}                               discard the recording
 //	{"cmd":"reset-position"}                       return the bar to top center
+//	{"cmd":"refresh-bar"}                          apply show/hide at rest
 //	{"cmd":"quit"}                                 exit the overlay process
 //	{"cmd":"status"}
 //
@@ -185,6 +186,12 @@ func SendResize(h int) error {
 // current monitor and persists that default.
 func SendResetPosition() error {
 	return sendCommand(Cmd{Cmd: "reset-position"})
+}
+
+// SendRefreshBar refreshes the idle visibility policy after a settings
+// change (the resident rereads config).
+func SendRefreshBar() error {
+	return sendCommand(Cmd{Cmd: "refresh-bar"})
 }
 
 // SendQuit exits the overlay process entirely.

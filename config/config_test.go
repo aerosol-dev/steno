@@ -453,3 +453,23 @@ func TestAsrModelDefaultsAutoAndRoundtrips(t *testing.T) {
 		t.Fatalf("missing asr.model = %q, want auto", got.Asr.Model)
 	}
 }
+
+func TestDictationHideBarWhenIdleRoundtrip(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, "config.json")
+	cfg := Defaults()
+	if cfg.Dictation.HideBarWhenIdle {
+		t.Fatal("hide_bar_when_idle must default false")
+	}
+	cfg.Dictation.HideBarWhenIdle = true
+	if err := Save(p, cfg); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Load(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.Dictation.HideBarWhenIdle {
+		t.Fatal("hide_bar_when_idle did not roundtrip")
+	}
+}

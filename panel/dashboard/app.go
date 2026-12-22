@@ -391,6 +391,7 @@ type DictationView struct {
 	LegacyFallback   bool        `json:"legacyFallback"`
 	ActiveModelName  string      `json:"activeModelName"`
 	FlatpakAutostart string      `json:"flatpakAutostart,omitempty"`
+	HideBarWhenIdle  bool        `json:"hideBarWhenIdle"`
 }
 
 // HistoryView is the History settings card (save destination).
@@ -536,6 +537,7 @@ func (a *App) LoadSettings() SettingsView {
 	v.Dictation.Model = selectedModel
 	v.Dictation.Device = cfg.Asr.DictationBackend()
 	v.Dictation.Models = modelCatalogViews()
+	v.Dictation.HideBarWhenIdle = cfg.Dictation.HideBarWhenIdle
 	if resolved, rerr := model.ResolveConfig(cfg); rerr == nil {
 		v.Dictation.ModelPath = resolved.Path
 		v.Dictation.ModelExists = model.Exists(resolved.Path)
@@ -742,6 +744,75 @@ func (a *App) SetCleanupEnabled(enabled bool) string {
 	cfg.Cleanup.Enabled = enabled
 	if err := config.Save("", cfg); err != nil {
 		return err.Error()
+	}
+	return ""
+}
+
+// CleanupOptionsInput persists the auto-saved cleanup style and bullet
+// summary choice without changing provider configuration or credentials.
+type CleanupOptionsInput struct {
+	Style            string `json:"style"`
+	SummarizeBullets bool   `json:"summarizeBullets"`
+}
+
+// SetCleanupOptions saves style and bullet summary immediately.
+func (a *App) SetCleanupOptions(in CleanupOptionsInput) string {
+	cfg, err := config.Load("")
+	if err != nil {
+		return err.Error()
+	}
+	style, serr := config.NormalizeCleanupStyle(in.Style)
+	if serr != nil {
+		return serr.Error()
+	}
+	cfg.Cleanup.Style = style
+	cfg.Cleanup.SummarizeBullets = in.SummarizeBullets
+	if err := config.Save("", cfg); err != nil {
+		return err.Error()
+	}
+	return ""
+}
+
+// SetCleanupProvider switches cleanup.profile to an existing provider
+// without touching its URL, model, headers or stored key.
+func (a *App) SetCleanupProvider(name string) string {
+	name = strings.TrimSpace(name)
+	if name == "" || name == "__add__" {
+		return "Provider name is required"
+	}
+	cfg, err := config.Load("")
+	if err != nil {
+		return err.Error()
+	}
+	profile, ok := cfg.LLMByKey(name)
+	if !ok {
+		return "unknown provider " + name
+	}
+	if cfg.Cleanup.Enabled && (strings.TrimSpace(profile.URL) == "" || strings.TrimSpace(profile.Model) == "") {
+		return "Base URL and model are required to enable cleanup"
+	}
+	cfg.Cleanup.Profile = name
+	if err := config.Save("", cfg); err != nil {
+		return err.Error()
+	}
+	return ""
+}
+
+// SetBarHideWhenIdle persists whether the resident bar hides when idle and
+// asks a running bar to apply it right away.
+func (a *App) SetBarHideWhenIdle(enabled bool) string {
+	cfg, err := config.Load("")
+	if err != nil {
+		return err.Error()
+	}
+	cfg.Dictation.HideBarWhenIdle = enabled
+	if err := config.Save("", cfg); err != nil {
+		return err.Error()
+	}
+	if residentRunning() {
+		if err := livecontrol.SendRefreshBar(); err != nil {
+			return "saved, bar refresh failed: " + err.Error()
+		}
 	}
 	return ""
 }

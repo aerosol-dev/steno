@@ -1,0 +1,189 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"steno/config"
+	"steno/store"
+)
+
+func TestSetCleanupOptionsAndProvider(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	cfg := config.Defaults()
+	cfg.LLM = []config.LLMProfile{
+		{Name: "one", URL: "https://one.example.com/v1", Model: "m1"},
+		{Name: "two", URL: "https://two.example.com/v1", Model: "m2"},
+	}
+	cfg.Cleanup.Profile = "one"
+	if err := config.Save("", cfg); err != nil {
+		t.Fatal(err)
+	}
+	a := &App{}
+	if errStr := a.SetCleanupOptions(CleanupOptionsInput{Style: "super_casual", SummarizeBullets: true}); errStr != "" {
+		t.Fatalf("SetCleanupOptions: %s", errStr)
+	}
+	if errStr := a.SetCleanupOptions(CleanupOptionsInput{Style: "bogus"}); errStr == "" {
+		t.Fatal("invalid style accepted")
+	}
+	if errStr := a.SetCleanupProvider("two"); errStr != "" {
+		t.Fatalf("SetCleanupProvider: %s", errStr)
+	}
+	if errStr := a.SetCleanupProvider("missing"); errStr == "" {
+		t.Fatal("unknown provider accepted")
+	}
+	got, err := config.Load("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Cleanup.Profile != "two" || got.Cleanup.Style != config.CleanupStyleSuperCasual || !got.Cleanup.SummarizeBullets {
+		t.Fatalf("cleanup = %+v", got.Cleanup)
+	}
+	if len(got.LLM) != 2 {
+		t.Fatalf("providers changed: %+v", got.LLM)
+	}
+	// Switching while cleanup is enabled rejects incomplete providers.
+	cfg = got
+	cfg.Cleanup.Enabled = true
+	cfg.LLM = append(cfg.LLM, config.LLMProfile{Name: "incomplete", URL: "https://incomplete.example.com/v1"})
+	if err := config.Save("", cfg); err != nil {
+		t.Fatal(err)
+	}
+	if errStr := a.SetCleanupProvider("incomplete"); errStr == "" {
+		t.Fatal("incomplete provider accepted while cleanup is enabled")
+	}
+}
+
+func TestSetBarHideWhenIdleSavesConfig(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	a := &App{}
+	if errStr := a.SetBarHideWhenIdle(true); errStr != "" {
+		t.Fatalf("SetBarHideWhenIdle: %s", errStr)
+	}
+	cfg, err := config.Load("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.Dictation.HideBarWhenIdle {
+		t.Fatal("hide bar setting not saved")
+	}
+	if !a.LoadSettings().Dictation.HideBarWhenIdle {
+		t.Fatal("load settings missing hide bar setting")
+	}
+}
+
+func TestHomeReportsReadinessAndRecentActivity(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	data := t.TempDir()
+	t.Setenv("XDG_DATA_HOME", data)
+	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	// Create the legacy model file so auto resolves and is installed.
+	legacy := config.Defaults().Asr.ParakeetModelPath
+	if legacy == "" {
+		legacy = "ggml-parakeet-tdt-0.6b-v3-q8_0.bin"
+	}
+	modelPath := legacy
+	if err := os.MkdirAll(filepath.Dir(modelPath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(modelPath, []byte("model"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	a := &App{}
+	st, err := a.openStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	started := time.Date(2026, 12, 21, 12, 0, 0, 0, time.UTC)
+	if _, err := st.SaveDictation(t.Context(), store.DictationInput{
+		StartedAt: started, DurationMS: 1500, Title: "Dictation test",
+		Text: "hello there", RawText: "hello there", Model: "parakeet",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.CreateSession(t.Context(), store.Session{
+		Kind: store.KindMeeting, Title: "Standup", StartedAt: started,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	h := a.Home()
+	if h.Error != "" {
+		t.Fatal(h.Error)
+	}
+	if !h.ModelReady || !strings.Contains(h.ModelName, "Parakeet") {
+		t.Fatalf("model readiness = %v %q", h.ModelReady, h.ModelName)
+	}
+	if h.RecentDictation == nil || h.RecentDictation.Title != "Dictation test" {
+		t.Fatalf("recent dictation = %+v", h.RecentDictation)
+	}
+	if h.RecentMeeting == nil || h.RecentMeeting.Title != "Standup" {
+		t.Fatalf("recent meeting = %+v", h.RecentMeeting)
+	}
+}
+
+func TestUIOverhaulStaticContracts(t *testing.T) {
+	htmlBytes, err := os.ReadFile("frontend/dist/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	html := string(htmlBytes)
+	for _, want := range []string{
+		`id="homeChecklistPanel"`, `id="homeModel"`, `id="homeMic"`, `id="homeRecentDictation"`, `id="homeRecentMeeting"`,
+		`id="historyDetailEmpty"`, `id="meetingDetailEmpty"`,
+		`class="settings-pane active" id="sec-cleanup"`, `data-settings-page="cleanup"`, `data-settings-page="advanced"`,
+		`id="barHideWhenIdle"`, `id="sec-danger"`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Fatalf("index.html missing %q", want)
+		}
+	}
+	for _, gone := range []string{`data-page="agents"`, `Coming soon`, `grid-soon`} {
+		if strings.Contains(html, gone) {
+			t.Fatalf("index.html still has placeholder %q", gone)
+		}
+	}
+	jsBytes, err := os.ReadFile("frontend/dist/main.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	js := string(jsBytes)
+	for _, want := range []string{
+		"showSettingsPane", "refreshHome", "SetCleanupOptions", "SetCleanupProvider", "SetBarHideWhenIdle",
+		"queueDictationSave", "saveMeetings", "saveAdvanced", "saveDanger", "historyDetailEmpty", "meetingDetailEmpty",
+	} {
+		if !strings.Contains(js, want) {
+			t.Fatalf("main.js missing %q", want)
+		}
+	}
+	if strings.Contains(html, `style="`) {
+		t.Fatal("inline style left in dashboard markup")
+	}
+	cssBytes, err := os.ReadFile("frontend/dist/style.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	css := string(cssBytes)
+	for _, want := range []string{":focus-visible", "prefers-reduced-motion", "--font-mono", "tabular-nums", "--r-md", "--accent"} {
+		if !strings.Contains(css, want) {
+			t.Fatalf("style.css missing %q", want)
+		}
+	}
+	for _, gone := range []string{"text-transform: uppercase", "inset 0 1px 0 var(--line-soft)"} {
+		if strings.Contains(css, gone) {
+			t.Fatalf("style.css still has %q", gone)
+		}
+	}
+	for _, want := range []string{"enableArrowNavigation", "prefers-reduced-motion", "aria-live", "details[open]"} {
+		if !strings.Contains(js, want) {
+			t.Fatalf("main.js missing accessibility behavior %q", want)
+		}
+	}
+}

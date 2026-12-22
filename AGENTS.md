@@ -67,6 +67,22 @@ Work tracking rules:
 
 ## Status (2026-12-22)
 
+**Dashboard UI overhaul (`#72` to `#80`).** Dashboard uses flatter hairline
+panels, smaller radii and shared tokens (`panel/dashboard/frontend/dist/style.css`),
+with quieter navigation, compact mono metadata and focus-visible rings.
+Settings is split into focused panes (AI cleanup, Dictation, Dictionary,
+History, Meetings, Advanced with Danger zone inside Advanced), using row
+controls and auto-saved toggles/selects (`SetCleanupOptions`,
+`SetCleanupProvider`, `SetBarHideWhenIdle`). Provider config and stored key
+removal stay explicit. Home is a dictation readiness screen with model,
+microphone and optional AI cleanup state, a first-run checklist and recent
+dictation/meeting links (`Home()` in `panel/dashboard/home.go`). History and
+Meetings use responsive split list/detail layouts. Dictation and meeting
+bars use Ready/Loading/Listening/Processing/Saved/Error states with flat
+state blocks and static idle waves. `dictation.hide_bar_when_idle` defaults
+false, so the resident bar stays visible at rest unless the setting is on.
+The Soon/Agents placeholder is removed.
+
 **Streaming engine + model catalog upgraded.** Parakeet GGUF models now run
 through `transcribe.cpp` (`sys/transcribe`, bundled `libsteno-transcribe`)
 in the ASR worker. Settings > Dictation has a model catalog with Auto
@@ -198,13 +214,13 @@ fallback a drag click can focus the bar, then hands focus back on release.
     lookahead (streaming). Details + failure modes:
     [docs/live-preview.md](docs/live-preview.md).
 - **Dashboard + Settings**: one desktop app - `steno-dashboard`
-  (launcher "steno", `make dashboard`): sidebar modules Home (dictation),
-  History, Meetings, Settings (expands in place to anchor children Cleanup,
-  Dictation, History, Meetings, Advanced, Danger zone), and Soon
-  placeholder Agents. Active History page lists completed dictations
-  newest first with search over title/cleaned/raw, detail with raw versus
-  cleaned toggle only when they differ, copy, two-click delete and Copy
-  last, with pending cloud badge on fallback rows. Completed dictations
+  (launcher "steno", `make dashboard`): sidebar modules Home (dictation
+  readiness and recent activity), History, Meetings, Settings (expands to
+  focused panes AI cleanup, Dictation, Dictionary, History, Meetings,
+  Advanced with Danger zone inside Advanced). History uses a responsive
+  split layout: search and list on the left, reader on the right with raw
+  versus cleaned toggle only when they differ, copy, two-click delete and
+  Copy last, with pending cloud badge on fallback rows. Completed dictations
   save after cleanup and before delivery (`panel/bar/session.go`
   `saveDictationHistory`); empty or cancelled sessions are skipped. History
   modes: `off`, `local` default, `cloud` stub with pending local fallback.
@@ -223,9 +239,12 @@ fallback a drag click can focus the bar, then hands focus back on release.
   runs save, transcription, cleanup and notes. Bar commands use private
   `$XDG_RUNTIME_DIR/steno/meetbar.sock`: `status`, `set-mic-muted`, `stop`,
   `show-dashboard`.
-  Home has a Dictation card: resident status pill, on/off toggle for the
-  resident bar, hotkey keycaps, "Open dictation bar" button. Settings
-  cards: LLM cleanup (toggle saves enabled immediately; style
+  Home shows dictation readiness: resident status pill and on/off toggle,
+  hotkey keycaps, "Open dictation bar" button, model/microphone/AI cleanup
+  state, a first-run checklist when setup is missing, and recent dictation
+  and meeting links. Settings panes use row controls and auto-save
+  toggles/selects with quiet status. AI cleanup (toggle saves enabled
+  immediately, style
   Professional/Natural/Super casual default Professional; Summarize as
   bullets toggle with a visible amber warning box (lossy, dictation only,
   no meeting cleanup); Provider section shows only actual `llm[]` profiles
@@ -372,7 +391,9 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   auto: GPU 1000 / CPU 2000; explicit 500-10000; Danger zone setting with
   info tooltip),
   `meetings.cleanup_enabled`, `meetings.notes_enabled` (both opt-in,
-  reuse Cleanup LLM profile), `delivery.grace_ms`. Removed dead keys: `daemon`,
+  reuse Cleanup LLM profile), `dictation.hide_bar_when_idle` (default false,
+  bar visible at rest, hide when idle option in Settings > Dictation),
+  `delivery.grace_ms`. Removed dead keys: `daemon`,
   `asr.deliver`, `asr.overlay` (old files load fine, dropped on next
   save). `asr.parakeet_model_path` is the legacy `.bin` path and the auto
   fallback when the catalog GGUF is not installed.

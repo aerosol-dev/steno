@@ -28,10 +28,29 @@ const PROVIDER_PRESETS = [
 ];
 
 // ---------------- navigation ----------------
-let anchorPinned = '';
+const SETTINGS_PANE_TITLES = {
+  cleanup: 'AI cleanup',
+  dictation: 'Dictation',
+  dictionary: 'Dictionary',
+  history: 'History',
+  meetings: 'Meetings',
+  advanced: 'Advanced',
+};
+let currentSettingsPane = 'cleanup';
+
+function showSettingsPane(name) {
+  if (!SETTINGS_PANE_TITLES[name]) name = 'cleanup';
+  currentSettingsPane = name;
+  document.querySelectorAll('.settings-pane').forEach((pane) => {
+    pane.classList.toggle('active', pane.dataset.settingsPane === name);
+  });
+  document.querySelectorAll('.nav-child').forEach((b) => {
+    b.classList.toggle('active', b.dataset.settingsPage === name);
+  });
+  $('settingsTitle').textContent = SETTINGS_PANE_TITLES[name];
+}
 
 function showPage(name) {
-  anchorPinned = '';
   document.querySelectorAll('.page').forEach((p) => {
     p.classList.toggle('active', p.id === 'page-' + name);
   });
@@ -41,9 +60,9 @@ function showPage(name) {
   const onSettings = name === 'settings';
   $('settingsChildren').classList.toggle('open', onSettings);
   $('settingsNav').classList.toggle('open', onSettings);
-  if (onSettings) {
-    updateAnchorHighlight();
-  }
+  $('settingsNav').setAttribute('aria-expanded', String(onSettings));
+  if (onSettings) showSettingsPane(currentSettingsPane);
+  if (name === 'home' && typeof refreshHome === 'function') refreshHome();
   if (name === 'meetings' && typeof refreshMeetingState === 'function') {
     refreshMeetingState();
     refreshMeetingsList();
@@ -57,72 +76,59 @@ function showPage(name) {
 document.querySelectorAll('.nav-item[data-page]').forEach((b) => {
   b.addEventListener('click', () => {
     if (b.dataset.page === 'settings' && b.classList.contains('active')) {
-      anchorPinned = '';
-      $('main').scrollTo({ top: 0, behavior: 'smooth' });
+      $('main').scrollTo({
+        top: 0,
+        behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+      });
       return;
     }
     showPage(b.dataset.page);
   });
 });
 
-document.querySelectorAll('.soon-card').forEach((b) => {
-  b.addEventListener('click', () => showPage(b.dataset.jump));
-});
-
-// Settings sub-anchors: click scrolls to the card, scroll highlights it.
 document.querySelectorAll('.nav-child').forEach((b) => {
   b.addEventListener('click', () => {
-    const card = $(b.dataset.anchor);
-    if (!card) return;
-    if (card.tagName === 'DETAILS') card.open = true;
-    anchorPinned = b.dataset.anchor;
-    setActiveAnchor(anchorPinned);
-    card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    currentSettingsPane = b.dataset.settingsPage || 'cleanup';
+    showPage('settings');
   });
 });
 
-function setActiveAnchor(id) {
-  document.querySelectorAll('.nav-child').forEach((b) => {
-    b.classList.toggle('active', b.dataset.anchor === id);
+function enableArrowNavigation(container, selector) {
+  if (!container) return;
+  container.addEventListener('keydown', (e) => {
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
+    const items = [...container.querySelectorAll(selector)].filter((item) => item.offsetParent !== null && !item.disabled);
+    const idx = items.indexOf(document.activeElement);
+    if (idx < 0 || !items.length) return;
+    e.preventDefault();
+    let next = idx;
+    if (e.key === 'ArrowDown') next = (idx + 1) % items.length;
+    else if (e.key === 'ArrowUp') next = (idx - 1 + items.length) % items.length;
+    else if (e.key === 'Home') next = 0;
+    else if (e.key === 'End') next = items.length - 1;
+    items[next].focus();
   });
 }
 
-const anchorIDs = ['sec-cleanup', 'sec-dictation', 'sec-dictionary', 'sec-history', 'sec-meetings', 'sec-advanced', 'sec-danger'];
-function updateAnchorHighlight() {
-  if (!$('page-settings').classList.contains('active')) return;
-  if (anchorPinned) {
-    setActiveAnchor(anchorPinned);
-    return;
-  }
-  const main = $('main');
-  if (main.scrollTop + main.clientHeight >= main.scrollHeight - 2) {
-    setActiveAnchor(anchorIDs[anchorIDs.length - 1]);
-    return;
-  }
-  let current = anchorIDs[0];
-  const mainTop = main.getBoundingClientRect().top;
-  for (const id of anchorIDs) {
-    const el = $(id);
-    if (!el) continue;
-    const rect = el.getBoundingClientRect();
-    if (rect.top - mainTop <= 90) current = id;
-  }
-  setActiveAnchor(current);
-}
-$('main').addEventListener('scroll', updateAnchorHighlight);
-$('main').addEventListener('wheel', () => { anchorPinned = ''; }, { passive: true });
-$('main').addEventListener('touchmove', () => { anchorPinned = ''; }, { passive: true });
-$('main').addEventListener('mousedown', (e) => {
-  if (e.target === $('main')) anchorPinned = '';
-});
-$('main').addEventListener('keydown', (e) => {
-  if (['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', 'Home', 'End', ' '].includes(e.key)) {
-    anchorPinned = '';
-  }
+enableArrowNavigation(document.querySelector('.sidebar nav'), '.nav-item, .nav-child');
+enableArrowNavigation($('historyList'), '.history-item');
+enableArrowNavigation($('meetingList'), '.meeting-item');
+
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  const details = [...document.querySelectorAll('details[open]')].find((d) => d.contains(document.activeElement));
+  if (!details) return;
+  e.preventDefault();
+  details.open = false;
+  const summary = details.querySelector('summary');
+  if (summary) summary.focus();
 });
 
 // ---------------- helpers ----------------
 function setStatus(el, msg, kind) {
+  if (!el) return;
+  if (!el.hasAttribute('role')) el.setAttribute('role', kind === 'err' ? 'alert' : 'status');
+  el.setAttribute('aria-live', kind === 'err' ? 'assertive' : 'polite');
   el.textContent = msg || '';
   el.className = 'status' + (kind ? ' ' + kind : '');
 }
@@ -317,6 +323,114 @@ function renderDictation(st) {
   }
 }
 
+let homeData = null;
+
+function renderHome(h) {
+  homeData = h || {};
+  const modelReady = !!h.modelReady;
+  $('homeModel').textContent = h.modelName || 'Dictation model';
+  const modelState = $('homeModelState');
+  modelState.textContent = modelReady ? 'Installed' : 'Not downloaded';
+  modelState.className = 'readiness-state ' + (modelReady ? 'ok' : 'warn');
+
+  const micReady = !!h.microphoneReady;
+  $('homeMic').textContent = h.microphoneName || 'Default microphone';
+  const micState = $('homeMicState');
+  micState.textContent = micReady ? 'Ready' : 'Unavailable';
+  micState.className = 'readiness-state ' + (micReady ? 'ok' : 'warn');
+
+  const cleanup = !!h.cleanupEnabled;
+  $('homeCleanup').textContent = cleanup ? 'On' : 'Off';
+  const cleanupState = $('homeCleanupState');
+  cleanupState.textContent = cleanup ? 'Enabled' : 'Optional';
+  cleanupState.className = 'readiness-state ' + (cleanup ? 'ok' : '');
+
+  const steps = [];
+  if (!modelReady) {
+    steps.push({ title: 'Install a dictation model', hint: 'Choose or download ' + (h.modelName || 'a model') + ' in Dictation settings.', page: 'dictation', action: 'Open dictation settings' });
+  }
+  if (!micReady) {
+    steps.push({ title: 'Choose a microphone', hint: 'Pick a working input device in Meetings settings.', page: 'meetings', action: 'Open meeting settings' });
+  }
+  if (!h.hotkey) {
+    steps.push({ title: 'Set a hotkey', hint: 'Choose a shortcut to start dictation.', page: 'dictation', action: 'Open dictation settings' });
+  }
+  const checklist = $('homeChecklist');
+  checklist.innerHTML = '';
+  $('homeChecklistPanel').classList.toggle('hidden', !steps.length);
+  steps.forEach((step, idx) => {
+    const row = el('div', 'checklist-item');
+    row.append(el('span', 'checklist-mark', String(idx + 1)));
+    const copy = el('div', 'checklist-copy');
+    copy.append(el('strong', '', step.title), el('span', '', step.hint));
+    const btn = el('button', 'ghost small', step.action);
+    btn.type = 'button';
+    btn.addEventListener('click', () => {
+      currentSettingsPane = step.page;
+      showPage('settings');
+    });
+    row.append(copy, btn);
+    checklist.append(row);
+  });
+
+  const dictBox = $('homeRecentDictation');
+  dictBox.innerHTML = '';
+  const recent = h.recentDictation;
+  if (recent) {
+    const btn = el('button', 'recent-entry');
+    btn.type = 'button';
+    btn.append(el('span', 'recent-title', recent.title || 'Dictation'));
+    btn.append(el('span', 'recent-snippet', recent.text || '(empty)'));
+    btn.append(el('span', 'recent-meta', [fmtMeetingDate(recent.startedAt), fmtMeetingDuration(recent.durationMs)].filter(Boolean).join(', ')));
+    btn.addEventListener('click', async () => {
+      showPage('history');
+      await refreshHistory();
+      await selectHistory(recent.id, false);
+    });
+    dictBox.append(btn);
+  } else {
+    dictBox.append(el('p', 'recent-empty', 'No dictations yet.'));
+  }
+
+  const meetBox = $('homeRecentMeeting');
+  meetBox.innerHTML = '';
+  const meeting = h.recentMeeting;
+  if (meeting) {
+    const btn = el('button', 'recent-entry');
+    btn.type = 'button';
+    btn.append(el('span', 'recent-title', meeting.title || '(untitled meeting)'));
+    btn.append(el('span', 'recent-meta', [
+      fmtMeetingDate(meeting.startedAt),
+      fmtMeetingDuration(meeting.durationMs),
+      meetingStatusLabel(meeting.status),
+    ].filter(Boolean).join(', ')));
+    btn.addEventListener('click', async () => {
+      showPage('meetings');
+      await refreshMeetingsList();
+      await selectMeeting(meeting.id, false);
+    });
+    meetBox.append(btn);
+  } else {
+    meetBox.append(el('p', 'recent-empty', 'No meetings yet.'));
+  }
+}
+
+async function refreshHome() {
+  try {
+    const h = await window.go.main.App.Home();
+    if (h && h.error) {
+      setStatus($('dictStatus'), h.error, 'err');
+      return;
+    }
+    renderHome(h || {});
+  } catch (e) {
+    // Home stays usable with the state already rendered.
+  }
+}
+
+$('homeHistoryOpen').addEventListener('click', () => showPage('history'));
+$('homeMeetingsOpen').addEventListener('click', () => showPage('meetings'));
+
 async function refreshState() {
   try {
     const st = await window.go.main.App.State();
@@ -367,16 +481,16 @@ $('openBar').addEventListener('click', async () => {
 });
 
 // ---------------- settings controls ----------------
-const dictModelSelect = makeSelect($('dictModelSelect'), () => updateModelStatus());
-const historyModeSelect = makeSelect($('historyModeSelect'));
-const cleanupStyleSelect = makeSelect($('cleanupStyleSelect'));
+const dictModelSelect = makeSelect($('dictModelSelect'), () => { updateModelStatus(); queueDictationSave(); });
+const historyModeSelect = makeSelect($('historyModeSelect'), () => saveHistorySettings());
+const cleanupStyleSelect = makeSelect($('cleanupStyleSelect'), () => queueCleanupOptionsSave());
 const providerSelect = makeSelect($('providerSelect'), (v) => onProviderPicked(v));
 const providerPresetSelect = makeSelect($('providerPresetSelect'), (v) => onProviderPresetPicked(v));
 providerPresetSelect.setOptions(PROVIDER_PRESETS.map((p) => ({ value: p.id, label: p.label })), 'custom');
-const dictationDeviceSelect = makeSelect($('dictationDeviceSelect'));
-const microphoneSelect = makeSelect($('microphoneSelect'));
-const meetingsDeviceSelect = makeSelect($('meetingsDeviceSelect'));
-const systemAudioSelect = makeSelect($('systemAudioSelect'));
+const dictationDeviceSelect = makeSelect($('dictationDeviceSelect'), () => queueDictationSave());
+const microphoneSelect = makeSelect($('microphoneSelect'), () => queueMeetingsSave());
+const meetingsDeviceSelect = makeSelect($('meetingsDeviceSelect'), () => queueMeetingsSave());
+const systemAudioSelect = makeSelect($('systemAudioSelect'), () => queueMeetingsSave());
 const asrModeSelectRoot = $('asrModeSelect');
 // ASR mode is a stub control: Local works, Cloud shows as coming soon.
 const asrModeSelect = makeSelect(asrModeSelectRoot, (v) => {
@@ -591,11 +705,32 @@ function loadProviderForm(name) {
   updateProviderSummary();
 }
 
+async function saveCleanupProviderSelection(name) {
+  setStatus($('cleanupStatus'), 'saving...');
+  try {
+    const err = await window.go.main.App.SetCleanupProvider(name);
+    if (err) {
+      setStatus($('cleanupStatus'), err, 'err');
+      if (view && view.cleanup) {
+        providerSelect.setValue(view.cleanup.provider || '');
+        loadProviderForm(view.cleanup.provider || '');
+      }
+      return;
+    }
+    if (view && view.cleanup) view.cleanup.provider = name;
+    setStatus($('cleanupStatus'), 'saved', 'ok');
+  } catch (e) {
+    setStatus($('cleanupStatus'), 'save failed: ' + e, 'err');
+  }
+}
+
 function onProviderPicked(v) {
   loadProviderForm(v);
   if (v === '__add__') {
     setProviderEditor(true);
     $('providerName').focus();
+  } else if (v) {
+    saveCleanupProviderSelection(v);
   }
 }
 
@@ -761,6 +896,9 @@ async function loadSettings() {
     $('asrDictation').textContent = v.advanced.asrDictation || '';
     $('asrMeetings').textContent = v.advanced.asrMeetings || '';
 
+    // bar visibility
+    $('barHideWhenIdle').checked = !!v.dictation.hideBarWhenIdle;
+
     // danger
     $('graceMs').value = v.danger.graceMs;
     $('vadSensitivity').value = v.danger.vadSensitivity;
@@ -902,6 +1040,7 @@ async function saveCleanup(clearKey) {
       $('apikey').value = '';
       await loadSettings();
       setStatus($('cleanupStatus'), 'saved', 'ok');
+      refreshHome();
     }
   } catch (e) {
     setStatus($('cleanupStatus'), 'save failed: ' + e, 'err');
@@ -988,14 +1127,22 @@ async function downloadModel() {
   const btn = $('downloadModel');
   btn.disabled = true;
   setStatus($('downloadStatus'), 'starting download...');
+  const chosenLang = $('language').value.trim();
+  const chosenModel = dictModelSelect.getValue();
+  const chosenDevice = dictationDeviceSelect.getValue();
   try {
-    const err = await window.go.main.App.DownloadModel(dictModelSelect.getValue(), $('language').value.trim());
+    const err = await window.go.main.App.DownloadModel(chosenModel, chosenLang);
     if (err) {
       setStatus($('downloadStatus'), err, 'err');
     } else {
-      setStatus($('downloadStatus'), 'downloaded', 'ok');
       await loadSettings();
-      await refreshState();
+      $('language').value = chosenLang;
+      dictModelSelect.setValue(chosenModel);
+      dictationDeviceSelect.setValue(chosenDevice);
+      updateModelStatus(true);
+      await saveDictation();
+      await refreshHome();
+      setStatus($('downloadStatus'), 'downloaded', 'ok');
     }
   } catch (e) {
     setStatus($('downloadStatus'), 'download failed: ' + e, 'err');
@@ -1015,6 +1162,7 @@ async function deleteModel() {
     } else {
       await loadSettings();
       await refreshState();
+      await refreshHome();
     }
   } catch (e) {
     setStatus($('modelStatus'), 'delete failed: ' + e, 'err');
@@ -1032,9 +1180,15 @@ async function copyText(text, statusEl) {
   }
 }
 
+let dictationSaveTimer = null;
+function queueDictationSave() {
+  if (!view) return;
+  if (dictationSaveTimer) clearTimeout(dictationSaveTimer);
+  dictationSaveTimer = setTimeout(saveDictation, 220);
+}
+
 async function saveDictation() {
-  const btn = $('saveDictation');
-  btn.disabled = true;
+  if (!view) return;
   setStatus($('dictationStatus'), 'saving...');
   try {
     const err = await window.go.main.App.SaveDictation({
@@ -1046,11 +1200,10 @@ async function saveDictation() {
       setStatus($('dictationStatus'), err, 'err');
     } else {
       setStatus($('dictationStatus'), 'saved', 'ok');
+      refreshHome();
     }
   } catch (e) {
     setStatus($('dictationStatus'), 'save failed: ' + e, 'err');
-  } finally {
-    btn.disabled = false;
   }
 }
 
@@ -1073,30 +1226,59 @@ async function applyHotkey() {
   }
 }
 
+let cleanupOptionsTimer = null;
+function queueCleanupOptionsSave() {
+  if (!view) return;
+  if (cleanupOptionsTimer) clearTimeout(cleanupOptionsTimer);
+  cleanupOptionsTimer = setTimeout(saveCleanupOptions, 180);
+}
+
+async function saveCleanupOptions() {
+  setStatus($('cleanupStatus'), 'saving...');
+  try {
+    const err = await window.go.main.App.SetCleanupOptions({
+      style: cleanupStyleSelect.getValue(),
+      summarizeBullets: $('summarizeBullets').checked,
+    });
+    if (err) {
+      setStatus($('cleanupStatus'), err, 'err');
+      return;
+    }
+    if (view && view.cleanup) {
+      view.cleanup.style = cleanupStyleSelect.getValue();
+      view.cleanup.summarizeBullets = $('summarizeBullets').checked;
+    }
+    setStatus($('cleanupStatus'), 'saved', 'ok');
+  } catch (e) {
+    setStatus($('cleanupStatus'), 'save failed: ' + e, 'err');
+  }
+}
+
 async function saveHistorySettings() {
-  const btn = $('saveHistory');
-  btn.disabled = true;
+  if (!view) return;
   setStatus($('historySettingsStatus'), 'saving...');
   try {
-    const err = await window.go.main.App.SaveHistory({
-      mode: historyModeSelect.getValue(),
-    });
+    const mode = historyModeSelect.getValue();
+    const err = await window.go.main.App.SaveHistory({ mode });
     if (err) {
       setStatus($('historySettingsStatus'), err, 'err');
     } else {
-      await loadSettings();
+      if (view && view.history) view.history.mode = mode;
       setStatus($('historySettingsStatus'), 'saved', 'ok');
     }
   } catch (e) {
     setStatus($('historySettingsStatus'), 'save failed: ' + e, 'err');
-  } finally {
-    btn.disabled = false;
   }
 }
 
+let meetingsSaveTimer = null;
+function queueMeetingsSave() {
+  if (!view) return;
+  if (meetingsSaveTimer) clearTimeout(meetingsSaveTimer);
+  meetingsSaveTimer = setTimeout(saveMeetings, 180);
+}
+
 async function saveMeetings() {
-  const btn = $('saveMeetings');
-  btn.disabled = true;
   setStatus($('meetingsStatus'), 'saving...');
   try {
     const err = await window.go.main.App.SaveMeetings({
@@ -1111,19 +1293,22 @@ async function saveMeetings() {
     if (err) {
       setStatus($('meetingsStatus'), err, 'err');
     } else {
-      await loadSettings();
       setStatus($('meetingsStatus'), 'saved', 'ok');
+      refreshHome();
     }
   } catch (e) {
     setStatus($('meetingsStatus'), 'save failed: ' + e, 'err');
-  } finally {
-    btn.disabled = false;
   }
 }
 
+let advancedSaveTimer = null;
+function queueAdvancedSave() {
+  if (!view) return;
+  if (advancedSaveTimer) clearTimeout(advancedSaveTimer);
+  advancedSaveTimer = setTimeout(saveAdvanced, 220);
+}
+
 async function saveAdvanced() {
-  const btn = $('saveAdvanced');
-  btn.disabled = true;
   setStatus($('advancedStatus'), 'saving...');
   try {
     const err = await window.go.main.App.SaveAdvanced({
@@ -1134,14 +1319,17 @@ async function saveAdvanced() {
     setStatus($('advancedStatus'), err ? err : 'saved', err ? 'err' : 'ok');
   } catch (e) {
     setStatus($('advancedStatus'), 'save failed: ' + e, 'err');
-  } finally {
-    btn.disabled = false;
   }
 }
 
+let dangerSaveTimer = null;
+function queueDangerSave() {
+  if (!view) return;
+  if (dangerSaveTimer) clearTimeout(dangerSaveTimer);
+  dangerSaveTimer = setTimeout(saveDanger, 220);
+}
+
 async function saveDanger() {
-  const btn = $('saveDanger');
-  btn.disabled = true;
   setStatus($('dangerStatus'), 'saving...');
   try {
     const err = await window.go.main.App.SaveDanger({
@@ -1152,8 +1340,6 @@ async function saveDanger() {
     setStatus($('dangerStatus'), err ? err : 'saved', err ? 'err' : 'ok');
   } catch (e) {
     setStatus($('dangerStatus'), 'save failed: ' + e, 'err');
-  } finally {
-    btn.disabled = false;
   }
 }
 
@@ -1170,6 +1356,7 @@ $('enabled').addEventListener('change', async (e) => {
     }
     if (view && view.cleanup) view.cleanup.enabled = want;
     setStatus($('cleanupStatus'), want ? 'enabled' : 'disabled', 'ok');
+    refreshHome();
   } catch (err) {
     e.target.checked = !want;
     setStatus($('cleanupStatus'), 'toggle failed: ' + err, 'err');
@@ -1193,23 +1380,55 @@ $('saveCleanup').addEventListener('click', () => saveCleanup(false));
 $('clearKey').addEventListener('click', () => saveCleanup(true));
 $('fetchModels').addEventListener('click', fetchModels);
 $('test').addEventListener('click', testCleanup);
-$('saveDictation').addEventListener('click', saveDictation);
-$('saveHistory').addEventListener('click', saveHistorySettings);
-$('saveMeetings').addEventListener('click', saveMeetings);
+$('summarizeBullets').addEventListener('change', queueCleanupOptionsSave);
 $('downloadModel').addEventListener('click', downloadModel);
 $('deleteModel').addEventListener('click', deleteModel);
 $('copyAutostart').addEventListener('click', () => copyText($('flatpakAutostart').textContent, $('flatpakHotkeyStatus')));
 $('applyHotkey').addEventListener('click', applyHotkey);
-$('saveAdvanced').addEventListener('click', saveAdvanced);
-$('saveDanger').addEventListener('click', saveDanger);
+$('language').addEventListener('change', queueDictationSave);
+$('barHideWhenIdle').addEventListener('change', async (e) => {
+  const want = e.target.checked;
+  e.target.disabled = true;
+  setStatus($('dictationStatus'), 'saving...');
+  try {
+    const err = await window.go.main.App.SetBarHideWhenIdle(want);
+    if (err) {
+      if (!err.startsWith('saved,')) e.target.checked = !want;
+      setStatus($('dictationStatus'), err, 'err');
+    } else {
+      if (view && view.dictation) view.dictation.hideBarWhenIdle = want;
+      setStatus($('dictationStatus'), 'saved', 'ok');
+    }
+  } catch (err) {
+    e.target.checked = !want;
+    setStatus($('dictationStatus'), 'save failed: ' + err, 'err');
+  } finally {
+    e.target.disabled = false;
+  }
+});
+['micMutedByDefault', 'meetingAutoDetect', 'meetingCleanupEnabled', 'meetingNotesEnabled'].forEach((id) => {
+  $(id).addEventListener('change', queueMeetingsSave);
+});
+['engineCommand', 'whisperModelPath'].forEach((id) => $(id).addEventListener('change', queueAdvancedSave));
+$('debug').addEventListener('change', queueAdvancedSave);
+['graceMs', 'vadSensitivity', 'livePreviewMs'].forEach((id) => $(id).addEventListener('change', queueDangerSave));
 $('resetGrace').addEventListener('click', () => {
-  if (view) $('graceMs').value = view.danger.defaultGraceMs;
+  if (view) {
+    $('graceMs').value = view.danger.defaultGraceMs;
+    saveDanger();
+  }
 });
 $('resetVad').addEventListener('click', () => {
-  if (view) $('vadSensitivity').value = view.danger.defaultVadSensitivity;
+  if (view) {
+    $('vadSensitivity').value = view.danger.defaultVadSensitivity;
+    saveDanger();
+  }
 });
 $('resetLivePreview').addEventListener('click', () => {
-  if (view) $('livePreviewMs').value = view.danger.defaultLivePreviewMs || '';
+  if (view) {
+    $('livePreviewMs').value = view.danger.defaultLivePreviewMs || '';
+    saveDanger();
+  }
 });
 
 // ---------------- history ----------------
@@ -1290,6 +1509,7 @@ function renderHistoryDetail() {
   const detail = selectedHistoryDetail;
   if (!detail) return;
   $('historyDetailCard').classList.remove('hidden');
+  $('historyDetailEmpty').classList.add('hidden');
   $('historyDetailTitle').textContent = detail.title || 'Dictation';
   $('historyDetailMeta').textContent = [
     fmtMeetingDate(detail.startedAt),
@@ -1323,7 +1543,6 @@ async function selectHistory(id, reveal) {
     historyShowingRaw = false;
     renderHistoryDetail();
     setStatus($('historyDetailStatus'), '');
-    if (reveal) $('historyDetailCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
   } catch (e) {
     setStatus($('historyStatus'), 'open dictation failed: ' + e, 'err');
   }
@@ -1371,7 +1590,9 @@ async function deleteHistory() {
     selectedHistoryID = '';
     selectedHistoryDetail = null;
     $('historyDetailCard').classList.add('hidden');
+    $('historyDetailEmpty').classList.remove('hidden');
     await refreshHistory();
+    refreshHome();
     setStatus($('historyStatus'), 'dictation deleted', 'ok');
   } catch (e) {
     setStatus($('historyDetailStatus'), 'delete failed: ' + e, 'err');
@@ -1856,9 +2077,6 @@ async function selectMeeting(id, reveal) {
       return;
     }
     renderMeetingDetail(res.detail);
-    if (reveal) {
-      $('meetingDetailCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
   } catch (e) {
     setStatus($('meetingStatus'), 'open meeting failed: ' + e, 'err');
   }
@@ -1985,6 +2203,7 @@ function renderMeetingDetail(detail) {
   if (!detail) return;
   selectedMeetingID = detail.id;
   $('meetingDetailCard').classList.remove('hidden');
+  $('meetingDetailEmpty').classList.add('hidden');
   $('meetingDetailTitle').textContent = detail.title || '(untitled meeting)';
   const metaParts = [
     fmtMeetingDate(detail.startedAt),
@@ -2140,7 +2359,9 @@ async function deleteMeeting() {
     }
     selectedMeetingID = '';
     $('meetingDetailCard').classList.add('hidden');
+    $('meetingDetailEmpty').classList.remove('hidden');
     await refreshMeetingsList();
+    refreshHome();
     setStatus($('meetingStatus'), 'meeting deleted', 'ok');
   } catch (e) {
     setStatus($('meetingStatus'), 'delete failed: ' + e, 'err');
@@ -2189,6 +2410,7 @@ if (window.runtime && window.runtime.EventsOn) {
   });
   window.runtime.EventsOn('meeting-saved', async (res) => {
     await applyMeetingStopResult(res || {});
+    refreshHome();
   });
   window.runtime.EventsOn('meeting-prompt', (p) => {
     applyMeetingPrompt(p && p.prompt);
@@ -2223,7 +2445,11 @@ $('meetingExportText').addEventListener('click', () => exportMeeting('text'));
 // ---------------- boot ----------------
 loadSettings();
 refreshState();
+refreshHome();
 refreshMeetingState();
 refreshMeetingsList();
 refreshMeetingPrompt();
 setInterval(refreshState, 2000);
+setInterval(() => {
+  if ($('page-home').classList.contains('active')) refreshHome();
+}, 10000);

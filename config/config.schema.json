@@ -42,6 +42,7 @@
       "description": "Personal dictionary terms and optional misheard variants."
     },
     "cleanup": { "$ref": "#/$defs/CleanupConfig" },
+    "dictation": { "$ref": "#/$defs/DictationConfig" },
     "engine": { "$ref": "#/$defs/EngineConfig" },
     "asr": { "$ref": "#/$defs/AsrConfig" },
     "meetings": { "$ref": "#/$defs/MeetingsConfig" },
@@ -80,6 +81,13 @@
         "profile": { "type": "string", "description": "Selected llm[] profile name. Empty until configured." },
         "style": { "type": "string", "enum": ["professional", "natural", "super_casual"], "default": "professional" },
         "summarize_bullets": { "type": "boolean", "default": false }
+      }
+    },
+    "DictationConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "hide_bar_when_idle": { "type": "boolean", "default": false }
       }
     },
     "EngineConfig": {

@@ -18,6 +18,9 @@
       overflow: hidden;
     }
     #bar.recording { background: #101412; }
+    #bar.finishing, #bar.cleaning { background: #101112; }
+    #bar.done { background: #0e1211; }
+    #bar.error { background: #161113; }
     .toprow {
       display: flex; align-items: center; gap: 11px;
       height: 52px; min-height: 52px;
@@ -44,30 +47,26 @@
     }
     .dot::after {
       content: ''; position: absolute; inset: 1px; border-radius: 50%;
-      background: #bfc7d1;
+      background: #a6aeb8; opacity: 0.72;
     }
-    .loading .dot::after {
-      background: #d8a04c;
-      animation: pulse 1.8s ease-in-out infinite;
-    }
-    .recording .dot::after,
+    .loading .dot::after,
     .finishing .dot::after,
-    .cleaning .dot::after {
-      background: #4edea3;
-      animation: pulse 1.8s ease-in-out infinite;
-    }
-    .done .dot::after { background: #4edea3; }
-    .error .dot::after { background: #e5484d; }
-    @keyframes pulse {
-      0%, 100% { opacity: 0.55; }
-      50% { opacity: 1; }
-    }
+    .cleaning .dot::after { background: #e2b45f; opacity: 0.85; }
+    .recording .dot::after { background: #4edea3; opacity: 1; }
+    .done .dot::after { background: #4edea3; opacity: 1; }
+    .error .dot::after { background: #e5484d; opacity: 1; }
     .phase {
-      font-size: 10px; font-weight: 600; letter-spacing: 0.02em;
-      color: rgba(190, 199, 210, 0.55);
+      font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+      font-size: 10.5px; font-weight: 600; letter-spacing: 0.01em;
+      color: rgba(190, 199, 210, 0.62);
+      background: rgba(255, 255, 255, 0.045);
+      padding: 2px 6px; border-radius: 4px;
       white-space: nowrap;
     }
-    .phase.rec { color: #4edea3; }
+    .phase.rec { color: #7ce8b5; background: rgba(78, 222, 163, 0.12); }
+    .phase.proc { color: #e2c184; background: rgba(226, 180, 95, 0.11); }
+    .phase.saved { color: #4edea3; background: rgba(78, 222, 163, 0.12); }
+    .phase.err { color: #ff8b8f; background: rgba(229, 72, 77, 0.13); }
     .spacer { flex: 1 1 auto; }
     .wave {
       display: flex; align-items: center; gap: 3px;
@@ -78,7 +77,8 @@
       background: #4edea3; opacity: 0.28;
     }
     .timer {
-      font-size: 11px; color: rgba(190, 199, 210, 0.55);
+      font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+      font-size: 11px; color: rgba(190, 199, 210, 0.58);
       font-variant-numeric: tabular-nums; white-space: nowrap;
     }
     button.quit {
@@ -121,7 +121,7 @@
     <div class="toprow">
       <div class="grip" id="grip" title="Drag"><i></i><i></i><i></i><i></i><i></i><i></i></div>
       <span class="dot"></span>
-      <span class="phase" id="phase">STENO</span>
+      <span class="phase" id="phase">Ready</span>
       <span class="spacer"></span>
       <div class="wave" id="wave">
         <span></span><span></span><span></span><span></span>
@@ -150,9 +150,9 @@
     const BAR_WIDTH = 460;
 
     const labels = {
-      idle: 'STENO', loading: 'LOADING', recording: 'STENO',
-      finishing: 'FINISHING', cleaning: 'CLEANING UP',
-      done: 'DELIVERED', error: 'ERROR'
+      idle: 'Ready', loading: 'Loading', recording: 'Listening',
+      finishing: 'Processing', cleaning: 'Processing',
+      done: 'Saved', error: 'Error'
     };
 
     let phase = 'idle';
@@ -216,7 +216,11 @@
       const state = error ? 'error' : phase;
       bar.className = 'bar ' + state;
       phaseEl.textContent = labels[state] || state;
-      phaseEl.classList.toggle('rec', state === 'recording' || state === 'finishing' || state === 'cleaning');
+      phaseEl.className = 'phase' +
+        ((state === 'recording') ? ' rec' :
+          (state === 'loading' || state === 'finishing' || state === 'cleaning') ? ' proc' :
+            (state === 'done') ? ' saved' :
+              (state === 'error') ? ' err' : '');
       elapsedEl.textContent = formatTime(elapsed);
 
       const hasText = (hasParts ? (committedText.trim() || tentativeText.trim()) : text.trim()).length > 0;
@@ -300,12 +304,12 @@
           target = 0.06;
           barHeight[i] += (target - barHeight[i]) * 0.08;
         } else {
-          target = 0.12 + 0.06 * Math.sin(nowMs / 500 + i);
+          target = 0.05;
           barHeight[i] += (target - barHeight[i]) * 0.08;
         }
         const h = Math.max(3, barHeight[i] * 22);
         waveBars[i].style.height = h.toFixed(1) + 'px';
-        waveBars[i].style.opacity = recording ? (0.35 + barHeight[i] * 0.65).toFixed(2) : '0.28';
+        waveBars[i].style.opacity = recording ? (0.35 + barHeight[i] * 0.65).toFixed(2) : '0.22';
       }
     }
 

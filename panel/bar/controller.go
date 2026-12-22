@@ -201,6 +201,35 @@ func (c *Controller) Start() {
 		_ = stop
 		select {}
 	}()
+	// Apply the idle visibility policy once the UI loop is running. The
+	// default keeps the bar visible while the resident is up.
+	go func() {
+		time.Sleep(120 * time.Millisecond)
+		c.syncIdleBarVisibility()
+	}()
+}
+
+func barHideWhenIdle() bool {
+	cfg, err := config.Load("")
+	return err == nil && cfg.Dictation.HideBarWhenIdle
+}
+
+func (c *Controller) syncIdleBarVisibility() {
+	if c.ui == nil {
+		return
+	}
+	c.mu.Lock()
+	busy := c.busy
+	c.mu.Unlock()
+	if busy {
+		return
+	}
+	if barHideWhenIdle() {
+		Logf("idle bar hidden by setting")
+		c.ui.Hide()
+		return
+	}
+	c.ui.Show()
 }
 
 func (c *Controller) defaultBuildEngine() (steno.Engine, error) {
@@ -294,6 +323,9 @@ func (c *Controller) HandleCommand(cmd livecontrol.Cmd) map[string]any {
 		return nil
 	case "reset-position":
 		c.ui.ResetBarPosition()
+		return nil
+	case "refresh-bar":
+		go c.syncIdleBarVisibility()
 		return nil
 	case "status":
 		c.mu.Lock()

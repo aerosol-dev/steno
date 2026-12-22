@@ -93,7 +93,7 @@ static guint g_tick_id = 0;
 static gint64 g_phase_started = 0;
 
 static const char *PHASE_LABELS[] = {
-    "STENO", "LOADING", "STENO", "FINISHING", "CLEANING UP", "DELIVERED", "ERROR",
+    "Ready", "Loading", "Listening", "Processing", "Processing", "Saved", "Error",
 };
 
 static void update_placeholder(void);
@@ -339,8 +339,18 @@ static void set_phase_state(int ph) {
     g_phase = ph;
     g_phase_started = g_get_monotonic_time();
     if (g_phase_label) gtk_label_set_text(GTK_LABEL(g_phase_label), PHASE_LABELS[ph]);
-    if (g_phase_label) css_add_class(g_phase_label, "rec", ph == PHASE_RECORDING || ph == PHASE_FINISHING || ph == PHASE_CLEANING);
-    if (g_root) css_add_class(g_root, "recording", ph == PHASE_RECORDING);
+    if (g_phase_label) {
+        css_add_class(g_phase_label, "rec", ph == PHASE_RECORDING);
+        css_add_class(g_phase_label, "proc", ph == PHASE_LOADING || ph == PHASE_FINISHING || ph == PHASE_CLEANING);
+        css_add_class(g_phase_label, "saved", ph == PHASE_DONE);
+        css_add_class(g_phase_label, "err", ph == PHASE_ERROR);
+    }
+    if (g_root) {
+        css_add_class(g_root, "recording", ph == PHASE_RECORDING);
+        css_add_class(g_root, "processing", ph == PHASE_LOADING || ph == PHASE_FINISHING || ph == PHASE_CLEANING);
+        css_add_class(g_root, "saved", ph == PHASE_DONE);
+        css_add_class(g_root, "error", ph == PHASE_ERROR);
+    }
     update_placeholder();
     if (g_wave) gtk_widget_queue_draw(g_wave);
     if (g_dot) gtk_widget_queue_draw(g_dot);
@@ -608,31 +618,26 @@ static gboolean dot_draw_cb(GtkWidget *widget, cairo_t *cr, gpointer data) {
     int w = gtk_widget_get_allocated_width(widget);
     int h = gtk_widget_get_allocated_height(widget);
     double cx = w / 2.0, cy = h / 2.0, r = 4.0;
-    double alpha = 1.0;
-    double color[3] = {0.75, 0.78, 0.82}; /* dim */
-    gint64 now = g_get_monotonic_time();
-    double pulse = 0.5 + 0.5 * sin((now - g_phase_started) / 300000.0);
+    double alpha = 0.9;
+    double color[3] = {0.65, 0.68, 0.72}; /* idle */
     switch (g_phase) {
     case PHASE_LOADING:
-        color[0] = 0.847; color[1] = 0.627; color[2] = 0.298;
-        alpha = 0.55 + 0.45 * pulse;
-        break;
-    case PHASE_RECORDING:
-        color[0] = 0.306; color[1] = 0.871; color[2] = 0.639;
-        alpha = 0.55 + 0.45 * pulse;
-        break;
     case PHASE_FINISHING:
     case PHASE_CLEANING:
-        color[0] = 0.306; color[1] = 0.871; color[2] = 0.639;
-        alpha = 0.55 + 0.45 * pulse;
+        color[0] = 0.886; color[1] = 0.706; color[2] = 0.373;
+        alpha = 0.85;
         break;
+    case PHASE_RECORDING:
     case PHASE_DONE:
         color[0] = 0.306; color[1] = 0.871; color[2] = 0.639;
+        alpha = 1.0;
         break;
     case PHASE_ERROR:
         color[0] = 0.898; color[1] = 0.282; color[2] = 0.302;
+        alpha = 1.0;
         break;
     default:
+        alpha = 0.72;
         break;
     }
     cairo_set_source_rgba(cr, color[0], color[1], color[2], alpha);
@@ -647,6 +652,12 @@ static gboolean wave_draw_cb(GtkWidget *widget, cairo_t *cr, gpointer data) {
     int h = gtk_widget_get_allocated_height(widget);
     (void)w;
     double bw = 4.0, gap = 3.0;
+    double wr = 0.306, wg = 0.871, wb = 0.639;
+    if (g_phase == PHASE_LOADING || g_phase == PHASE_FINISHING || g_phase == PHASE_CLEANING) {
+        wr = 0.886; wg = 0.706; wb = 0.373;
+    } else if (g_phase == PHASE_ERROR) {
+        wr = 0.898; wg = 0.282; wb = 0.302;
+    }
     for (int i = 0; i < 8; i++) {
         double bh = g_bars[i] * (h - 4.0);
         if (bh < 3.0) bh = 3.0;
@@ -654,8 +665,8 @@ static gboolean wave_draw_cb(GtkWidget *widget, cairo_t *cr, gpointer data) {
         double y = (h - bh) / 2.0;
         double alpha;
         if (g_phase == PHASE_RECORDING) alpha = 0.35 + g_bars[i] * 0.65;
-        else alpha = 0.28;
-        cairo_set_source_rgba(cr, 0.306, 0.871, 0.639, alpha);
+        else alpha = 0.22;
+        cairo_set_source_rgba(cr, wr, wg, wb, alpha);
         cairo_rectangle(cr, x, y, bw, bh);
         cairo_fill(cr);
     }
@@ -674,11 +685,11 @@ static gboolean tick_cb(gpointer data) {
             if (target > 1.0) target = 1.0;
             g_targets[i] = target;
             g_bars[i] += (g_targets[i] - g_bars[i]) * 0.35;
-        } else if (g_phase == PHASE_FINISHING || g_phase == PHASE_CLEANING) {
+        } else if (g_phase == PHASE_FINISHING || g_phase == PHASE_CLEANING || g_phase == PHASE_LOADING) {
             g_targets[i] = 0.06;
             g_bars[i] += (g_targets[i] - g_bars[i]) * 0.08;
         } else {
-            g_targets[i] = 0.12 + 0.06 * sin(now / 500000.0 + i);
+            g_targets[i] = 0.05;
             g_bars[i] += (g_targets[i] - g_bars[i]) * 0.08;
         }
     }
@@ -888,12 +899,17 @@ static void add_css(void) {
     const char *style =
         "* { outline-style: none; outline-width: 0; outline-color: transparent; }\n"
         "window { background-color: #0d0f13; color: #e8e9ee; font-family: Inter, system-ui, sans-serif; }\n"
-        ".bar { background-color: #0d0f13; border: 1px solid rgba(255,255,255,0.09); border-radius: 14px; }\n"
-        ".bar.recording { background-color: #101412; border-color: rgba(78,222,163,0.40); }\n"
+        ".bar { background-color: #0d0f13; border: 1px solid rgba(255,255,255,0.09); border-radius: 8px; }\n"
+        ".bar.recording { background-color: #101412; border-color: rgba(78,222,163,0.34); }\n"
+        ".bar.saved { border-color: rgba(78,222,163,0.28); }\n"
+        ".bar.error { background-color: #161113; border-color: rgba(229,72,77,0.30); }\n"
         ".toprow { min-height: 52px; padding: 0 10px 0 14px; }\n"
-        ".phase { font-size: 10px; font-weight: 600; color: rgba(190,199,210,0.55); }\n"
-        ".phase.rec { color: #4edea3; }\n"
-        ".timer { font-size: 11px; color: rgba(190,199,210,0.55); }\n"
+        ".phase { font-family: monospace; font-size: 10.5px; font-weight: 600; color: rgba(190,199,210,0.62); background-color: rgba(255,255,255,0.045); padding: 2px 6px; border-radius: 4px; }\n"
+        ".phase.rec { color: #7ce8b5; background-color: rgba(78,222,163,0.12); }\n"
+        ".phase.proc { color: #e2c184; background-color: rgba(226,180,95,0.11); }\n"
+        ".phase.saved { color: #4edea3; background-color: rgba(78,222,163,0.12); }\n"
+        ".phase.err { color: #ff8b8f; background-color: rgba(229,72,77,0.13); }\n"
+        ".timer { font-family: monospace; font-size: 11px; color: rgba(190,199,210,0.58); }\n"
         "button.quit, button.quit:hover, button.quit:active, button.quit:checked, button.quit:focus { background-color: transparent; background-image: none; border: none; box-shadow: none; text-shadow: none; padding: 0; margin: 0; min-width: 26px; min-height: 26px; border-radius: 7px; font-size: 11px; }\n"
         "button.quit { color: rgba(190,199,210,0.55); }\n"
         "button.quit:hover { color: #e8e9ee; background-color: rgba(255,255,255,0.08); }\n"
@@ -999,7 +1015,7 @@ int barui_init(int mode, int initial_x, int initial_y, int has_position) {
     g_signal_connect(g_dot, "draw", G_CALLBACK(dot_draw_cb), NULL);
     gtk_box_pack_start(GTK_BOX(g_toprow), g_dot, FALSE, FALSE, 0);
 
-    g_phase_label = gtk_label_new("STENO");
+    g_phase_label = gtk_label_new("Ready");
     css_add_class(g_phase_label, "phase", TRUE);
     gtk_label_set_xalign(GTK_LABEL(g_phase_label), 0.0f);
     gtk_box_pack_start(GTK_BOX(g_toprow), g_phase_label, FALSE, FALSE, 0);

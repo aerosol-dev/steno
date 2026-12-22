@@ -420,16 +420,25 @@ func (c *Controller) endSession() {
 	c.busy = false
 	c.phase = phaseIdle
 	c.mu.Unlock()
+	hide := barHideWhenIdle()
 	if c.ui != nil {
-		c.ui.Hide()
-		c.logFocusedWindow("after hide")
+		if hide {
+			c.ui.Hide()
+		} else {
+			c.ui.Show()
+		}
+		c.logFocusedWindow("after idle visibility")
 		go func() {
 			c.sleep(c.hideLogDelay)
-			c.logFocusedWindow("after hide +80ms")
+			c.logFocusedWindow("after idle visibility +80ms")
 		}()
 	}
 	c.setPhase(phaseIdle)
-	Logf("session ended, idle (bar hidden)")
+	if hide {
+		Logf("session ended, idle (bar hidden)")
+	} else {
+		Logf("session ended, idle (bar visible)")
+	}
 }
 
 func (c *Controller) fail(msg string) {

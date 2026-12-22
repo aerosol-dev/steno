@@ -11,43 +11,36 @@
       <span class="brand-name">steno</span>
     </div>
 
-    <nav>
-      <button class="nav-item active" data-page="home">
-        <svg viewBox="0 0 16 16"><path d="M2 8.5 6 4l2.5 2.5L12 3l2 2v7.5H2z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>
+    <nav aria-label="Main">
+      <button class="nav-item active" data-page="home" type="button">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8.5 6 4l2.5 2.5L12 3l2 2v7.5H2z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>
         Home
       </button>
 
-      <button class="nav-item" data-page="meetings">
-        <svg viewBox="0 0 16 16"><rect x="2.2" y="4.2" width="8" height="7.6" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M10.2 7.2 13.8 5.4v5.2l-3.6-1.8z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>
+      <button class="nav-item" data-page="meetings" type="button">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2.2" y="4.2" width="8" height="7.6" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M10.2 7.2 13.8 5.4v5.2l-3.6-1.8z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>
         Meetings
         <span id="meetingsNavDot" class="nav-rec-dot hidden"></span>
       </button>
 
-      <button class="nav-item" data-page="history">
-        <svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.6" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M8 4.8V8l2.2 1.4" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+      <button class="nav-item" data-page="history" type="button">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.6" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M8 4.8V8l2.2 1.4" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
         History
       </button>
 
-      <button class="nav-item" data-page="settings" id="settingsNav">
-        <svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.4" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M8 1.8v1.6M8 12.6v1.6M1.8 8h1.6M12.6 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M12.4 3.6l-1.1 1.1M4.7 11.3l-1.1 1.1" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+      <button class="nav-item" data-page="settings" id="settingsNav" type="button" aria-expanded="false">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.4" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M8 1.8v1.6M8 12.6v1.6M1.8 8h1.6M12.6 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M12.4 3.6l-1.1 1.1M4.7 11.3l-1.1 1.1" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
         Settings
-        <svg class="chev" viewBox="0 0 16 16"><path d="M5 6.5 8 9.5l3-3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 6.5 8 9.5l3-3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </button>
       <div class="nav-children" id="settingsChildren">
-        <button class="nav-child" data-anchor="sec-cleanup">Cleanup</button>
-        <button class="nav-child" data-anchor="sec-dictation">Dictation</button>
-        <button class="nav-child" data-anchor="sec-dictionary">Dictionary</button>
-        <button class="nav-child" data-anchor="sec-history">History</button>
-        <button class="nav-child" data-anchor="sec-meetings">Meetings</button>
-        <button class="nav-child" data-anchor="sec-advanced">Advanced</button>
-        <button class="nav-child" data-anchor="sec-danger">Danger zone</button>
+        <button class="nav-child active" data-settings-page="cleanup" type="button">AI cleanup</button>
+        <button class="nav-child" data-settings-page="dictation" type="button">Dictation</button>
+        <button class="nav-child" data-settings-page="dictionary" type="button">Dictionary</button>
+        <button class="nav-child" data-settings-page="history" type="button">History</button>
+        <button class="nav-child" data-settings-page="meetings" type="button">Meetings</button>
+        <button class="nav-child" data-settings-page="advanced" type="button">Advanced</button>
       </div>
-
-      <div class="nav-label">Soon</div>
-      <button class="nav-item dim" data-page="agents">
-        <svg viewBox="0 0 16 16"><path d="M8 2.2 9.6 6l3.9.5-2.9 2.6.9 3.9L8 11l-3.5 2 .9-3.9L2.5 6.5 6.4 6z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>
-        Agents
-      </button>
     </nav>
 
     <div class="side-foot">
@@ -67,180 +60,263 @@
       <input id="meetingPromptTitle" type="text" maxlength="200" placeholder="Meeting title" aria-label="Meeting title">
     </div>
 
-    <!-- ============ HOME / DICTATION ============ -->
+    <!-- ============ HOME / DICTATION READINESS ============ -->
     <section class="page active" id="page-home">
       <header class="page-head">
         <h1>Dictation</h1>
-        <p>Speak. Press the hotkey again. Text lands at your cursor.</p>
+        <p>Press the hotkey to start. Press it again to deliver.</p>
       </header>
 
-      <div class="card dict-card">
-        <div class="row head">
+      <div class="panel readiness-panel">
+        <div class="panel-head">
           <div>
-            <h2>Dictation bar <span id="residentPill" class="pill off"><span id="residentText">off</span></span></h2>
+            <h2>Resident bar</h2>
+            <div class="readiness-status-row">
+              <span id="residentPill" class="pill off"><span id="residentText">off</span></span>
+              <span class="hint">Ready for the hotkey</span>
+            </div>
           </div>
-          <label class="switch" title="Turn the resident dictation bar on/off">
+          <label class="switch" title="Turn the resident dictation bar on or off">
             <input id="dictOn" type="checkbox">
             <span class="slider"></span>
           </label>
         </div>
 
-        <div class="row hotkey-row">
+        <div class="readiness-hotkey">
           <div class="keys" id="hotkeyKeys"><kbd>SUPER</kbd><span>+</span><kbd>SHIFT</kbd><span>+</span><kbd>D</kbd></div>
           <span class="hint">toggle dictation</span>
           <span class="spacer"></span>
-          <button id="openBar" class="primary">Open dictation bar</button>
+          <button id="openBar" class="ghost" type="button">Open dictation bar</button>
         </div>
+        <p id="dictStatus" class="status"></p>
 
-        <div id="dictStatus" class="status"></div>
+        <div class="readiness-grid">
+          <div class="readiness-item">
+            <span class="readiness-label">Model</span>
+            <strong id="homeModel">Checking...</strong>
+            <span id="homeModelState" class="readiness-state"></span>
+          </div>
+          <div class="readiness-item">
+            <span class="readiness-label">Microphone</span>
+            <strong id="homeMic">Checking...</strong>
+            <span id="homeMicState" class="readiness-state"></span>
+          </div>
+          <div class="readiness-item">
+            <span class="readiness-label">AI cleanup</span>
+            <strong id="homeCleanup">Off</strong>
+            <span id="homeCleanupState" class="readiness-state">Optional</span>
+          </div>
+        </div>
       </div>
 
-      <div class="grid-soon">
-        <button class="soon-card" data-jump="history">
-          <span class="soon-title">History</span>
-          <span class="hint">Search past dictations.</span>
-        </button>
-        <button class="soon-card" data-jump="meetings">
-          <span class="soon-title">Meetings</span>
-          <span class="hint">Dual-channel capture + notes.</span>
-        </button>
-        <button class="soon-card" data-jump="agents">
-          <span class="soon-title">Agents</span>
-          <span class="hint">Quick tasks over your transcript.</span>
-        </button>
+      <div class="panel hidden" id="homeChecklistPanel">
+        <div class="panel-head">
+          <div>
+            <h2>Set up dictation</h2>
+            <p class="hint">Finish these steps to use the hotkey.</p>
+          </div>
+        </div>
+        <div id="homeChecklist" class="checklist"></div>
+      </div>
+
+      <div class="home-recent">
+        <div class="panel recent-panel">
+          <div class="panel-head">
+            <h2>Recent dictation</h2>
+            <button id="homeHistoryOpen" class="ghost small" type="button">Open history</button>
+          </div>
+          <div id="homeRecentDictation" class="recent-body"></div>
+        </div>
+        <div class="panel recent-panel">
+          <div class="panel-head">
+            <h2>Recent meeting</h2>
+            <button id="homeMeetingsOpen" class="ghost small" type="button">Open meetings</button>
+          </div>
+          <div id="homeRecentMeeting" class="recent-body"></div>
+        </div>
       </div>
     </section>
 
     <!-- ============ SETTINGS ============ -->
     <section class="page" id="page-settings">
       <header class="page-head">
-        <h1>Settings</h1>
+        <h1 id="settingsTitle">AI cleanup</h1>
         <p>Saved to ~/.config/steno/config.json.</p>
       </header>
 
-      <!-- Cleanup -->
-      <div class="card" id="sec-cleanup">
-        <div class="row head">
-          <div>
-            <h2>
-              AI cleanup
-              <button type="button" class="info-tip below lines" aria-label="AI cleanup help" data-tip="Cleans dictation text with AI before pasting.&#10;Removes fillers and stutters, fixes punctuation.&#10;Raw text is the fallback.&#10;Also used by meeting transcript cleanup and notes.&#10;Sends text only to this endpoint, never audio.&#10;API key stays in the OS keyring.">i</button>
-            </h2>
+      <!-- AI cleanup -->
+      <div class="settings-pane active" id="sec-cleanup" data-settings-pane="cleanup">
+        <div class="panel">
+          <div class="setting-row">
+            <div class="setting-copy">
+              <label for="enabled">AI cleanup</label>
+              <p class="hint">Clean dictation text and meeting transcripts with AI.
+                <button type="button" class="info-tip" aria-label="AI cleanup help" data-tip="Cleans dictation text with AI before pasting.&#10;Removes fillers and stutters, fixes punctuation.&#10;Raw text is the fallback.&#10;Also used by meeting transcript cleanup and notes.&#10;Sends text only to this endpoint, never audio.&#10;API key stays in the OS keyring.">i</button>
+              </p>
+            </div>
+            <div class="setting-control">
+              <label class="switch" title="Enable AI cleanup">
+                <input id="enabled" type="checkbox">
+                <span class="slider"></span>
+              </label>
+            </div>
           </div>
-          <label class="switch" title="Enable AI cleanup">
-            <input id="enabled" type="checkbox">
-            <span class="slider"></span>
-          </label>
-        </div>
 
-        <div class="field">
-          <span>Style</span>
-          <div class="select" id="cleanupStyleSelect">
-            <button type="button" class="select-trigger" id="cleanupStyleTrigger" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="cleanupStyleList">
-              <span class="select-value" id="cleanupStyleValue"></span>
-              <svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            </button>
-            <ul class="listbox" id="cleanupStyleList" role="listbox" hidden></ul>
+          <div class="setting-row">
+            <div class="setting-copy">
+              <label for="cleanupStyleTrigger">Style</label>
+              <p class="hint">Professional polishes wording. Natural keeps your words. Super casual relaxes tone and casing.</p>
+            </div>
+            <div class="setting-control">
+              <div class="select" id="cleanupStyleSelect">
+                <button type="button" class="select-trigger" id="cleanupStyleTrigger" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="cleanupStyleList">
+                  <span class="select-value" id="cleanupStyleValue"></span>
+                  <svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </button>
+                <ul class="listbox" id="cleanupStyleList" role="listbox" hidden></ul>
+              </div>
+            </div>
           </div>
-          <p class="hint">Professional polishes wording. Natural keeps your words. Super casual relaxes tone and casing.</p>
-        </div>
-        <div class="field">
-          <label class="inline-check">
-            <input id="summarizeBullets" type="checkbox">
-            <span>Summarize as bullets</span>
-          </label>
+
+          <div class="setting-row">
+            <div class="setting-copy">
+              <label for="summarizeBullets">Summarize as bullets</label>
+              <p class="hint">Rewrite dictation into a short bullet summary.</p>
+            </div>
+            <div class="setting-control">
+              <label class="switch" title="Summarize as bullets">
+                <input id="summarizeBullets" type="checkbox">
+                <span class="slider"></span>
+              </label>
+            </div>
+          </div>
           <div class="warning" id="bulletWarning" role="note">
             <span class="warning-mark" aria-hidden="true">!</span>
             <span>Rewrites dictation into a short bullet summary. May drop details or change wording.</span>
           </div>
-        </div>
 
-        <div class="field" id="cleanupProvider">
-          <span>Provider</span>
-          <div class="row field-row">
-            <div class="select" id="providerSelect">
-              <button type="button" class="select-trigger" id="providerTrigger" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="providerList">
-                <span class="select-value" id="providerValue"></span>
-                <svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-              </button>
-              <ul class="listbox" id="providerList" role="listbox" hidden></ul>
+          <div class="setting-row">
+            <div class="setting-copy">
+              <label for="providerTrigger">Provider</label>
+              <p class="hint provider-summary" id="providerSummary">Not configured</p>
             </div>
-            <button id="editProvider" class="ghost" type="button">Edit</button>
-          </div>
-          <p class="hint provider-summary" id="providerSummary">Not configured</p>
-          <div class="provider-editor hidden" id="providerEditor">
-            <label class="field" id="providerPresetField">
-              <span>Provider type</span>
-              <div class="select" id="providerPresetSelect">
-                <button type="button" class="select-trigger" id="providerPresetTrigger" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="providerPresetList">
-                  <span class="select-value" id="providerPresetValue"></span>
+            <div class="setting-control row control-inline">
+              <div class="select" id="providerSelect">
+                <button type="button" class="select-trigger" id="providerTrigger" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="providerList">
+                  <span class="select-value" id="providerValue"></span>
                   <svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
                 </button>
-                <ul class="listbox" id="providerPresetList" role="listbox" hidden></ul>
+                <ul class="listbox" id="providerList" role="listbox" hidden></ul>
               </div>
-            </label>
-            <p class="hint" id="providerPresetHint"></p>
-            <label class="field" id="providerNameField">
-              <span>Provider name</span>
-              <input id="providerName" placeholder="e.g. openrouter" spellcheck="false" autocomplete="off">
-            </label>
-            <label class="field">
-              <span>Base URL <em>OpenAI-compatible, ends in /v1</em></span>
-              <input id="url" placeholder="https://api.example.com/v1" spellcheck="false" autocomplete="off">
-            </label>
-            <label class="field hidden" id="gatewayField">
-              <span>Gateway ID <em>optional cf-aig-gateway-id header</em></span>
-              <input id="cfGatewayId" placeholder="e.g. steno" spellcheck="false" autocomplete="off">
-            </label>
-            <label class="field">
-              <span>Model <em id="modelsState"></em></span>
-              <div class="row field-row">
+              <button id="editProvider" class="ghost" type="button">Edit</button>
+            </div>
+          </div>
+
+          <div class="provider-editor hidden" id="providerEditor">
+            <div class="setting-row">
+              <div class="setting-copy">
+                <label>Provider type</label>
+                <p class="hint" id="providerPresetHint"></p>
+              </div>
+              <div class="setting-control">
+                <div class="select" id="providerPresetSelect">
+                  <button type="button" class="select-trigger" id="providerPresetTrigger" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="providerPresetList">
+                    <span class="select-value" id="providerPresetValue"></span>
+                    <svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                  </button>
+                  <ul class="listbox" id="providerPresetList" role="listbox" hidden></ul>
+                </div>
+              </div>
+            </div>
+            <div class="setting-row">
+              <div class="setting-copy">
+                <label for="providerName">Provider name</label>
+              </div>
+              <div class="setting-control">
+                <input id="providerName" placeholder="e.g. openrouter" spellcheck="false" autocomplete="off">
+              </div>
+            </div>
+            <div class="setting-row">
+              <div class="setting-copy">
+                <label for="url">Base URL</label>
+                <p class="hint">OpenAI-compatible, ends in /v1</p>
+              </div>
+              <div class="setting-control">
+                <input id="url" placeholder="https://api.example.com/v1" spellcheck="false" autocomplete="off">
+              </div>
+            </div>
+            <div class="setting-row hidden" id="gatewayField">
+              <div class="setting-copy">
+                <label for="cfGatewayId">Gateway ID</label>
+                <p class="hint">Optional cf-aig-gateway-id header</p>
+              </div>
+              <div class="setting-control">
+                <input id="cfGatewayId" placeholder="e.g. steno" spellcheck="false" autocomplete="off">
+              </div>
+            </div>
+            <div class="setting-row">
+              <div class="setting-copy">
+                <label for="model">Model</label>
+                <p class="hint"><span id="modelsState"></span></p>
+              </div>
+              <div class="setting-control row control-inline">
                 <div class="select combobox" id="modelCombo">
                   <input id="model" placeholder="e.g. deepseek-v4.1-flash" spellcheck="false" autocomplete="off" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="modelComboList">
                   <svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
                   <ul class="listbox" id="modelComboList" role="listbox" hidden></ul>
                 </div>
-                <button id="fetchModels" class="ghost" title="Fetch model list from the endpoint">Fetch</button>
+                <button id="fetchModels" class="ghost" title="Fetch model list from the endpoint" type="button">Fetch</button>
               </div>
-            </label>
-            <label class="field">
-              <span>API key</span>
-              <input id="apikey" type="password" placeholder="API key" autocomplete="off">
-            </label>
-            <div class="row actions provider-actions">
+            </div>
+            <div class="setting-row">
+              <div class="setting-copy">
+                <label for="apikey">API key</label>
+                <p class="hint">Saved in the OS keyring.</p>
+              </div>
+              <div class="setting-control">
+                <input id="apikey" type="password" placeholder="API key" autocomplete="off">
+              </div>
+            </div>
+            <div class="panel-actions">
+              <button id="saveCleanup" class="primary" type="button">Save provider</button>
               <button id="clearKey" class="ghost" type="button">Remove stored key</button>
             </div>
           </div>
-        </div>
 
-        <div class="row actions save-row">
-          <button id="saveCleanup" class="primary">Save</button>
-          <span id="cleanupStatus" class="status"></span>
-        </div>
+          <div class="panel-status"><span id="cleanupStatus" class="status"></span></div>
 
-        <div class="row actions test-row">
-          <textarea id="sample" rows="2" spellcheck="false">um so like yeah I think we should probably you know start on the panel</textarea>
+          <details class="subfold" id="cleanupTestFold">
+            <summary>Test cleanup</summary>
+            <div class="subfold-body">
+              <textarea id="sample" rows="2" spellcheck="false">um so like yeah I think we should probably you know start on the panel</textarea>
+              <div class="row actions">
+                <button id="test" class="ghost" type="button">Test cleanup</button>
+                <span id="testStatus" class="status"></span>
+              </div>
+              <pre id="result" class="result"></pre>
+            </div>
+          </details>
         </div>
-        <div class="row actions">
-          <button id="test" class="ghost">Test cleanup</button>
-          <span id="testStatus" class="status"></span>
-        </div>
-        <pre id="result" class="result"></pre>
       </div>
 
       <!-- Dictation -->
-      <div class="card" id="sec-dictation">
-        <h2>Dictation</h2>
-
-        <div class="field">
-          <span>Hotkey <em id="hotkeyEnv"></em></span>
-          <div id="hotkeyEditRow" class="row field-row">
-            <input id="hotkeyInput" spellcheck="false" autocomplete="off">
-            <button id="applyHotkey" class="ghost">Apply</button>
+      <div class="settings-pane" id="sec-dictation" data-settings-pane="dictation">
+        <div class="panel">
+          <div class="setting-row">
+            <div class="setting-copy">
+              <label for="hotkeyInput">Hotkey</label>
+              <p class="hint"><span id="hotkeyEnv"></span></p>
+              <p id="hotkeyNote" class="hint hidden"></p>
+            </div>
+            <div class="setting-control">
+              <div id="hotkeyEditRow" class="row control-inline">
+                <input id="hotkeyInput" spellcheck="false" autocomplete="off">
+                <button id="applyHotkey" class="ghost" type="button">Apply</button>
+              </div>
+              <div id="hotkeyReadonly" class="keys hidden"></div>
+            </div>
           </div>
-          <div id="hotkeyReadonly" class="keys hidden"></div>
-          <p id="hotkeyNote" class="hint hidden"></p>
-          <div id="flatpakHotkey" class="hidden">
+          <div id="flatpakHotkey" class="setting-block hidden">
             <p class="hint">Hotkey is bound automatically while steno is open. To start steno at login, add this line to your Hyprland config:</p>
             <pre class="codeblock" id="flatpakAutostart"></pre>
             <div class="row actions">
@@ -248,230 +324,334 @@
               <span id="flatpakHotkeyStatus" class="status"></span>
             </div>
           </div>
-          <span id="hotkeyStatus" class="status"></span>
-        </div>
+          <div class="panel-status"><span id="hotkeyStatus" class="status"></span></div>
 
-        <label class="field">
-          <span>Language</span>
-          <input id="language" placeholder="en" spellcheck="false" autocomplete="off">
-        </label>
-
-        <div class="field">
-          <span>Dictation model <em>auto picks the right model for the language</em></span>
-          <div class="select" id="dictModelSelect">
-            <button type="button" class="select-trigger" id="modelPathTrigger" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="modelPathList">
-              <span class="select-value" id="modelPathValue"></span>
-              <svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            </button>
-            <ul class="listbox" id="modelPathList" role="listbox" hidden></ul>
+          <div class="setting-row">
+            <div class="setting-copy">
+              <label for="language">Language</label>
+              <p class="hint">Language code, for example en or nl.</p>
+            </div>
+            <div class="setting-control">
+              <input id="language" placeholder="en" spellcheck="false" autocomplete="off">
+            </div>
           </div>
-          <p id="dictModelDescription" class="hint"></p>
-        </div>
 
-        <div class="field">
-          <span>Bar position</span>
-          <div class="row field-row">
-            <button id="resetBarPosition" class="ghost" type="button">Reset position</button>
-            <span id="resetBarPositionStatus" class="status"></span>
+          <div class="setting-row">
+            <div class="setting-copy">
+              <label for="modelPathTrigger">Dictation model</label>
+              <p class="hint">Auto picks the right model for the language.</p>
+              <p id="dictModelDescription" class="hint"></p>
+            </div>
+            <div class="setting-control">
+              <div class="select" id="dictModelSelect">
+                <button type="button" class="select-trigger" id="modelPathTrigger" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="modelPathList">
+                  <span class="select-value" id="modelPathValue"></span>
+                  <svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </button>
+                <ul class="listbox" id="modelPathList" role="listbox" hidden></ul>
+              </div>
+            </div>
           </div>
-        </div>
 
-        <div class="field">
-          <span>Device <button type="button" class="info-tip" aria-label="Dictation device help" data-tip="Auto uses GPU when available and falls back to CPU.">i</button></span>
-          <div class="select" id="dictationDeviceSelect">
-            <button type="button" class="select-trigger" id="dictationDeviceTrigger" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="dictationDeviceList">
-              <span class="select-value" id="dictationDeviceValue"></span>
-              <svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            </button>
-            <ul class="listbox" id="dictationDeviceList" role="listbox" hidden></ul>
+          <div class="setting-row hidden" id="modelMissing">
+            <div class="setting-copy">
+              <span id="modelMissingLabel">Model not installed</span>
+            </div>
+            <div class="setting-control row control-inline">
+              <button id="downloadModel" class="primary" type="button">Download model</button>
+              <span id="downloadStatus" class="status"></span>
+            </div>
           </div>
-        </div>
 
-        <div id="modelMissing" class="field hidden">
-          <span id="modelMissingLabel">Model not installed</span>
-          <div class="row field-row">
-            <button id="downloadModel" class="primary" type="button">Download model</button>
-            <span id="downloadStatus" class="status"></span>
+          <div class="setting-row hidden" id="modelPresent">
+            <div class="setting-copy">
+              <span class="hint">Model installed.</span>
+            </div>
+            <div class="setting-control row control-inline">
+              <button id="deleteModel" class="ghost" type="button">Delete model</button>
+              <span id="modelStatus" class="status"></span>
+            </div>
           </div>
-        </div>
 
-        <div id="modelPresent" class="row actions hidden">
-          <button id="deleteModel" class="ghost" type="button">Delete model</button>
-          <span id="modelStatus" class="status"></span>
-        </div>
+          <div class="setting-row">
+            <div class="setting-copy">
+              <label for="dictationDeviceTrigger">Device</label>
+              <p class="hint">Auto uses GPU when available and falls back to CPU.
+                <button type="button" class="info-tip" aria-label="Dictation device help" data-tip="Auto uses GPU when available and falls back to CPU.">i</button>
+              </p>
+            </div>
+            <div class="setting-control">
+              <div class="select" id="dictationDeviceSelect">
+                <button type="button" class="select-trigger" id="dictationDeviceTrigger" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="dictationDeviceList">
+                  <span class="select-value" id="dictationDeviceValue"></span>
+                  <svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </button>
+                <ul class="listbox" id="dictationDeviceList" role="listbox" hidden></ul>
+              </div>
+            </div>
+          </div>
 
-        <div class="row actions save-row">
-          <button id="saveDictation" class="primary">Save</button>
-          <span id="dictationStatus" class="status"></span>
+          <div class="setting-row">
+            <div class="setting-copy">
+              <label for="barHideWhenIdle">Hide bar when idle</label>
+              <p class="hint">Show the bar only while dictating or processing.</p>
+            </div>
+            <div class="setting-control">
+              <label class="switch" title="Hide bar when idle">
+                <input id="barHideWhenIdle" type="checkbox">
+                <span class="slider"></span>
+              </label>
+            </div>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-copy">
+              <label>Bar position</label>
+              <p class="hint">Return the bar to the top center of the focused monitor.</p>
+            </div>
+            <div class="setting-control row control-inline">
+              <button id="resetBarPosition" class="ghost" type="button">Reset position</button>
+              <span id="resetBarPositionStatus" class="status"></span>
+            </div>
+          </div>
+          <div class="panel-status"><span id="dictationStatus" class="status"></span></div>
         </div>
       </div>
 
       <!-- Dictionary -->
-      <div class="card" id="sec-dictionary">
-        <h2>Dictionary</h2>
-        <p class="hint">Names, acronyms and jargon. Exact spellings guide AI cleanup. Known misheard variants are replaced locally.</p>
-        <div id="dictionaryList" class="dictionary-list"></div>
-        <p id="dictionaryEmpty" class="hint">No terms yet.</p>
-        <label class="field">
-          <span>Term</span>
-          <input id="dictTerm" placeholder="e.g. Steno" spellcheck="false" autocomplete="off">
-        </label>
-        <label class="field">
-          <span>Sounds like <em>optional, comma separated</em></span>
-          <input id="dictVariants" placeholder="e.g. staying out, stay no" spellcheck="false" autocomplete="off">
-        </label>
-        <div class="row actions save-row">
-          <button id="saveDictionaryEntry" class="primary" type="button">Add term</button>
-          <button id="cancelDictionaryEdit" class="ghost hidden" type="button">Cancel</button>
-          <span id="dictionaryStatus" class="status"></span>
+      <div class="settings-pane" id="sec-dictionary" data-settings-pane="dictionary">
+        <div class="panel">
+          <div class="panel-head">
+            <div>
+              <h2>Personal dictionary</h2>
+              <p class="hint">Names, acronyms and jargon. Exact spellings guide AI cleanup. Known misheard variants are replaced locally.</p>
+            </div>
+          </div>
+          <div id="dictionaryList" class="dictionary-list"></div>
+          <p id="dictionaryEmpty" class="hint">No terms yet.</p>
+
+          <div class="setting-row">
+            <div class="setting-copy">
+              <label for="dictTerm">Term</label>
+            </div>
+            <div class="setting-control">
+              <input id="dictTerm" placeholder="e.g. Steno" spellcheck="false" autocomplete="off">
+            </div>
+          </div>
+          <div class="setting-row">
+            <div class="setting-copy">
+              <label for="dictVariants">Sounds like</label>
+              <p class="hint">Optional, comma separated</p>
+            </div>
+            <div class="setting-control">
+              <input id="dictVariants" placeholder="e.g. staying out, stay no" spellcheck="false" autocomplete="off">
+            </div>
+          </div>
+          <div class="panel-actions">
+            <button id="saveDictionaryEntry" class="primary" type="button">Add term</button>
+            <button id="cancelDictionaryEdit" class="ghost hidden" type="button">Cancel</button>
+            <span id="dictionaryStatus" class="status"></span>
+          </div>
         </div>
       </div>
 
-      <!-- History -->
-      <div class="card" id="sec-history">
-        <h2>History</h2>
-        <div class="field">
-          <span>Save dictations <button type="button" class="info-tip" aria-label="Dictation history help" data-tip="Off keeps no dictation history.&#10;On this device stores completed dictations in local SQLite.&#10;Cloud tries sync first and falls back to this device when unavailable.">i</button></span>
-          <div class="select" id="historyModeSelect">
-            <button type="button" class="select-trigger" id="historyModeTrigger" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="historyModeList">
-              <span class="select-value" id="historyModeValue"></span>
-              <svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            </button>
-            <ul class="listbox" id="historyModeList" role="listbox" hidden></ul>
+      <!-- History settings -->
+      <div class="settings-pane" id="sec-history" data-settings-pane="history">
+        <div class="panel">
+          <div class="setting-row">
+            <div class="setting-copy">
+              <label for="historyModeTrigger">Save dictations</label>
+              <p class="hint">Off keeps no dictation history. On this device stores completed dictations in local SQLite. Cloud tries sync first and falls back to this device when unavailable.
+                <button type="button" class="info-tip" aria-label="Dictation history help" data-tip="Off keeps no dictation history.&#10;On this device stores completed dictations in local SQLite.&#10;Cloud tries sync first and falls back to this device when unavailable.">i</button>
+              </p>
+            </div>
+            <div class="setting-control">
+              <div class="select" id="historyModeSelect">
+                <button type="button" class="select-trigger" id="historyModeTrigger" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="historyModeList">
+                  <span class="select-value" id="historyModeValue"></span>
+                  <svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </button>
+                <ul class="listbox" id="historyModeList" role="listbox" hidden></ul>
+              </div>
+            </div>
           </div>
-        </div>
-        <p class="hint">Cloud is a stub for now. Falls back to this device when unavailable.</p>
-        <div class="row actions save-row">
-          <button id="saveHistory" class="primary">Save</button>
-          <span id="historySettingsStatus" class="status"></span>
+          <div class="panel-status"><span id="historySettingsStatus" class="status"></span></div>
         </div>
       </div>
 
-      <!-- Meetings -->
-      <div class="card" id="sec-meetings">
-        <h2>Meetings</h2>
-        <div class="field">
-          <span>Microphone <em>captured as "me"</em></span>
-          <div class="select" id="microphoneSelect">
-            <button type="button" class="select-trigger" id="microphoneTrigger" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="microphoneList">
-              <span class="select-value" id="microphoneValue"></span>
-              <svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            </button>
-            <ul class="listbox" id="microphoneList" role="listbox" hidden></ul>
+      <!-- Meetings settings -->
+      <div class="settings-pane" id="sec-meetings" data-settings-pane="meetings">
+        <div class="panel">
+          <div class="setting-row">
+            <div class="setting-copy">
+              <label for="microphoneTrigger">Microphone</label>
+              <p class="hint">Captured as "me"</p>
+            </div>
+            <div class="setting-control">
+              <div class="select" id="microphoneSelect">
+                <button type="button" class="select-trigger" id="microphoneTrigger" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="microphoneList">
+                  <span class="select-value" id="microphoneValue"></span>
+                  <svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </button>
+                <ul class="listbox" id="microphoneList" role="listbox" hidden></ul>
+              </div>
+            </div>
           </div>
-        </div>
-        <div class="field">
-          <span>System audio source <em>captured as "other"</em></span>
-          <div class="select" id="systemAudioSelect">
-            <button type="button" class="select-trigger" id="systemAudioTrigger" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="systemAudioList">
-              <span class="select-value" id="systemAudioValue"></span>
-              <svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            </button>
-            <ul class="listbox" id="systemAudioList" role="listbox" hidden></ul>
+
+          <div class="setting-row">
+            <div class="setting-copy">
+              <label for="systemAudioTrigger">System audio source</label>
+              <p class="hint">Captured as "other"</p>
+              <p id="systemAudioHint" class="hint">Default follows the current output device monitor. Pick an output device to always capture its system audio.</p>
+            </div>
+            <div class="setting-control">
+              <div class="select" id="systemAudioSelect">
+                <button type="button" class="select-trigger" id="systemAudioTrigger" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="systemAudioList">
+                  <span class="select-value" id="systemAudioValue"></span>
+                  <svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </button>
+                <ul class="listbox" id="systemAudioList" role="listbox" hidden></ul>
+              </div>
+            </div>
           </div>
-          <p id="systemAudioHint" class="hint">Default follows the current output device's monitor. Pick an output device to always capture its system audio.</p>
-        </div>
-        <div class="field">
-          <span>Device <button type="button" class="info-tip" aria-label="Meetings device help" data-tip="Auto uses GPU when available and falls back to CPU.">i</button></span>
-          <div class="select" id="meetingsDeviceSelect">
-            <button type="button" class="select-trigger" id="meetingsDeviceTrigger" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="meetingsDeviceList">
-              <span class="select-value" id="meetingsDeviceValue"></span>
-              <svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            </button>
-            <ul class="listbox" id="meetingsDeviceList" role="listbox" hidden></ul>
+
+          <div class="setting-row">
+            <div class="setting-copy">
+              <label for="meetingsDeviceTrigger">Device</label>
+              <p class="hint">Auto uses GPU when available and falls back to CPU.
+                <button type="button" class="info-tip" aria-label="Meetings device help" data-tip="Auto uses GPU when available and falls back to CPU.">i</button>
+              </p>
+            </div>
+            <div class="setting-control">
+              <div class="select" id="meetingsDeviceSelect">
+                <button type="button" class="select-trigger" id="meetingsDeviceTrigger" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="meetingsDeviceList">
+                  <span class="select-value" id="meetingsDeviceValue"></span>
+                  <svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </button>
+                <ul class="listbox" id="meetingsDeviceList" role="listbox" hidden></ul>
+              </div>
+            </div>
           </div>
-        </div>
-        <label class="field inline-check">
-          <input id="micMutedByDefault" type="checkbox">
-          <span>Mute microphone by default</span>
-        </label>
-        <div class="field inline-check">
-          <input id="meetingAutoDetect" type="checkbox">
-          <label for="meetingAutoDetect">Offer to record meetings</label>
-          <button type="button" class="info-tip" aria-label="Meeting detection help" data-tip="Watches apps and browser tabs using the microphone.&#10;Offers Start meeting and Dismiss.&#10;Nothing prompts while recording or saving.">i</button>
-        </div>
-        <label class="field inline-check">
-          <input id="meetingCleanupEnabled" type="checkbox">
-          <span>Clean transcript with AI</span>
-        </label>
-        <label class="field inline-check">
-          <input id="meetingNotesEnabled" type="checkbox">
-          <span>Write notes with AI</span>
-        </label>
-        <p class="hint">Uses the AI setup in Cleanup.</p>
-        <div class="row actions save-row">
-          <button id="saveMeetings" class="primary">Save</button>
-          <span id="meetingsStatus" class="status"></span>
+
+          <div class="setting-row">
+            <div class="setting-copy"><label for="micMutedByDefault">Mute microphone by default</label></div>
+            <div class="setting-control"><label class="switch" title="Mute microphone by default"><input id="micMutedByDefault" type="checkbox"><span class="slider"></span></label></div>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-copy">
+              <label for="meetingAutoDetect">Offer to record meetings</label>
+              <p class="hint">Watches apps and browser tabs using the microphone. Nothing prompts while recording or saving.
+                <button type="button" class="info-tip" aria-label="Meeting detection help" data-tip="Watches apps and browser tabs using the microphone.&#10;Offers Start meeting and Dismiss.&#10;Nothing prompts while recording or saving.">i</button>
+              </p>
+            </div>
+            <div class="setting-control"><label class="switch" title="Offer to record meetings"><input id="meetingAutoDetect" type="checkbox"><span class="slider"></span></label></div>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-copy"><label for="meetingCleanupEnabled">Clean transcript with AI</label></div>
+            <div class="setting-control"><label class="switch" title="Clean transcript with AI"><input id="meetingCleanupEnabled" type="checkbox"><span class="slider"></span></label></div>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-copy">
+              <label for="meetingNotesEnabled">Write notes with AI</label>
+              <p class="hint">Uses the AI setup in AI cleanup.</p>
+            </div>
+            <div class="setting-control"><label class="switch" title="Write notes with AI"><input id="meetingNotesEnabled" type="checkbox"><span class="slider"></span></label></div>
+          </div>
+          <div class="panel-status"><span id="meetingsStatus" class="status"></span></div>
         </div>
       </div>
 
-      <!-- Advanced -->
-      <details class="card fold" id="sec-advanced">
-        <summary><h2>Advanced</h2><span class="hint">engine command, model paths, debug</span></summary>
-        <label class="field">
-          <span>Engine command <em>batch CLI engine, must contain {{.file}}</em></span>
-          <input id="engineCommand" spellcheck="false" autocomplete="off">
-        </label>
-        <label class="field">
-          <span>Whisper model path</span>
-          <input id="whisperModelPath" spellcheck="false" autocomplete="off">
-        </label>
-        <label class="field inline-check">
-          <input id="debug" type="checkbox">
-          <span>Debug logging</span>
-        </label>
-        <div class="field">
-          <span>ASR mode</span>
-          <div class="select" id="asrModeSelect">
-            <button type="button" class="select-trigger" id="asrModeTrigger" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="asrModeList">
-              <span class="select-value" id="asrModeValue">Local</span>
-              <svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            </button>
-            <ul class="listbox" id="asrModeList" role="listbox" hidden></ul>
+      <!-- Advanced and danger zone -->
+      <div class="settings-pane" id="sec-advanced" data-settings-pane="advanced">
+        <div class="panel">
+          <div class="setting-row">
+            <div class="setting-copy">
+              <label for="engineCommand">Engine command</label>
+              <p class="hint">Batch CLI engine, must contain {{.file}}</p>
+            </div>
+            <div class="setting-control">
+              <input id="engineCommand" spellcheck="false" autocomplete="off">
+            </div>
           </div>
-        </div>
-        <div class="field readonly-row">
-          <span>Engines <em>read-only for now</em></span>
-          <p class="hint">Dictation: <code id="asrDictation"></code>, Meetings: <code id="asrMeetings"></code></p>
-        </div>
-        <div class="row actions save-row">
-          <button id="saveAdvanced" class="primary">Save</button>
-          <span id="advancedStatus" class="status"></span>
-        </div>
-      </details>
+          <div class="setting-row">
+            <div class="setting-copy">
+              <label for="whisperModelPath">Whisper model path</label>
+            </div>
+            <div class="setting-control">
+              <input id="whisperModelPath" spellcheck="false" autocomplete="off">
+            </div>
+          </div>
+          <div class="setting-row">
+            <div class="setting-copy"><label for="debug">Debug logging</label></div>
+            <div class="setting-control"><label class="switch" title="Debug logging"><input id="debug" type="checkbox"><span class="slider"></span></label></div>
+          </div>
+          <div class="setting-row">
+            <div class="setting-copy"><label for="asrModeTrigger">ASR mode</label></div>
+            <div class="setting-control">
+              <div class="select" id="asrModeSelect">
+                <button type="button" class="select-trigger" id="asrModeTrigger" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="asrModeList">
+                  <span class="select-value" id="asrModeValue">Local</span>
+                  <svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </button>
+                <ul class="listbox" id="asrModeList" role="listbox" hidden></ul>
+              </div>
+            </div>
+          </div>
+          <div class="setting-row">
+            <div class="setting-copy">
+              <span>Engines</span>
+              <p class="hint">Read-only for now. Dictation: <code id="asrDictation"></code>, Meetings: <code id="asrMeetings"></code></p>
+            </div>
+            <div class="setting-control"></div>
+          </div>
+          <div class="panel-status"><span id="advancedStatus" class="status"></span></div>
 
-      <!-- Danger zone -->
-      <details class="card fold danger" id="sec-danger">
-        <summary><h2>Danger zone</h2><span class="hint">Changing these can degrade performance</span></summary>
-        <label class="field">
-          <span>Delivery grace (ms) <em>0-2000</em></span>
-          <div class="row field-row">
-            <input id="graceMs" type="number" min="0" max="2000" step="10">
-            <button id="resetGrace" class="ghost" type="button">Reset</button>
-          </div>
-        </label>
-        <label class="field">
-          <span>VAD sensitivity <em>1-6, higher is stricter</em></span>
-          <div class="row field-row">
-            <input id="vadSensitivity" type="number" min="1" max="6" step="0.1">
-            <button id="resetVad" class="ghost" type="button">Reset</button>
-          </div>
-        </label>
-        <label class="field">
-          <span>
-            Live preview interval (ms) <em>blank = auto</em>
-            <button type="button" class="info-tip" aria-label="Live preview interval help" data-tip="Auto uses 1s on GPU and 2s on CPU. Lower is smoother and uses more CPU. Higher uses less.">i</button>
-          </span>
-          <div class="row field-row">
-            <input id="livePreviewMs" type="number" min="500" max="10000" step="100" placeholder="Auto">
-            <button id="resetLivePreview" class="ghost" type="button">Reset</button>
-          </div>
-        </label>
-        <div class="row actions save-row">
-          <button id="saveDanger" class="primary">Save</button>
-          <span id="dangerStatus" class="status"></span>
+          <details class="subfold danger" id="sec-danger">
+            <summary>
+              <h2>Danger zone</h2>
+              <span class="hint">Changing these can degrade performance</span>
+            </summary>
+            <div class="subfold-body">
+              <div class="setting-row">
+                <div class="setting-copy">
+                  <label for="graceMs">Delivery grace (ms)</label>
+                  <p class="hint">0-2000</p>
+                </div>
+                <div class="setting-control control-inline">
+                  <input id="graceMs" type="number" min="0" max="2000" step="10">
+                  <button id="resetGrace" class="ghost" type="button">Reset</button>
+                </div>
+              </div>
+              <div class="setting-row">
+                <div class="setting-copy">
+                  <label for="vadSensitivity">VAD sensitivity</label>
+                  <p class="hint">1-6, higher is stricter</p>
+                </div>
+                <div class="setting-control control-inline">
+                  <input id="vadSensitivity" type="number" min="1" max="6" step="0.1">
+                  <button id="resetVad" class="ghost" type="button">Reset</button>
+                </div>
+              </div>
+              <div class="setting-row">
+                <div class="setting-copy">
+                  <label for="livePreviewMs">Live preview interval (ms)</label>
+                  <p class="hint">Blank = auto. Auto uses 1s on GPU and 2s on CPU.
+                    <button type="button" class="info-tip" aria-label="Live preview interval help" data-tip="Auto uses 1s on GPU and 2s on CPU. Lower is smoother and uses more CPU. Higher uses less.">i</button>
+                  </p>
+                </div>
+                <div class="setting-control control-inline">
+                  <input id="livePreviewMs" type="number" min="500" max="10000" step="100" placeholder="Auto">
+                  <button id="resetLivePreview" class="ghost" type="button">Reset</button>
+                </div>
+              </div>
+              <div class="panel-status"><span id="dangerStatus" class="status"></span></div>
+            </div>
+          </details>
         </div>
-      </details>
+      </div>
     </section>
 
     <!-- ============ HISTORY ============ -->
@@ -481,42 +661,49 @@
           <h1>History</h1>
           <p>Completed dictations. Saved locally.</p>
         </div>
-        <div class="row history-actions">
+        <div class="row page-actions">
           <button id="historyRefresh" class="ghost" type="button">Refresh</button>
           <button id="historyCopyLast" class="ghost" type="button">Copy last</button>
         </div>
       </header>
       <span id="historyStatus" class="status"></span>
 
-      <div class="card history-card">
-        <input id="historySearch" class="history-search" type="text" placeholder="Search dictations" aria-label="Search dictations" autocomplete="off" spellcheck="false">
-        <div id="historyList" class="history-list"></div>
-        <p id="historyEmpty" class="hint history-empty">No dictations yet.</p>
-      </div>
+      <div class="split-layout">
+        <div class="card split-list">
+          <input id="historySearch" class="history-search" type="text" placeholder="Search dictations" aria-label="Search dictations" autocomplete="off" spellcheck="false">
+          <div id="historyList" class="history-list"></div>
+          <p id="historyEmpty" class="hint history-empty">No dictations yet.</p>
+        </div>
 
-      <div class="card hidden" id="historyDetailCard">
-        <div class="row head">
-          <div>
-            <h2 id="historyDetailTitle">Dictation</h2>
-            <p class="hint" id="historyDetailMeta"></p>
+        <div class="card split-detail hidden" id="historyDetailCard">
+          <div class="row head">
+            <div>
+              <h2 id="historyDetailTitle">Dictation</h2>
+              <p class="hint" id="historyDetailMeta"></p>
+            </div>
+            <div class="row page-actions">
+              <button id="historyDetailCopy" class="ghost" type="button">Copy</button>
+              <button id="historyDetailDelete" class="ghost danger-btn" type="button">Delete</button>
+            </div>
           </div>
-          <div class="row history-actions">
-            <button id="historyDetailCopy" class="ghost" type="button">Copy</button>
-            <button id="historyDetailDelete" class="ghost danger-btn" type="button">Delete</button>
+          <div class="row history-view-row">
+            <span id="historyDetailSync" class="badge none hidden">Pending cloud</span>
+            <span class="spacer"></span>
+            <div id="historyTextToggle" class="row history-toggle hidden">
+              <button id="historyShowCleaned" class="ghost active" type="button">Cleaned</button>
+              <button id="historyShowRaw" class="ghost" type="button">Raw</button>
+            </div>
           </div>
+          <div id="historyDetailText" class="history-detail-text"></div>
+          <span id="historyDetailStatus" class="status"></span>
         </div>
-        <div class="row history-view-row">
-          <span id="historyDetailSync" class="badge none hidden">Pending cloud</span>
-          <span class="spacer"></span>
-          <div id="historyTextToggle" class="row history-toggle hidden">
-            <button id="historyShowCleaned" class="ghost active" type="button">Cleaned</button>
-            <button id="historyShowRaw" class="ghost" type="button">Raw</button>
-          </div>
+
+        <div class="card split-detail detail-empty" id="historyDetailEmpty">
+          <p class="hint">Select a dictation to read.</p>
         </div>
-        <div id="historyDetailText" class="history-detail-text"></div>
-        <span id="historyDetailStatus" class="status"></span>
       </div>
     </section>
+
     <!-- ============ MEETINGS ============ -->
     <section class="page" id="page-meetings">
       <header class="page-head">
@@ -529,7 +716,7 @@
           <div>
             <h2 id="meetingHeading">New meeting</h2>
             <div class="meeting-state-row">
-              <span id="meetingPill" class="meeting-state idle"><span class="state-dot"></span><span id="meetingState">Ready</span></span>
+              <span id="meetingPill" class="meeting-state idle"><span class="state-dot"></span><span id="meetingState" role="status" aria-live="polite">Ready</span></span>
               <span id="meetingElapsed" class="meeting-timer">00:00</span>
             </div>
             <p class="hint meeting-devices">
@@ -544,10 +731,15 @@
           </div>
         </div>
 
-        <label class="field meeting-title-field">
-          <span>Title <em>optional</em></span>
-          <input id="meetingTitle" type="text" maxlength="200" placeholder="Meeting YYYY-MM-DD HH:MM">
-        </label>
+        <div class="setting-row meeting-title-row">
+          <div class="setting-copy">
+            <label for="meetingTitle">Title</label>
+            <p class="hint">Optional</p>
+          </div>
+          <div class="setting-control">
+            <input id="meetingTitle" type="text" maxlength="200" placeholder="Meeting YYYY-MM-DD HH:MM">
+          </div>
+        </div>
 
         <div id="meetingProgress" class="meeting-progress hidden"><div class="meeting-progress-bar"></div></div>
         <div id="meetingStatus" class="status meeting-status"></div>
@@ -593,67 +785,64 @@
         </div>
       </div>
 
-      <div class="card">
-        <div class="row head">
-          <div>
-            <h2>Saved meetings</h2>
-            <p class="hint">Local history.</p>
+      <div class="split-layout meetings-split">
+        <div class="card split-list">
+          <div class="panel-head">
+            <div>
+              <h2>Saved meetings</h2>
+              <p class="hint">Local history.</p>
+            </div>
+            <button id="meetingsRefresh" class="ghost small" type="button">Refresh</button>
           </div>
-          <div class="row meeting-actions">
-            <button id="meetingsRefresh" class="ghost" type="button">Refresh</button>
-          </div>
+          <div id="meetingList" class="meeting-list"></div>
+          <p id="meetingListEmpty" class="hint meeting-empty">No saved meetings yet.</p>
         </div>
-        <div id="meetingList" class="meeting-list"></div>
-        <p id="meetingListEmpty" class="hint meeting-empty">No saved meetings yet.</p>
-      </div>
 
-      <div class="card hidden" id="meetingDetailCard">
-        <div class="row head">
-          <div>
-            <h2 id="meetingDetailTitle">Meeting</h2>
-            <p class="hint" id="meetingDetailMeta"></p>
-          </div>
-          <div class="row meeting-actions">
-            <button id="meetingExportMarkdown" class="ghost" type="button">Export Markdown</button>
-            <button id="meetingExportText" class="ghost" type="button">Export text</button>
-            <button id="meetingRetry" class="ghost hidden" type="button">Retry transcription</button>
-            <button id="meetingDelete" class="ghost danger-btn" type="button">Delete meeting</button>
-          </div>
-        </div>
-        <div class="meeting-notes" id="meetingNotesBlock">
-          <div class="row">
-            <span class="hint">Notes</span>
-            <span id="meetingNotesFinalBadge" class="badge final-badge hidden">Final</span>
-            <span id="meetingNotesStatus" class="status"></span>
-            <span class="spacer"></span>
-            <button id="meetingNotesEdit" class="ghost" type="button">Edit</button>
-            <button id="meetingNotesRegenerate" class="ghost" type="button">Regenerate</button>
-          </div>
-          <div id="meetingNotesRendered" class="meeting-notes-rendered"></div>
-          <div id="meetingNotesEditor" class="hidden">
-            <textarea id="meetingNotes" rows="6" placeholder="Write notes..."></textarea>
-            <div class="row actions">
-              <button id="meetingSaveNotes" class="primary" type="button">Save</button>
-              <button id="meetingNotesCancel" class="ghost" type="button">Cancel</button>
+        <div class="card split-detail hidden" id="meetingDetailCard">
+          <div class="row head">
+            <div>
+              <h2 id="meetingDetailTitle">Meeting</h2>
+              <p class="hint" id="meetingDetailMeta"></p>
+            </div>
+            <div class="row meeting-actions detail-actions">
+              <button id="meetingExportMarkdown" class="ghost" type="button">Export Markdown</button>
+              <button id="meetingExportText" class="ghost" type="button">Export text</button>
+              <button id="meetingRetry" class="ghost hidden" type="button">Retry transcription</button>
+              <button id="meetingDelete" class="ghost danger-btn" type="button">Delete meeting</button>
             </div>
           </div>
+
+          <div class="meeting-notes" id="meetingNotesBlock">
+            <div class="row">
+              <span class="hint">Notes</span>
+              <span id="meetingNotesFinalBadge" class="badge final-badge hidden">Final</span>
+              <span id="meetingNotesStatus" class="status"></span>
+              <span class="spacer"></span>
+              <button id="meetingNotesEdit" class="ghost" type="button">Edit</button>
+              <button id="meetingNotesRegenerate" class="ghost" type="button">Regenerate</button>
+            </div>
+            <div id="meetingNotesRendered" class="meeting-notes-rendered"></div>
+            <div id="meetingNotesEditor" class="hidden">
+              <textarea id="meetingNotes" rows="6" placeholder="Write notes..."></textarea>
+              <div class="row actions">
+                <button id="meetingSaveNotes" class="primary" type="button">Save</button>
+                <button id="meetingNotesCancel" class="ghost" type="button">Cancel</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="meeting-summary-section hidden" id="meetingDetailSummariesSection">
+            <p class="hint">Saved summaries</p>
+            <div id="meetingDetailSummaries" class="meeting-summary-list"></div>
+          </div>
+          <div class="meeting-timeline" id="meetingDetailTranscript"></div>
+          <div id="meetingDetailProgress" class="meeting-progress hidden"><div class="meeting-progress-bar"></div></div>
+          <div id="meetingDetailStatus" class="status meeting-status"></div>
         </div>
-        <div class="meeting-summary-section hidden" id="meetingDetailSummariesSection">
-          <p class="hint">Saved summaries</p>
-          <div id="meetingDetailSummaries" class="meeting-summary-list"></div>
+
+        <div class="card split-detail detail-empty" id="meetingDetailEmpty">
+          <p class="hint">Select a saved meeting to inspect notes and transcript.</p>
         </div>
-        <div class="meeting-timeline" id="meetingDetailTranscript"></div>
-        <div id="meetingDetailProgress" class="meeting-progress hidden"><div class="meeting-progress-bar"></div></div>
-        <div id="meetingDetailStatus" class="status meeting-status"></div>
-      </div>
-    </section>
-    <section class="page" id="page-agents">
-      <header class="page-head">
-        <h1>Agents</h1>
-        <p>Coming soon: one-shot tasks over your transcript.</p>
-      </header>
-      <div class="card placeholder-card">
-        <p class="hint">This module will run per-call agent prompts (pi -p) against the last dictation.</p>
       </div>
     </section>
   </main>

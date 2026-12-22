@@ -53,6 +53,13 @@ type EngineConfig struct {
 	Command string `json:"command"`
 }
 
+// DictationConfig controls resident dictation bar behavior.
+type DictationConfig struct {
+	// HideBarWhenIdle hides the resident dictation bar at rest. Default
+	// false keeps the bar visible while steno is running.
+	HideBarWhenIdle bool `json:"hide_bar_when_idle"`
+}
+
 // HistoryConfig controls where completed dictations are saved. Off keeps
 // no history, local saves to SQLite on this device, cloud tries the cloud
 // sink first and falls back to local when unavailable.
@@ -97,6 +104,7 @@ type Config struct {
 	LLM        []LLMProfile       `json:"llm"`
 	Dictionary []dictionary.Entry `json:"dictionary,omitempty"`
 	Cleanup    CleanupConfig      `json:"cleanup"`
+	Dictation  DictationConfig    `json:"dictation"`
 	Engine     EngineConfig       `json:"engine"`
 	Asr        AsrConfig          `json:"asr"`
 	Meetings   MeetingsConfig     `json:"meetings"`
