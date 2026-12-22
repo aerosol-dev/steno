@@ -191,8 +191,11 @@ matrix above still to run on each desktop:
 - Bar: standalone GTK3; layer-shell on the host Hyprland path, plain GTK
   fallback on Flatpak/X11/non-layer-shell Wayland. Draggable from its
   six-dot grip with the compositor's native move on plain GTK windows
-  (`xdg_toplevel.move` on Wayland, `_NET_WM_MOVERESIZE` on X11). Host
-  layer-shell uses the app-side grab and cursor loop. Position is saved in
+  (`xdg_toplevel.move` on Wayland, `_NET_WM_MOVERESIZE` on X11). During a
+  native drag the bar sets a temporary `no_focus` property so Hyprland does
+  not steal focus, and any focus handback temporarily sets
+  `cursor:no_warps` around the focus dispatch so the pointer never warps.
+  Host layer-shell uses the app-side grab and cursor loop. Position is saved in
   `$XDG_DATA_HOME/steno/bar-position.ini` and reset to top center from
   Settings > Dictation. On show it selects the focused Hyprland monitor
   and opens top center 100 px below the top unless a saved position exists on

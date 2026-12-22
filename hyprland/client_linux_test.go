@@ -144,6 +144,49 @@ func TestFocusWindowLua(t *testing.T) {
 	}
 }
 
+func TestFocusWindowNoWarp(t *testing.T) {
+	f := startFake(t, func(string) string { return "ok" })
+	c, err := New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.FocusWindowNoWarp(context.Background(), "0xabc"); err != nil {
+		t.Fatal(err)
+	}
+	got := f.requests()
+	if len(got) != 1 {
+		t.Fatalf("requests = %q", got)
+	}
+	for _, want := range []string{
+		"eval ", `hl.get_config("cursor:no_warps")`, `cursor = { no_warps = true }`,
+		`hl.dsp.focus({ window = "address:0xabc" })`, `cursor = { no_warps = prev }`,
+	} {
+		if !strings.Contains(got[0], want) {
+			t.Fatalf("request %q missing %q", got[0], want)
+		}
+	}
+}
+
+func TestSetWindowNoFocusLua(t *testing.T) {
+	f := startFake(t, func(string) string { return "ok" })
+	c, err := New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.SetWindowNoFocus(context.Background(), "0xabc", true); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.SetWindowNoFocus(context.Background(), "0xabc", false); err != nil {
+		t.Fatal(err)
+	}
+	reqs := f.requests()
+	if len(reqs) != 2 ||
+		reqs[0] != `dispatch hl.dsp.window.set_prop({ prop = "no_focus", value = "1", window = "address:0xabc" })` ||
+		reqs[1] != `dispatch hl.dsp.window.set_prop({ prop = "no_focus", value = "0", window = "address:0xabc" })` {
+		t.Fatalf("requests = %q", reqs)
+	}
+}
+
 func TestMoveWindowLua(t *testing.T) {
 	f := startFake(t, func(string) string { return "ok" })
 	c, err := New()

@@ -232,6 +232,9 @@ handback ran. Plain GTK windows (Flatpak, plain Hyprland fallback, X11) use
 native compositor move dragging (`gtk_window_begin_move_drag`); Hyprland
 `MoveWindow` is never called while visible, geometry is read-only polled and
 the settled position is saved in `$XDG_DATA_HOME/steno/bar-position.ini`.
+During a native drag the bar sets a temporary `no_focus` property so Hyprland
+cannot focus it, and focus handback temporarily sets `cursor:no_warps` around
+the focus dispatch so the pointer never moves.
 Host layer-shell surfaces cannot use native move, so the six-dot grip uses
 global pointer coordinates (Hyprland `cursorpos` or X11 root coords), clamps
 to the visible monitor, switches layer-shell monitors across outputs and saves

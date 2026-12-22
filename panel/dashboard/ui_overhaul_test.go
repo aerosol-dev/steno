@@ -188,6 +188,7 @@ func TestUIOverhaulStaticContracts(t *testing.T) {
 		"gtk_grab_add(GTK_WIDGET(g_window))", "gtk_grab_remove(GTK_WIDGET(g_window))",
 		"drag_tick_cb", "g_drag_tick_id",
 		"gtk_window_begin_move_drag", "stop_native_drag", "native_poll_cb", "goBarUIPlainPosition",
+		"goBarUINativeDragStart", "goBarUINativeDragUnlock",
 		`g_signal_connect(g_window, "motion-notify-event", G_CALLBACK(drag_motion_cb), NULL)`,
 		`g_signal_connect(g_window, "grab-broken-event", G_CALLBACK(drag_grab_broken_cb), NULL)`,
 		".bar { background-color: #0d0f13; border: 1px solid rgba(255,255,255,0.09); border-radius: 8px; }",

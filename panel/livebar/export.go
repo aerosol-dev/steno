@@ -31,11 +31,13 @@ func goBarUIQuit() {
 }
 
 var (
-	barHyprMu  sync.Mutex
-	barHypr    *hyprland.Client
-	barWinAddr string
-	lastFocus  string
-	dragFocus  string
+	barHyprMu   sync.Mutex
+	barHypr     *hyprland.Client
+	barWinAddr  string
+	lastFocus   string
+	dragFocus   string
+	dragDone    bool
+	dragNoFocus bool
 )
 
 func hyprClient() *hyprland.Client {
@@ -88,7 +90,9 @@ func focusWindow(addr string) {
 	if c := hyprClient(); c != nil {
 		ctx, cancel := hyprContext()
 		defer cancel()
-		_ = c.FocusWindow(ctx, addr)
+		if err := c.FocusWindowNoWarp(ctx, addr); err != nil {
+			bar.Logf("drag focus restore failed: %v", err)
+		}
 		return
 	}
 	if x11Mode() {
@@ -299,24 +303,13 @@ func goBarUIHover() {
 	barHyprMu.Unlock()
 }
 
-func restoreFocusIfBarActive(target string) {
-	if target == "" {
-		return
-	}
-	class, addr, ok := focusedWindow()
-	if ok && addr != "" && !isBarClass(class) {
-		return
-	}
-	focusWindow(target)
-}
-
-//export goBarUIDragStart
-func goBarUIDragStart() {
+func recordDragFocus() {
 	class, addr, ok := focusedWindow()
 	if ok && addr != "" && !isBarClass(class) {
 		barHyprMu.Lock()
 		lastFocus = addr
 		dragFocus = addr
+		dragDone = false
 		barHyprMu.Unlock()
 		return
 	}
@@ -324,20 +317,96 @@ func goBarUIDragStart() {
 	if lastFocus != "" {
 		dragFocus = lastFocus
 	}
+	dragDone = false
 	barHyprMu.Unlock()
-	// The desktop can focus the plain fallback on mouse down. Keyboard
-	// focus is restored when the drag ends, after the pointer grab.
 }
 
+func applyBarNoFocus(enabled bool) error {
+	c := hyprClient()
+	if c == nil {
+		return nil
+	}
+	ctx, cancel := hyprContext()
+	defer cancel()
+	barHyprMu.Lock()
+	addr := barWinAddr
+	barHyprMu.Unlock()
+	if addr == "" {
+		found, err := findBarWindow(ctx, c)
+		if err != nil {
+			return err
+		}
+		addr = found
+	}
+	return c.SetWindowNoFocus(ctx, addr, enabled)
+}
+
+// goBarUINativeDragStart records the destination window and marks the bar
+// no_focus before the native move request. Hyprland then cannot steal focus
+// when the move starts or ends while the pointer is held.
+//
+//export goBarUINativeDragStart
+func goBarUINativeDragStart() {
+	recordDragFocus()
+	if err := applyBarNoFocus(true); err != nil {
+		bar.Logf("drag no_focus set: %v", err)
+		return
+	}
+	barHyprMu.Lock()
+	dragNoFocus = true
+	barHyprMu.Unlock()
+	bar.Logf("drag no_focus set")
+}
+
+//export goBarUINativeDragUnlock
+func goBarUINativeDragUnlock() {
+	barHyprMu.Lock()
+	had := dragNoFocus
+	dragNoFocus = false
+	barHyprMu.Unlock()
+	if !had {
+		return
+	}
+	if err := applyBarNoFocus(false); err != nil {
+		bar.Logf("drag no_focus clear: %v", err)
+		return
+	}
+	bar.Logf("drag no_focus clear")
+}
+
+//export goBarUIDragStart
+func goBarUIDragStart() {
+	recordDragFocus()
+}
+
+// goBarUIDragEnd restores keyboard focus if a drag left it on the bar. It
+// only runs when the bar is actually active, so a normal drag end that
+// Hyprland left on the destination window is a no-op.
+//
 //export goBarUIDragEnd
 func goBarUIDragEnd() {
 	barHyprMu.Lock()
+	if dragDone {
+		barHyprMu.Unlock()
+		return
+	}
 	target := dragFocus
 	if target == "" {
 		target = lastFocus
 	}
 	barHyprMu.Unlock()
-	restoreFocusIfBarActive(target)
+	if target == "" {
+		return
+	}
+	class, addr, ok := focusedWindow()
+	if !ok || addr == "" || !isBarClass(class) {
+		return
+	}
+	barHyprMu.Lock()
+	dragDone = true
+	barHyprMu.Unlock()
+	bar.Logf("drag focus restore -> %s", target)
+	focusWindow(target)
 }
 
 //export goBarUINativeDragLog

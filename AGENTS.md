@@ -183,7 +183,11 @@ The bar is movable from its six-dot grip on the top row. Plain GTK windows
 `_NET_WM_MOVERESIZE` on X11), so the compositor owns the pointer grab and
 cursor. Plain windows never write a position back while visible: Hyprland
 geometry is read-only polled while visible and the final clamped position is
-saved when it settles. Host layer-shell surfaces cannot use a native move;
+saved when it settles. While a native drag is active the bar is marked
+`no_focus` before the move request so Hyprland cannot steal keyboard focus on
+press or release, and focus handback on Hyprland temporarily disables
+`cursor:no_warps` so the focus dispatcher never warps the pointer. Host
+layer-shell surfaces cannot use a native move;
 they use the fallback grab (`gtk_grab_add`), coalesced frame tick
 (`drag_tick_cb`) and global pointer coordinates (Hyprland `cursorpos`, X11
 root coords). Layer-shell persists the top-left position in

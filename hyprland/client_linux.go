@@ -389,6 +389,44 @@ func (c *Client) FocusWindow(ctx context.Context, address string) error {
 	return c.dispatch(ctx, lua, classic)
 }
 
+// FocusWindowNoWarp switches compositor focus without moving the pointer.
+// Hyprland's focus dispatcher always warps to the target window, so the Lua
+// runtime temporarily disables cursor:no_warps for the synchronous focus
+// call and restores the previous value before returning.
+func (c *Client) FocusWindowNoWarp(ctx context.Context, address string) error {
+	if !addrRe.MatchString(address) {
+		return fmt.Errorf("hyprland: invalid window address %q", address)
+	}
+	lua := fmt.Sprintf(
+		`local prev = hl.get_config("cursor:no_warps") == true; `+
+			`hl.config({ cursor = { no_warps = true } }); `+
+			`local ok, err = pcall(function() hl.dispatch(hl.dsp.focus({ window = %q })) end); `+
+			`hl.config({ cursor = { no_warps = prev } }); `+
+			`if not ok then error(err) end`,
+		"address:"+address,
+	)
+	return c.Eval(ctx, lua)
+}
+
+// SetWindowNoFocus toggles a runtime no_focus override for one window. While
+// set, Hyprland ignores focus requests for that window and hit-testing skips
+// it, so callers must clear it as soon as the interaction ends.
+func (c *Client) SetWindowNoFocus(ctx context.Context, address string, enabled bool) error {
+	if !addrRe.MatchString(address) {
+		return fmt.Errorf("hyprland: invalid window address %q", address)
+	}
+	value := "0"
+	if enabled {
+		value = "1"
+	}
+	lua := fmt.Sprintf(
+		`hl.dsp.window.set_prop({ prop = "no_focus", value = %q, window = %q })`,
+		value, "address:"+address,
+	)
+	classic := fmt.Sprintf("setprop no_focus %s,address:%s", value, address)
+	return c.dispatch(ctx, lua, classic)
+}
+
 // MoveWindow moves the window with this address to the absolute layout
 // coordinates (x, y). Hyprland expects top-left screen coordinates and
 // validates the address before interpolation.

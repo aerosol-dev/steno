@@ -18,6 +18,8 @@ extern void goBarUISavePosition(int x, int y);
 extern void goBarUIHover(void);
 extern void goBarUIDragStart(void);
 extern void goBarUIDragEnd(void);
+extern void goBarUINativeDragStart(void);
+extern void goBarUINativeDragUnlock(void);
 
 enum {
     BAR_WIDTH = 460,
@@ -93,6 +95,7 @@ static int g_native_last_x = 0;
 static int g_native_last_y = 0;
 static int g_native_pos_known = 0;
 static int g_native_saved = 0;
+static int g_native_unlocked = 0;
 static int g_elapsed = 0;
 static double g_level = 0.0;
 static double g_bars[8];
@@ -935,12 +938,14 @@ static void stop_native_drag(int save) {
         if (save && g_native_pos_known) {
             goBarUISavePosition(g_bar_x, g_bar_y);
         }
-        if (!g_native_saved) goBarUIDragEnd();
+        goBarUIDragEnd();
         goBarUINativeDragLog(3, g_bar_x, g_bar_y);
     }
+    goBarUINativeDragUnlock();
     g_native_drag = 0;
     g_native_stable = 0;
     g_native_saved = 0;
+    g_native_unlocked = 0;
     if (g_drag_handle) gtk_widget_queue_draw(g_drag_handle);
 }
 
@@ -971,9 +976,15 @@ static gboolean native_poll_cb(gpointer data) {
             goBarUISavePosition(g_bar_x, g_bar_y);
             goBarUINativeDragLog(2, g_bar_x, g_bar_y);
         }
-        goBarUIDragEnd();
         g_native_saved = 1;
         if (g_drag_handle) gtk_widget_queue_draw(g_drag_handle);
+    }
+    if (!g_native_unlocked && g_native_stable >= 2) {
+        g_native_unlocked = 1;
+        goBarUINativeDragUnlock();
+    }
+    if (g_native_unlocked && g_native_stable >= 2) {
+        goBarUIDragEnd();
     }
     return G_SOURCE_CONTINUE;
 }
@@ -989,6 +1000,7 @@ static gboolean drag_button_press_cb(GtkWidget *widget, GdkEventButton *event, g
         g_native_drag = 1;
         g_native_saved = 0;
         g_native_stable = 0;
+        g_native_unlocked = 0;
         g_native_pos_known = 0;
         g_native_last_x = g_bar_x;
         g_native_last_y = g_bar_y;
@@ -1000,9 +1012,9 @@ static gboolean drag_button_press_cb(GtkWidget *widget, GdkEventButton *event, g
         }
         goBarUINativeDragLog(0, g_native_last_x, g_native_last_y);
         if (g_drag_handle) gtk_widget_queue_draw(g_drag_handle);
+        goBarUINativeDragStart();
         gtk_window_begin_move_drag(GTK_WINDOW(g_window), event->button,
             (gint)llround(event->x_root), (gint)llround(event->y_root), event->time);
-        goBarUIDragStart();
         if (!g_native_poll_id) g_native_poll_id = g_timeout_add(150, native_poll_cb, NULL);
         return TRUE;
     }
