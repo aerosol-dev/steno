@@ -74,8 +74,9 @@
     }
     .wave span {
       display: block; width: 4px; height: 3px; flex: none;
-      background: #4edea3; opacity: 0.28;
+      background: #767c85; opacity: 0.34;
     }
+    .wave.active span { background: #4edea3; }
     .timer {
       font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
       font-size: 11px; color: rgba(190, 199, 210, 0.58);
@@ -292,8 +293,10 @@
     function tickWave() {
       const recording = phase === 'recording';
       const finishing = phase === 'finishing' || phase === 'cleaning';
+      const speaking = recording && level > 0.025;
       const nowMs = performance.now();
       const t = nowMs / 90; // matches Linux monotonic microseconds / 90000
+      waveEl.classList.toggle('active', speaking);
       for (let i = 0; i < waveBars.length; i++) {
         let target;
         if (recording) {
@@ -309,7 +312,7 @@
         }
         const h = Math.max(3, barHeight[i] * 22);
         waveBars[i].style.height = h.toFixed(1) + 'px';
-        waveBars[i].style.opacity = recording ? (0.35 + barHeight[i] * 0.65).toFixed(2) : '0.22';
+        waveBars[i].style.opacity = speaking ? (0.35 + barHeight[i] * 0.65).toFixed(2) : '0.32';
       }
     }
 

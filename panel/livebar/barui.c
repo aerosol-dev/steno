@@ -79,6 +79,7 @@ static int g_bar_y = BAR_TOP_MARGIN;
 static int g_monitor_index = 0;
 static int g_layer_monitor_index = -1;
 static int g_dragging = 0;
+static int g_drag_apply_pending = 0;
 static int g_drag_offset_x = 0;
 static int g_drag_offset_y = 0;
 static int g_allocated_height = 0;
@@ -652,20 +653,16 @@ static gboolean wave_draw_cb(GtkWidget *widget, cairo_t *cr, gpointer data) {
     int h = gtk_widget_get_allocated_height(widget);
     (void)w;
     double bw = 4.0, gap = 3.0;
-    double wr = 0.306, wg = 0.871, wb = 0.639;
-    if (g_phase == PHASE_LOADING || g_phase == PHASE_FINISHING || g_phase == PHASE_CLEANING) {
-        wr = 0.886; wg = 0.706; wb = 0.373;
-    } else if (g_phase == PHASE_ERROR) {
-        wr = 0.898; wg = 0.282; wb = 0.302;
-    }
+    int speaking = (g_phase == PHASE_RECORDING && g_level > 0.025);
+    double wr = speaking ? 0.306 : 0.46;
+    double wg = speaking ? 0.871 : 0.49;
+    double wb = speaking ? 0.639 : 0.54;
     for (int i = 0; i < 8; i++) {
         double bh = g_bars[i] * (h - 4.0);
         if (bh < 3.0) bh = 3.0;
         double x = i * (bw + gap);
         double y = (h - bh) / 2.0;
-        double alpha;
-        if (g_phase == PHASE_RECORDING) alpha = 0.35 + g_bars[i] * 0.65;
-        else alpha = 0.22;
+        double alpha = speaking ? (0.35 + g_bars[i] * 0.65) : 0.32;
         cairo_set_source_rgba(cr, wr, wg, wb, alpha);
         cairo_rectangle(cr, x, y, bw, bh);
         cairo_fill(cr);
@@ -765,6 +762,8 @@ static gboolean show_idle(gpointer data) {
     gtk_widget_show_all(g_window);
     update_placeholder();
     update_height();
+    gtk_widget_set_size_request(GTK_WIDGET(g_window), BAR_WIDTH, g_height);
+    gtk_window_resize(GTK_WINDOW(g_window), BAR_WIDTH, g_height);
     apply_bar_position();
     g_timeout_add(60, apply_position_timeout_cb, NULL);
     g_timeout_add(220, apply_position_timeout_cb, NULL);
@@ -821,6 +820,26 @@ static void drag_handle_realize_cb(GtkWidget *widget, gpointer data) {
     set_widget_cursor(widget, "grab");
 }
 
+static void finish_drag(void) {
+    if (!g_dragging) return;
+    g_dragging = 0;
+    g_drag_apply_pending = 0;
+    clamp_bar_position();
+    apply_bar_position();
+    goBarUISavePosition(g_bar_x, g_bar_y);
+    goBarUIDragEnd();
+    set_widget_cursor(g_drag_handle, "grab");
+    set_widget_cursor(g_window, "default");
+    if (g_drag_handle) gtk_widget_queue_draw(g_drag_handle);
+}
+
+static gboolean drag_apply_idle(gpointer data) {
+    (void)data;
+    g_drag_apply_pending = 0;
+    if (g_dragging) apply_bar_position();
+    return G_SOURCE_REMOVE;
+}
+
 static gboolean drag_button_press_cb(GtkWidget *widget, GdkEventButton *event, gpointer data) {
     (void)widget;
     (void)data;
@@ -833,6 +852,7 @@ static gboolean drag_button_press_cb(GtkWidget *widget, GdkEventButton *event, g
     g_drag_offset_x = (int)llround(px) - g_bar_x;
     g_drag_offset_y = (int)llround(py) - g_bar_y;
     g_dragging = 1;
+    g_drag_apply_pending = 0;
     goBarUIDragStart();
     set_widget_cursor(g_drag_handle, "grabbing");
     set_widget_cursor(g_window, "grabbing");
@@ -844,6 +864,20 @@ static gboolean drag_motion_cb(GtkWidget *widget, GdkEventMotion *event, gpointe
     (void)widget;
     (void)data;
     if (!g_dragging) return FALSE;
+    // A release can be lost while the compositor moves the window. Recover
+    // from the button state instead of keeping the pointer grabbed.
+    if (event && (event->state & GDK_BUTTON1_MASK) == 0 && event->type == GDK_MOTION_NOTIFY) {
+        gboolean pressed = TRUE;
+        if (event->device && event->window) {
+            GdkModifierType mask = 0;
+            gdk_device_get_state(event->device, event->window, NULL, &mask);
+            pressed = (mask & GDK_BUTTON1_MASK) != 0;
+        }
+        if (!pressed) {
+            finish_drag();
+            return TRUE;
+        }
+    }
     double px = 0, py = 0;
     if (!event_pointer_global((GdkEvent *)event, &px, &py)) return FALSE;
     int cx = (int)llround(px);
@@ -853,10 +887,14 @@ static gboolean drag_motion_cb(GtkWidget *widget, GdkEventMotion *event, gpointe
     int mon = monitor_containing(cx, cy);
     if (mon < 0) mon = monitor_nearest(cx, cy);
     g_monitor_index = mon;
+    if (x == g_bar_x && y == g_bar_y) return TRUE;
     g_bar_x = x;
     g_bar_y = y;
     clamp_bar_position();
-    apply_bar_position();
+    if (!g_drag_apply_pending) {
+        g_drag_apply_pending = 1;
+        g_idle_add(drag_apply_idle, NULL);
+    }
     return TRUE;
 }
 
@@ -864,14 +902,7 @@ static gboolean drag_button_release_cb(GtkWidget *widget, GdkEventButton *event,
     (void)widget;
     (void)data;
     if (!g_dragging || event->button != 1) return FALSE;
-    g_dragging = 0;
-    clamp_bar_position();
-    apply_bar_position();
-    goBarUISavePosition(g_bar_x, g_bar_y);
-    goBarUIDragEnd();
-    set_widget_cursor(g_drag_handle, "grab");
-    set_widget_cursor(g_window, "default");
-    if (g_drag_handle) gtk_widget_queue_draw(g_drag_handle);
+    finish_drag();
     return TRUE;
 }
 
@@ -879,7 +910,7 @@ static gboolean drag_enter_cb(GtkWidget *widget, GdkEventCrossing *event, gpoint
     (void)widget;
     (void)event;
     (void)data;
-    goBarUIHover();
+    if (!g_dragging) goBarUIHover();
     return FALSE;
 }
 
@@ -915,7 +946,8 @@ static void add_css(void) {
         "button.quit:hover { color: #e8e9ee; background-color: rgba(255,255,255,0.08); }\n"
         "button.quit:active { color: #e8e9ee; background-color: rgba(255,255,255,0.14); }\n"
         "button.quit label { color: inherit; background: none; background-image: none; }\n"
-        "textview, textview text { background-color: transparent; color: #e8e9ee; font-size: 12.5px; }\n"
+        "textview, textview text { background-color: transparent; color: #e8e9ee; font-size: 12.5px; min-height: 0; }\n"
+        "scrolledwindow { min-height: 0; }\n"
         ".placeholder { color: rgba(190,199,210,0.55); font-style: italic; font-size: 12.5px; }\n"
         "scrollbar { background-color: transparent; }\n"
         "scrolledwindow undershoot, scrolledwindow overshoot, scrolledwindow junction { background: none; background-image: none; border: none; box-shadow: none; padding: 0; }\n";
@@ -1008,6 +1040,7 @@ int barui_init(int mode, int initial_x, int initial_y, int has_position) {
     g_signal_connect(g_drag_handle, "motion-notify-event", G_CALLBACK(drag_motion_cb), NULL);
     g_signal_connect(g_drag_handle, "button-release-event", G_CALLBACK(drag_button_release_cb), NULL);
     g_signal_connect(g_drag_handle, "enter-notify-event", G_CALLBACK(drag_enter_cb), NULL);
+    g_signal_connect(g_window, "button-release-event", G_CALLBACK(drag_button_release_cb), NULL);
     gtk_box_pack_start(GTK_BOX(g_toprow), g_drag_handle, FALSE, FALSE, 0);
 
     g_dot = gtk_drawing_area_new();
@@ -1018,6 +1051,7 @@ int barui_init(int mode, int initial_x, int initial_y, int has_position) {
     g_phase_label = gtk_label_new("Ready");
     css_add_class(g_phase_label, "phase", TRUE);
     gtk_label_set_xalign(GTK_LABEL(g_phase_label), 0.0f);
+    gtk_widget_set_valign(g_phase_label, GTK_ALIGN_CENTER);
     gtk_box_pack_start(GTK_BOX(g_toprow), g_phase_label, FALSE, FALSE, 0);
 
     GtkWidget *spacer = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
@@ -1031,6 +1065,7 @@ int barui_init(int mode, int initial_x, int initial_y, int has_position) {
 
     g_timer = gtk_label_new("0:00");
     css_add_class(g_timer, "timer", TRUE);
+    gtk_widget_set_valign(g_timer, GTK_ALIGN_CENTER);
     gtk_box_pack_start(GTK_BOX(g_toprow), g_timer, FALSE, FALSE, 0);
 
     GtkWidget *quit = gtk_button_new_with_label("✕");
@@ -1049,6 +1084,8 @@ int barui_init(int mode, int initial_x, int initial_y, int has_position) {
     g_scroll = gtk_scrolled_window_new(NULL, NULL);
     gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(g_scroll), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
     gtk_scrolled_window_set_overlay_scrolling(GTK_SCROLLED_WINDOW(g_scroll), TRUE);
+    gtk_scrolled_window_set_min_content_height(GTK_SCROLLED_WINDOW(g_scroll), 0);
+    gtk_widget_set_size_request(g_scroll, -1, 0);
     gtk_container_add(GTK_CONTAINER(overlay), g_scroll);
 
     g_text = gtk_text_view_new();
