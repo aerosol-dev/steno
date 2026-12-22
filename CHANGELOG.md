@@ -2,6 +2,29 @@
 
 Versioning uses `0.MINOR.PATCH-beta.N`. Feature milestones bump `MINOR`, bug fixes and small polish bump `PATCH`. `N` increments when re-cutting the same version. Releases before `0.6.1-beta.1` are renamed to match this scheme.
 
+## v0.9.1-beta.1 - Windows meeting detection, notifications and UI parity (2026-12-22)
+
+### Windows meeting detection
+
+- Added a native Windows detector built from top-level window enumeration and active WASAPI capture sessions. It matches apps that currently hold the microphone and ignores system audio services and steno processes.
+- Window matching uses process binary names so Chromium and Electron audio child processes resolve to the right browser or app window. Browser meetings recognize Google Meet, Zoom Web and Teams Web titles, and unknown microphone apps get a lower-confidence generic prompt.
+- Settings > Meetings > Offer to record meetings is now available on Windows. Prompts stay off while recording or saving and clear when the call releases the microphone.
+
+### Windows notifications
+
+- Added notification-area balloons for meeting prompts and dictation errors. The dashboard tray icon is reused when present, with a temporary tray icon for resident-bar errors.
+- Clicking a meeting notification restores the dashboard with the Start meeting and Dismiss prompt. Close clears the balloon when the prompt is resolved or hidden.
+
+### Dictation bar UI parity
+
+- Windows dictation bar borders, radii, state backgrounds and borders now match the Linux bar for Ready, Listening, Processing, Saved and Error.
+- Aligned phase chip colors, grip dot geometry, waveform grey and active colors, mono font stack and transcript styles between Linux and Windows.
+- Dashboard and meeting bar remain shared frontends across both OSes.
+
+### Docs
+
+- Updated the Windows test guide with meeting detection, notifications and ASR GPU fallback checks and removed the old detector/notification limits.
+
 ## v0.9.0-beta.1 - Streaming models, UI overhaul, dictionary and Windows beta (2026-12-22)
 
 ### Dictation bar and dashboard
