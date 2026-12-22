@@ -33,9 +33,15 @@ func TestCleanupUIHasBulletWarningAndStyles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"value: 'super_casual'", "summarizeBullets", "cleanupStyleSelect.getValue(), $('summarizeBullets').checked", "+ Add provider...", "providerName: providerName", "lines.join('\\n')"} {
+	for _, want := range []string{"value: 'super_casual'", "summarizeBullets", "cleanupStyleSelect.getValue(), $('summarizeBullets').checked", "+ Add provider...", "providerName: providerName", "return [url, model, key].filter(Boolean).join(', ')"} {
 		if !strings.Contains(string(js), want) {
 			t.Fatalf("cleanup UI script missing %q", want)
 		}
+	}
+	if strings.Contains(string(js), " · ") {
+		t.Fatal("dashboard UI script still uses middle-dot separators")
+	}
+	if strings.Contains(string(html), "Hand edits are honored") {
+		t.Fatal("settings subtitle still mentions hand edits")
 	}
 }

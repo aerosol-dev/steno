@@ -491,7 +491,7 @@ function renderHotkeySection(v) {
     envParts.push(env.os);
   }
   if (env.hotkeyBackend) envParts.push(env.hotkeyBackend);
-  $('hotkeyEnv').textContent = envParts.join(' · ');
+  $('hotkeyEnv').textContent = envParts.join(', ');
 
   $('hotkeyNote').classList.toggle('hidden', !env.hotkeyNote);
   $('hotkeyNote').textContent = env.hotkeyNote || '';
@@ -526,9 +526,7 @@ function providerSummaryText(name) {
   const model = $('model').value.trim();
   const p = providerByName(name);
   const key = $('apikey').value.trim() ? 'key entered' : (p && p.keyStored ? 'key saved' : 'no key');
-  const lines = [url];
-  if (model || key) lines.push([model, key].filter(Boolean).join(', '));
-  return lines.join('\n');
+  return [url, model, key].filter(Boolean).join(', ');
 }
 
 function updateProviderSummary() {
@@ -1264,7 +1262,7 @@ function renderHistoryList() {
     const meta = el('span', 'history-item-meta', [
       fmtMeetingDate(item.startedAt),
       fmtMeetingDuration(item.durationMs),
-    ].filter(Boolean).join(' · '));
+    ].filter(Boolean).join(', '));
     btn.append(top, meta);
     btn.addEventListener('click', () => selectHistory(item.id, true));
     box.append(btn);
@@ -1296,7 +1294,7 @@ function renderHistoryDetail() {
   $('historyDetailMeta').textContent = [
     fmtMeetingDate(detail.startedAt),
     fmtMeetingDuration(detail.durationMs),
-  ].filter(Boolean).join(' · ');
+  ].filter(Boolean).join(', ');
   const seg = (detail.segments && detail.segments[0]) || {};
   const cleaned = seg.text || '';
   const raw = seg.rawText || '';
@@ -1835,7 +1833,7 @@ async function refreshMeetingsList() {
         fmtMeetingDate(m.startedAt),
         fmtMeetingDuration(m.durationMs),
         meetingStatusLabel(m.status),
-      ].filter(Boolean).join(' · ');
+      ].filter(Boolean).join(', ');
       const meta = el('span', 'meeting-item-meta', metaText);
       item.append(title, meta);
       item.addEventListener('click', () => selectMeeting(m.id, true));
@@ -1993,7 +1991,7 @@ function renderMeetingDetail(detail) {
     fmtMeetingDuration(detail.durationMs),
     meetingStatusLabel(detail.status),
   ];
-  $('meetingDetailMeta').textContent = metaParts.filter(Boolean).join(' · ');
+  $('meetingDetailMeta').textContent = metaParts.filter(Boolean).join(', ');
   $('meetingRetry').classList.toggle('hidden', detail.status !== 'failed');
   $('meetingRetry').disabled = false;
   $('meetingExportMarkdown').disabled = false;
