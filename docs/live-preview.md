@@ -228,14 +228,19 @@ surface with keyboard mode `NONE`, so it never takes focus. The static
 Hyprland's Wayland security-context policy hides layer-shell from Flatpak
 clients; X11 also uses the plain GTK window fallback. `focus restore -> <addr>`
 appears only if a compositor ignored the no-focus hint and the fallback
-handback ran. Dragging the six-dot grip uses global pointer coordinates
-(Hyprland `cursorpos` or X11 root coords), clamps to the visible monitor,
-switches layer-shell monitors across outputs and saves the top-left position
-in `$XDG_DATA_HOME/steno/bar-position.ini`. On show the bar picks the
-focused Hyprland monitor and opens top center 100 px below the top there
-unless a saved position belongs to that monitor. On the plain Hyprland fallback Hyprland focuses the
-bar on mouse down; the drag end hands keyboard focus back to the remembered
-destination window.
+handback ran. Plain GTK windows (Flatpak, plain Hyprland fallback, X11) use
+native compositor move dragging (`gtk_window_begin_move_drag`); Hyprland
+`MoveWindow` is never called while visible, geometry is read-only polled and
+the settled position is saved in `$XDG_DATA_HOME/steno/bar-position.ini`.
+Host layer-shell surfaces cannot use native move, so the six-dot grip uses
+global pointer coordinates (Hyprland `cursorpos` or X11 root coords), clamps
+to the visible monitor, switches layer-shell monitors across outputs and saves
+the top-left position there. On show the bar picks the focused Hyprland
+monitor and opens top center 100 px below the top there unless a saved
+position belongs to that monitor. On the plain Hyprland fallback Hyprland
+focuses the bar on mouse down; focus returns to the remembered destination
+window once the position settles. Other Wayland compositors own plain window
+placement, so no absolute position is saved or restored.
 
 `live.log` (`$XDG_RUNTIME_DIR/steno/live.log`) lines to know:
 

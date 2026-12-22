@@ -44,14 +44,16 @@ type Monitor struct {
 // ClientWindow is the subset of `j/clients` fields steno uses (window
 // geometry for choosing the monitor the bar should sit on).
 type ClientWindow struct {
-	Address string `json:"address"`
-	Class   string `json:"class"`
-	Title   string `json:"title"`
-	PID     int    `json:"pid"`
-	Hidden  bool   `json:"hidden"`
-	Visible bool   `json:"visible"`
-	At      [2]int `json:"at"`
-	Size    [2]int `json:"size"`
+	Address      string `json:"address"`
+	Class        string `json:"class"`
+	InitialClass string `json:"initialClass"`
+	Title        string `json:"title"`
+	PID          int    `json:"pid"`
+	Mapped       bool   `json:"mapped"`
+	Hidden       bool   `json:"hidden"`
+	Visible      bool   `json:"visible"`
+	At           [2]int `json:"at"`
+	Size         [2]int `json:"size"`
 }
 
 // Version is the subset of `j/version` fields.

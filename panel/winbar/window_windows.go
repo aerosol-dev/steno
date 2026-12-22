@@ -4,6 +4,7 @@ package main
 
 import (
 	"syscall"
+	"time"
 	"unsafe"
 
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
@@ -18,6 +19,8 @@ var (
 	procFindWindowW           = user32.NewProc("FindWindowW")
 	procGetWindowLongPtrW     = user32.NewProc("GetWindowLongPtrW")
 	procSetWindowLongPtrW     = user32.NewProc("SetWindowLongPtrW")
+	procGetWindowRect         = user32.NewProc("GetWindowRect")
+	procGetAsyncKeyState      = user32.NewProc("GetAsyncKeyState")
 	procShowWindow            = user32.NewProc("ShowWindow")
 	procGetForegroundWindow   = user32.NewProc("GetForegroundWindow")
 	procMonitorFromWindow     = user32.NewProc("MonitorFromWindow")
@@ -175,6 +178,99 @@ func clampToWorkArea(work winRect, x, y, width, height int) (int, int) {
 		y = maxY
 	}
 	return x, y
+}
+
+func windowRect(hwnd uintptr) (int, int, bool) {
+	var r winRect
+	ok, _, _ := procGetWindowRect.Call(hwnd, uintptr(unsafe.Pointer(&r)))
+	if ok == 0 {
+		return 0, 0, false
+	}
+	return int(r.left), int(r.top), true
+}
+
+func leftButtonDown() bool {
+	state, _, _ := procGetAsyncKeyState.Call(0x01)
+	return state&0x8000 != 0
+}
+
+// startPositionPoll watches the native window rectangle. Windows owns the
+// move loop during a titlebar drag and swallows the frontend mouseup, so
+// position is read from Win32 directly until the button is released and the
+// window settles, then clamped and saved once.
+func (u *winUI) startPositionPoll() {
+	if u.app == nil || u.app.ctx == nil {
+		return
+	}
+	u.mu.Lock()
+	if u.pollStop != nil {
+		u.mu.Unlock()
+		return
+	}
+	stop := make(chan struct{})
+	u.pollStop = stop
+	u.mu.Unlock()
+	go u.pollPosition(stop)
+}
+
+func (u *winUI) stopPositionPoll() {
+	u.mu.Lock()
+	stop := u.pollStop
+	u.pollStop = nil
+	u.mu.Unlock()
+	if stop != nil {
+		close(stop)
+	}
+}
+
+func (u *winUI) pollPosition(stop <-chan struct{}) {
+	ticker := time.NewTicker(150 * time.Millisecond)
+	defer ticker.Stop()
+	lastX, lastY := -1<<30, -1<<30
+	stable := 0
+	saved := false
+	for {
+		select {
+		case <-stop:
+			return
+		case <-ticker.C:
+		}
+		hwnd := u.findWindow()
+		if hwnd == 0 {
+			continue
+		}
+		x, y, ok := windowRect(hwnd)
+		if !ok {
+			continue
+		}
+		if leftButtonDown() {
+			lastX, lastY = x, y
+			stable = 0
+			saved = false
+			continue
+		}
+		if x != lastX || y != lastY {
+			lastX, lastY = x, y
+			stable = 0
+			saved = false
+			continue
+		}
+		stable++
+		if stable < 2 || saved {
+			continue
+		}
+		if cx, cy := u.clampPosition(x, y); cx != x || cy != y {
+			wailsruntime.WindowSetPosition(u.app.ctx, cx, cy)
+			x, y = cx, cy
+			lastX, lastY = cx, cy
+			stable = 0
+		}
+		if err := bar.SavePosition(bar.Position{X: x, Y: y}); err != nil {
+			bar.Logf("bar position save failed: %v", err)
+			continue
+		}
+		saved = true
+	}
 }
 
 func (u *winUI) clampPosition(x, y int) (int, int) {

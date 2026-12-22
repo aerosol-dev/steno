@@ -187,7 +187,7 @@ func TestUIOverhaulStaticContracts(t *testing.T) {
 	for _, want := range []string{
 		"gtk_grab_add(GTK_WIDGET(g_window))", "gtk_grab_remove(GTK_WIDGET(g_window))",
 		"drag_tick_cb", "g_drag_tick_id",
-		"gtk_window_begin_move_drag", "finish_native_drag", "goBarUIPlainPosition",
+		"gtk_window_begin_move_drag", "stop_native_drag", "native_poll_cb", "goBarUIPlainPosition",
 		`g_signal_connect(g_window, "motion-notify-event", G_CALLBACK(drag_motion_cb), NULL)`,
 		`g_signal_connect(g_window, "grab-broken-event", G_CALLBACK(drag_grab_broken_cb), NULL)`,
 		".bar { background-color: #0d0f13; border: 1px solid rgba(255,255,255,0.09); border-radius: 8px; }",
@@ -216,6 +216,16 @@ func TestUIOverhaulStaticContracts(t *testing.T) {
 	} {
 		if !strings.Contains(winBar, want) {
 			t.Fatalf("winbar index.html missing %q", want)
+		}
+	}
+	winWindowBytes, err := os.ReadFile("../winbar/window_windows.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	winWindow := string(winWindowBytes)
+	for _, want := range []string{"procGetWindowRect", "procGetAsyncKeyState", "pollPosition", "bar.SavePosition"} {
+		if !strings.Contains(winWindow, want) {
+			t.Fatalf("winbar window_windows.go missing %q", want)
 		}
 	}
 	for _, gone := range []string{"text-transform: uppercase", "inset 0 1px 0 var(--line-soft)"} {

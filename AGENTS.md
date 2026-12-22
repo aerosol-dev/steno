@@ -181,20 +181,26 @@ The bar is movable from its six-dot grip on the top row. Plain GTK windows
 (the Flatpak path) use the compositor's native interactive move
 (`gtk_window_begin_move_drag`, `xdg_toplevel.move` on Wayland,
 `_NET_WM_MOVERESIZE` on X11), so the compositor owns the pointer grab and
-cursor. Host layer-shell surfaces cannot use a native move; they use the
-fallback grab (`gtk_grab_add`), coalesced frame tick (`drag_tick_cb`) and
-global pointer coordinates (Hyprland `cursorpos`, X11 root coords). Both
-clamp to the visible monitor, support multi-monitor transitions and persist
-the top-left position in `$XDG_DATA_HOME/steno/bar-position.ini`.
+cursor. Plain windows never write a position back while visible: Hyprland
+geometry is read-only polled while visible and the final clamped position is
+saved when it settles. Host layer-shell surfaces cannot use a native move;
+they use the fallback grab (`gtk_grab_add`), coalesced frame tick
+(`drag_tick_cb`) and global pointer coordinates (Hyprland `cursorpos`, X11
+root coords). Layer-shell persists the top-left position in
+`$XDG_DATA_HOME/steno/bar-position.ini`. On Wayland desktops without a
+geometry query the compositor owns placement, so no position is saved or
+restored there.
 On show the bar selects the focused monitor from Hyprland
 (`goBarUIFocusOrigin`, monitor geometry match). A saved position is restored
 only when it belongs to that focused monitor, otherwise the bar opens top
 center 100 px below the top of that monitor. Layer-shell uses top/left anchors with margins and exclusive
 zone -1 so coordinates map directly to the monitor. Plain fallback moves the
-window through Hyprland `MoveWindow` on Hyprland or `gtk_window_move` on X11.
+window through Hyprland `MoveWindow` on Hyprland or `gtk_window_move` on X11
+only for show, monitor changes and reset, never during or after a drag.
 Settings > Dictation has Reset position or `livecontrol.SendResetPosition`
 which returns to top center 100 px below the top of the current monitor. On the plain Hyprland
-fallback a drag click can focus the bar, then hands focus back on release.
+fallback a drag click can focus the bar; focus is handed back once the
+position settles.
 
 - **Live preview**:
   - Streaming models (Parakeet Unified English): `StreamSession.Feed` gets
@@ -535,9 +541,12 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   handle), layer-shell on Hyprland/wlroots with plain GTK fallback, GTK
   clipboard helper and `-preview` mode. Drag clamps to monitors and saves
   `bar-position.ini` via Go exports in `export.go` (`goBarUISavePosition`,
-  `goBarUIDragStart/End`, `goBarUICursorPos`, `goBarUIMovePlain`).
-  `barui_reset_position` handles `reset-position`. Plain fallback on
-  Hyprland uses `hyprland.MoveWindow`; X11 uses `gtk_window_move`.
+  `goBarUIDragStart/End`, `goBarUICursorPos`, `goBarUIPlainPosition`,
+  `goBarUIMovePlain`, `goBarUINativeDragLog`). `barui_reset_position`
+  handles `reset-position`. Plain windows use native
+  `gtk_window_begin_move_drag`; Hyprland position is only polled while
+  visible and saved once the position settles. Show, monitor changes and
+  reset use `hyprland.MoveWindow` on Hyprland or `gtk_window_move` on X11.
   `livebar/README.md` has build/run/smoke steps. Inside
   Flatpak, Hyprland's Wayland security-context hides
   `zwlr_layer_shell_v1`, so auto mode deliberately uses the plain GTK

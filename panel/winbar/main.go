@@ -46,12 +46,13 @@ type winUI struct {
 	app *App
 	mu  sync.Mutex
 
-	exiting bool
-	shown   bool
-	posSet  bool
-	width   int
-	height  int
-	hwnd    uintptr
+	exiting  bool
+	shown    bool
+	posSet   bool
+	width    int
+	height   int
+	hwnd     uintptr
+	pollStop chan struct{}
 }
 
 func main() {
@@ -108,6 +109,7 @@ func (a *App) startup(ctx context.Context) {
 }
 
 func (a *App) shutdown(context.Context) {
+	a.ui.stopPositionPoll()
 	a.ctl.Shutdown()
 }
 
@@ -197,12 +199,14 @@ func (u *winUI) Show() {
 	u.mu.Lock()
 	u.shown = true
 	u.mu.Unlock()
+	u.startPositionPoll()
 }
 
 func (u *winUI) Hide() {
 	if u.app == nil || u.app.ctx == nil {
 		return
 	}
+	u.stopPositionPoll()
 	wailsruntime.WindowHide(u.app.ctx)
 	u.mu.Lock()
 	u.shown = false

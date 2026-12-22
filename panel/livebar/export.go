@@ -126,6 +126,12 @@ func hyprContext() (context.Context, context.CancelFunc) {
 	return context.WithTimeout(context.Background(), 350*time.Millisecond)
 }
 
+func isBarClient(w hyprland.ClientWindow) bool {
+	return strings.EqualFold(strings.TrimSpace(w.Class), "steno-live") ||
+		strings.EqualFold(strings.TrimSpace(w.InitialClass), "steno-live") ||
+		strings.EqualFold(strings.TrimSpace(w.Title), "steno-live")
+}
+
 func findBarClient(ctx context.Context, c *hyprland.Client) (hyprland.ClientWindow, error) {
 	clients, err := c.Clients(ctx)
 	if err != nil {
@@ -137,10 +143,10 @@ func findBarClient(ctx context.Context, c *hyprland.Client) (hyprland.ClientWind
 	var fallback hyprland.ClientWindow
 	found := false
 	for _, w := range clients {
-		if !strings.EqualFold(strings.TrimSpace(w.Class), "steno-live") {
+		if !isBarClient(w) {
 			continue
 		}
-		if !w.Visible || w.Hidden {
+		if w.Hidden || !w.Mapped {
 			continue
 		}
 		if cached != "" && w.Address == cached {
@@ -195,9 +201,11 @@ func goBarUIMovePlain(x, y C.int) C.int {
 	}
 	addr, err := findBarWindow(ctx, c)
 	if err != nil {
+		bar.Logf("bar move: %v", err)
 		return 0
 	}
 	if err := move(addr); err != nil {
+		bar.Logf("bar move to %d,%d failed: %v", int(x), int(y), err)
 		return 0
 	}
 	barHyprMu.Lock()
@@ -313,8 +321,9 @@ func goBarUIDragStart() {
 		return
 	}
 	barHyprMu.Lock()
-	target := lastFocus
-	dragFocus = target
+	if lastFocus != "" {
+		dragFocus = lastFocus
+	}
 	barHyprMu.Unlock()
 	// The desktop can focus the plain fallback on mouse down. Keyboard
 	// focus is restored when the drag ends, after the pointer grab.
@@ -324,7 +333,23 @@ func goBarUIDragStart() {
 func goBarUIDragEnd() {
 	barHyprMu.Lock()
 	target := dragFocus
-	dragFocus = ""
+	if target == "" {
+		target = lastFocus
+	}
 	barHyprMu.Unlock()
 	restoreFocusIfBarActive(target)
+}
+
+//export goBarUINativeDragLog
+func goBarUINativeDragLog(stage, x, y C.int) {
+	switch int(stage) {
+	case 0:
+		bar.Logf("drag native: press")
+	case 1:
+		bar.Logf("drag native: pos %d,%d", int(x), int(y))
+	case 2:
+		bar.Logf("drag native: settled %d,%d", int(x), int(y))
+	case 3:
+		bar.Logf("drag native: end %d,%d", int(x), int(y))
+	}
 }
