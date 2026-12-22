@@ -20,7 +20,7 @@ const (
 	meetingDetectInterval = 2 * time.Second
 )
 
-func meetingDetectionSupported() bool { return runtime.GOOS == "linux" }
+func meetingDetectionSupported() bool { return runtime.GOOS == "linux" || runtime.GOOS == "windows" }
 
 // syncMeetingWatcher starts or stops call detection according to
 // meetings.auto_detect. Disabling clears any open prompt and dismissal

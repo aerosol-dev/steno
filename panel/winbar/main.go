@@ -20,6 +20,7 @@ import (
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 
 	"steno/internal/clipboard"
+	"steno/notify"
 	"steno/panel/bar"
 )
 
@@ -230,6 +231,14 @@ func (u *winUI) FocusWindow(addr string) error {
 
 func (u *winUI) NotifyError(msg string) {
 	bar.Logf("notify: %s", msg)
+	go func() {
+		n, err := notify.Send(notify.Options{Title: "steno", Body: msg})
+		if err != nil {
+			return
+		}
+		time.Sleep(3 * time.Second)
+		_ = n.Close()
+	}()
 }
 
 func (u *winUI) ResetBarPosition() {

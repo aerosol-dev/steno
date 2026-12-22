@@ -15,12 +15,14 @@
       display: flex; flex-direction: column;
       width: 100%; height: 100%;
       background: #0d0f13;
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      border-radius: 8px;
       overflow: hidden;
     }
-    #bar.recording { background: #101412; }
-    #bar.finishing, #bar.cleaning { background: #101112; }
-    #bar.done { background: #0e1211; }
-    #bar.error { background: #161113; }
+    #bar.recording { background: #101412; border-color: rgba(78, 222, 163, 0.34); }
+    #bar.processing { background: #101112; border-color: rgba(226, 180, 95, 0.28); }
+    #bar.saved { background: #0e1211; border-color: rgba(78, 222, 163, 0.28); }
+    #bar.error { background: #161113; border-color: rgba(229, 72, 77, 0.30); }
     .toprow {
       display: flex; align-items: center; gap: 11px;
       height: 52px; min-height: 52px;
@@ -29,15 +31,15 @@
     .grip {
       width: 12px; height: 26px; flex: none;
       display: grid;
-      grid-template-columns: repeat(2, 3px);
-      grid-template-rows: repeat(3, 3px);
-      column-gap: 2px; row-gap: 4px;
+      grid-template-columns: repeat(2, 2.5px);
+      grid-template-rows: repeat(3, 2.5px);
+      column-gap: 2.2px; row-gap: 2.5px;
       align-content: center; justify-content: center;
       cursor: grab;
       --wails-draggable: drag;
     }
     .grip i {
-      display: block; width: 3px; height: 3px; border-radius: 50%;
+      display: block; width: 2.5px; height: 2.5px; border-radius: 50%;
       background: rgba(190, 199, 210, 0.38);
     }
     .grip:active { cursor: grabbing; }
@@ -49,14 +51,12 @@
       content: ''; position: absolute; inset: 1px; border-radius: 50%;
       background: #a6aeb8; opacity: 0.72;
     }
-    .loading .dot::after,
-    .finishing .dot::after,
-    .cleaning .dot::after { background: #e2b45f; opacity: 0.85; }
-    .recording .dot::after { background: #4edea3; opacity: 1; }
-    .done .dot::after { background: #4edea3; opacity: 1; }
+    .processing .dot::after { background: #e2b45f; opacity: 0.85; }
+    .recording .dot::after,
+    .saved .dot::after { background: #4edea3; opacity: 1; }
     .error .dot::after { background: #e5484d; opacity: 1; }
     .phase {
-      font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+      font-family: ui-monospace, 'JetBrains Mono', 'Cascadia Mono', Consolas, monospace;
       font-size: 10.5px; font-weight: 600; letter-spacing: 0.01em;
       color: rgba(190, 199, 210, 0.62);
       background: rgba(255, 255, 255, 0.045);
@@ -78,7 +78,7 @@
     }
     .wave.active span { background: #4edea3; }
     .timer {
-      font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+      font-family: ui-monospace, 'JetBrains Mono', 'Cascadia Mono', Consolas, monospace;
       font-size: 11px; color: rgba(190, 199, 210, 0.58);
       font-variant-numeric: tabular-nums; white-space: nowrap;
     }
@@ -92,6 +92,8 @@
     }
     button.quit:hover { color: #e8e9ee; background: rgba(255, 255, 255, 0.08); }
     button.quit:active { color: #e8e9ee; background: rgba(255, 255, 255, 0.14); }
+    button.quit:focus { outline: none; }
+    button.quit:focus-visible { outline: 2px solid rgba(78, 222, 163, 0.55); outline-offset: 1px; }
     #transcript {
       display: none; flex: 1 1 auto; min-height: 0;
       padding: 2px 16px 12px 16px;
@@ -215,7 +217,9 @@
 
     function render(allConfirmed) {
       const state = error ? 'error' : phase;
-      bar.className = 'bar ' + state;
+      const rootState = state === 'done' ? 'saved' :
+        (state === 'loading' || state === 'finishing' || state === 'cleaning') ? 'processing' : state;
+      bar.className = 'bar ' + rootState;
       phaseEl.textContent = labels[state] || state;
       phaseEl.className = 'phase' +
         ((state === 'recording') ? ' rec' :

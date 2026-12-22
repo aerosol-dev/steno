@@ -82,7 +82,9 @@ Meetings use responsive split list/detail layouts. Dictation and meeting
 bars use Ready/Loading/Listening/Processing/Saved/Error states with flat
 state blocks and static idle waves. The resident bar is hidden at rest by
 default. `dictation.keep_bar_visible_when_idle` is opt-in for keeping it
-visible at rest. The Soon/Agents placeholder is removed.
+visible at rest. Linux and Windows dictation bars share the same state
+colors, phase chips, grip dots, waveform and transcript styles. The
+Soon/Agents placeholder is removed.
 
 **Streaming engine + model catalog upgraded.** Parakeet GGUF models now run
 through `transcribe.cpp` (`sys/transcribe`, bundled `libsteno-transcribe`)
@@ -890,9 +892,13 @@ and [docs/research/overlay-dictation-architecture.md](docs/research/overlay-dict
   loopback landed in `3e1015a` (#57) and are awaiting hardware verification.
   `v0.9.0-beta.1` attaches the Windows MSI and portable zip to the GitHub
   release. Installation, data paths and the manual checklist are in
-  `docs/windows-testing.md`. Remaining: Windows meeting detection and toast
-  notifications (#58), code signing (#59), and live Windows 11 verification
-  for #50 to #57, #63 and #67. macOS is not scoped yet.
+  `docs/windows-testing.md`. Windows meeting detection enumerates top-level
+  windows with process binary names and active WASAPI capture sessions,
+  handles browser/Electron audio child processes and ignores system audio
+  services. Notifications use tray balloons through the active tray icon or
+  a temporary one, with a click restoring the dashboard prompt. Remaining:
+  code signing (#59) and live Windows 11 verification for #50 to #58, #63
+  and #67. macOS is not scoped yet.
 - **Portability / packaging**: Phase 0 (Hyprland IPC client, no hyprctl
   spawns, `STENO_CHORD=compositor` chord without uinput) and Phase 1
   (model resolver/downloader, Flatpak hotkey bound automatically at

@@ -106,7 +106,9 @@ Windows 11 x64 is in beta. While steno is running, the dashboard binds
 dedicated message-loop thread. Settings > Dictation > Apply rebinds the
 runtime hotkey and reports the Win32 backend or a clear error. Paste uses
 Win32 clipboard plus `SendInput` (Ctrl+V, or Ctrl+Shift+V in recognized
-terminal window classes). Install and test steps are in
+terminal window classes). Meeting auto-detect matches top-level windows with
+active WASAPI capture sessions, and notifications use tray balloons that
+open the dashboard prompt. Install and test steps are in
 [windows-testing.md](windows-testing.md).
 
 ## Login autostart

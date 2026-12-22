@@ -190,9 +190,32 @@ func TestUIOverhaulStaticContracts(t *testing.T) {
 		"gtk_window_begin_move_drag", "finish_native_drag", "goBarUIPlainPosition",
 		`g_signal_connect(g_window, "motion-notify-event", G_CALLBACK(drag_motion_cb), NULL)`,
 		`g_signal_connect(g_window, "grab-broken-event", G_CALLBACK(drag_grab_broken_cb), NULL)`,
+		".bar { background-color: #0d0f13; border: 1px solid rgba(255,255,255,0.09); border-radius: 8px; }",
+		".bar.processing { background-color: #101112; border-color: rgba(226,180,95,0.28); }",
+		".bar.saved { background-color: #0e1211; border-color: rgba(78,222,163,0.28); }",
+		".phase { font-family: ui-monospace, 'JetBrains Mono', 'Cascadia Mono', Consolas, monospace;",
 	} {
 		if !strings.Contains(barC, want) {
 			t.Fatalf("barui.c missing %q", want)
+		}
+	}
+	winBarBytes, err := os.ReadFile("../winbar/frontend/dist/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	winBar := string(winBarBytes)
+	for _, want := range []string{
+		"background: #0d0f13;", "border: 1px solid rgba(255, 255, 255, 0.09);",
+		"#bar.recording { background: #101412; border-color: rgba(78, 222, 163, 0.34); }",
+		"#bar.processing { background: #101112; border-color: rgba(226, 180, 95, 0.28); }",
+		"#bar.saved { background: #0e1211; border-color: rgba(78, 222, 163, 0.28); }",
+		"#bar.error { background: #161113; border-color: rgba(229, 72, 77, 0.30); }",
+		"grid-template-columns: repeat(2, 2.5px);",
+		"font-family: ui-monospace, 'JetBrains Mono', 'Cascadia Mono', Consolas, monospace;",
+		"const rootState =", "listening…",
+	} {
+		if !strings.Contains(winBar, want) {
+			t.Fatalf("winbar index.html missing %q", want)
 		}
 	}
 	for _, gone := range []string{"text-transform: uppercase", "inset 0 1px 0 var(--line-soft)"} {

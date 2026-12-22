@@ -5,6 +5,7 @@ package tray
 import (
 	"fmt"
 	"runtime"
+	"strings"
 	"sync"
 	"unsafe"
 
@@ -25,10 +26,14 @@ const (
 	menuOpen        = 1
 	menuQuit        = 2
 	nimAdd          = 0
+	nimModify       = 1
 	nimDelete       = 2
 	nifMessage      = 0x00000001
 	nifIcon         = 0x00000002
 	nifTip          = 0x00000004
+	nifInfo         = 0x00000010
+	niifInfo        = 0x00000001
+	ninBalloonClick = 0x0405
 	idiApplication  = 32512
 	mfString        = 0x00000000
 	tpmRightButton  = 0x0002
@@ -269,6 +274,78 @@ func (t *windowsTray) addIcon() error {
 	return nil
 }
 
+func (t *windowsTray) showBalloon(title, body string) error {
+	if t == nil || t.hwnd == 0 {
+		return fmt.Errorf("tray: not running")
+	}
+	if strings.TrimSpace(title) == "" {
+		title = t.opts.Title
+	}
+	if title == "" {
+		title = "steno"
+	}
+	var nid notifyIconDataW
+	nid.cbSize = uint32(unsafe.Sizeof(nid))
+	nid.hWnd = t.hwnd
+	nid.uID = 1
+	nid.uFlags = nifInfo
+	copyUTF16(nid.szInfoTitle[:], title)
+	copyUTF16(nid.szInfo[:], body)
+	nid.dwInfoFlags = niifInfo
+	ok, _, callErr := procShellNotifyIconW.Call(nimModify, uintptr(unsafe.Pointer(&nid)))
+	if ok == 0 {
+		return fmt.Errorf("tray: show balloon: %w", callErr)
+	}
+	return nil
+}
+
+func (t *windowsTray) clearBalloon() {
+	if t == nil || t.hwnd == 0 {
+		return
+	}
+	var nid notifyIconDataW
+	nid.cbSize = uint32(unsafe.Sizeof(nid))
+	nid.hWnd = t.hwnd
+	nid.uID = 1
+	nid.uFlags = nifInfo
+	_, _, _ = procShellNotifyIconW.Call(nimModify, uintptr(unsafe.Pointer(&nid)))
+}
+
+// Notify shows a balloon notification. It uses the active tray icon when
+// one is running in this process, otherwise it starts a temporary tray icon
+// and removes it when the returned close function is called.
+func Notify(title, body string) (func(), error) {
+	t := currentTray()
+	var tempStop func()
+	if t == nil {
+		stop, err := Start(Options{Title: "steno"})
+		if err != nil {
+			return nil, err
+		}
+		tempStop = stop
+		t = currentTray()
+		if t == nil {
+			stop()
+			return nil, fmt.Errorf("tray: notification icon unavailable")
+		}
+	}
+	if err := t.showBalloon(title, body); err != nil {
+		if tempStop != nil {
+			tempStop()
+		}
+		return nil, err
+	}
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			t.clearBalloon()
+			if tempStop != nil {
+				tempStop()
+			}
+		})
+	}, nil
+}
+
 func (t *windowsTray) removeIcon() error {
 	var nid notifyIconDataW
 	nid.cbSize = uint32(unsafe.Sizeof(nid))
@@ -346,7 +423,7 @@ func trayWndProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 			return 0
 		}
 		switch uint32(lParam) & 0xffff {
-		case wmLButtonUp, wmLButtonDblClk:
+		case wmLButtonUp, wmLButtonDblClk, ninBalloonClick:
 			if t.opts.OnActivate != nil {
 				go t.opts.OnActivate()
 			}

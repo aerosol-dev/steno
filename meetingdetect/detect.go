@@ -12,6 +12,10 @@ type WindowSignal struct {
 	Title  string
 	PID    int
 	Hidden bool
+	// Binary is the process executable base name without .exe when the
+	// platform can resolve it (Windows). Empty on Linux, where window class
+	// and PID matching are used.
+	Binary string
 }
 
 // AudioSignal is one application process currently holding an active

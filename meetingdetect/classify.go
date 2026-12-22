@@ -144,31 +144,42 @@ func ignoreAudioProc(binary, name string) bool {
 	return strings.Contains(bin, "steno") || strings.Contains(appName, "steno")
 }
 
-func windowForApp(s Snapshot, spec *appSpec, pid int) (WindowSignal, bool) {
-	var candidates []WindowSignal
+func windowsForApp(s Snapshot, spec *appSpec, pid int) []WindowSignal {
+	var out []WindowSignal
 	for _, w := range s.Windows {
 		if w.Hidden || ignoreWindowClasses[normalized(w.Class)] {
 			continue
 		}
 		classMatch := matchesAny(w.Class, spec.classes) || containsAny(w.Class, spec.binaries)
+		binaryMatch := w.Binary != "" && (matchesAny(w.Binary, spec.binaries) || matchesAny(w.Binary, spec.classes))
 		pidMatch := pid > 0 && w.PID == pid
-		if !classMatch && !pidMatch {
+		if !classMatch && !binaryMatch && !pidMatch {
 			continue
 		}
-		candidates = append(candidates, w)
+		out = append(out, w)
 	}
-	if len(candidates) == 0 {
+	sort.SliceStable(out, func(i, j int) bool {
+		iPID := pid > 0 && out[i].PID == pid
+		jPID := pid > 0 && out[j].PID == pid
+		if iPID != jPID {
+			return iPID
+		}
+		iBin := out[i].Binary != "" && matchesAny(out[i].Binary, spec.binaries)
+		jBin := out[j].Binary != "" && matchesAny(out[j].Binary, spec.binaries)
+		if iBin != jBin {
+			return iBin
+		}
+		return len(out[i].Title) > len(out[j].Title)
+	})
+	return out
+}
+
+func windowForApp(s Snapshot, spec *appSpec, pid int) (WindowSignal, bool) {
+	wins := windowsForApp(s, spec, pid)
+	if len(wins) == 0 {
 		return WindowSignal{}, false
 	}
-	sort.SliceStable(candidates, func(i, j int) bool {
-		iMatch := pid > 0 && candidates[i].PID == pid
-		jMatch := pid > 0 && candidates[j].PID == pid
-		if iMatch != jMatch {
-			return iMatch
-		}
-		return len(candidates[i].Title) > len(candidates[j].Title)
-	})
-	return candidates[0], true
+	return wins[0], true
 }
 
 func browserSite(title string) (key, label, clean string, ok bool) {
@@ -288,16 +299,20 @@ func genericWindowForAudio(s Snapshot, audio AudioSignal) (WindowSignal, bool) {
 		}
 		pidMatch := audio.PID > 0 && w.PID == audio.PID
 		classMatch := classMatchesAudio(w.Class, audio.Binary, audio.Name)
+		binaryMatch := w.Binary != "" && audio.Binary != "" && normalized(w.Binary) == normalized(audio.Binary)
 		titleMatch := false
 		if bin := normalized(filepath.Base(strings.TrimSpace(audio.Binary))); len(bin) >= 4 && !ignoreAudioBinaries[bin] {
 			titleMatch = strings.Contains(normalized(w.Title), bin)
 		}
-		if !pidMatch && !classMatch && !titleMatch {
+		if !pidMatch && !classMatch && !binaryMatch && !titleMatch {
 			continue
 		}
 		score := len(w.Title)
 		if classMatch {
 			score += 10000
+		}
+		if binaryMatch {
+			score += 15000
 		}
 		if pidMatch {
 			score += 20000
@@ -394,8 +409,8 @@ func Classify(s Snapshot) Result {
 			continue
 		}
 		if spec == &browserSpec {
-			win, hasWin := windowForApp(s, spec, audio.PID)
-			if hasWin {
+			siteFound := false
+			for _, win := range windowsForApp(s, spec, audio.PID) {
 				if key, label, clean, ok := browserSite(win.Title); ok {
 					site := browserSpec
 					site.key, site.label = key, label
@@ -404,12 +419,15 @@ func Classify(s Snapshot) Result {
 					if better(cand, best) {
 						best = cand
 					}
-					continue
+					siteFound = true
+					break
 				}
 			}
-			cand := candidate(&browserSpec, "", "browser microphone active, meeting page not recognized", 0.45)
-			if better(cand, best) {
-				best = cand
+			if !siteFound {
+				cand := candidate(&browserSpec, "", "browser microphone active, meeting page not recognized", 0.45)
+				if better(cand, best) {
+					best = cand
+				}
 			}
 			continue
 		}

@@ -266,8 +266,9 @@ Start Menu or run `steno-dashboard.exe` from the unzipped folder.
 - Install steps, known limits and the manual test checklist are in
   [docs/windows-testing.md](docs/windows-testing.md).
 
-Known limits: meeting auto-detect and Windows toast notifications are not
-implemented yet (#58), and code signing is pending (#59).
+Meeting auto-detect and notification-area balloons are available. Clicking a
+meeting notification restores the dashboard, where Start meeting and Dismiss
+live. Code signing is pending (#59).
 
 ## Other desktops and OSes
 

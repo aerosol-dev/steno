@@ -47,6 +47,7 @@ folder. Keep the DLLs and `steno-*.exe` files together.
    backend (`RegisterHotKey`). Settings shows `Win + Shift + D`.
 5. Turn the resident dictation bar on in Home. The bar should stay
    hidden at rest once any active session ends.
+6. Enable **Offer to record meetings** under Settings > Meetings.
 
 ## Dictation
 
@@ -128,6 +129,28 @@ Repeat into Notepad, Windows Terminal and a browser text field.
 6. Test a meeting with a silent system channel. It should save instead
    of failing transcription.
 
+## Meeting detection and notifications
+
+1. With `Offer to record meetings` on, join a call in Discord, Slack,
+   Zoom, Microsoft Teams or a browser meeting tab (Google Meet, Zoom Web,
+   Teams Web) that uses the microphone.
+2. Confirm a prompt appears naming the app or meeting title with Start
+   meeting and Dismiss. Start meeting should record normally. Dismiss
+   should suppress the prompt until the call ends.
+3. Confirm there is no prompt while dictation, meeting capture or saving
+   is already active, and no prompt when another app holds the microphone
+   without a call window.
+4. Hide the dashboard to the tray, then start or join a call. A Windows
+   notification-area balloon should appear. Clicking it should restore
+   the dashboard with the meeting prompt visible. The tray icon should
+   also restore the dashboard with the prompt.
+5. Leave a call to end detection. The prompt should clear after the call
+   releases the microphone.
+6. Trigger an error notification (stop immediately with silence, or
+   break paste delivery). The bar shows Error and a notification-area
+   balloon appears when the bar is from the resident process. Dismissing
+   or hiding the bar should leave no stuck notification.
+
 ## Tray and lifecycle
 
 1. Close the dashboard while idle. It hides to the tray, the bar stays
@@ -143,10 +166,12 @@ Repeat into Notepad, Windows Terminal and a browser text field.
 
 ## Known limits in the beta
 
-- Meeting auto-detect is disabled on Windows until the Windows detector
-  lands (#58).
-- Windows toast notifications and meeting prompt actions are not
-  implemented yet (#58). The dashboard/tray prompt is the fallback.
+- Notifications use the Windows notification-area balloon. They do not
+  have inline action buttons. Clicking a meeting prompt notification
+  restores the dashboard, where Start meeting and Dismiss live.
+- Meeting detection recognizes apps that hold an active WASAPI capture
+  session with a visible call window. Generic apps use a lower-confidence
+  prompt, and system audio services are ignored.
 - Builds are unsigned (#59), so SmartScreen warns on first launch.
 - Live preview may occasionally stall or garble on long phrases on
   Windows. Record the time of the phrase if it happens (#69).

@@ -3,9 +3,10 @@
 Status (2026-12-22): beta builds are produced by the Windows CI workflow and
 attached to `v0.9.0-beta.1` and later releases as an MSI and portable zip.
 Phases 0-3 are implemented, including WASAPI capture and loopback, the
-resident dictation bar, meetings, and CPU plus Vulkan engine DLLs with CPU
-fallback. Live Windows 11 hardware verification is pending. Windows meeting
-detection, toast notifications and code signing remain in #58 and #59.
+resident dictation bar, meetings, Windows meeting detection and
+tray-balloon notifications, and CPU plus Vulkan engine DLLs with CPU
+fallback. Live Windows 11 hardware verification is pending. Code signing
+remains in #59.
 Manual test checklist: [windows-testing.md](windows-testing.md).
 Scope: bring the working dictation and meetings pipeline to Windows 11 x64
 and deliver a testable `.msi`. Meeting detection, notifications and code
@@ -55,8 +56,9 @@ meetings while keeping Windows-only imports out of Linux compilation.
   `%LOCALAPPDATA%\steno` for data, models and the SQLite store.
 - Windows builds its own engine DLLs from the pinned whisper.cpp and
   transcribe.cpp sources on the Windows runner.
-- Still open: Windows meeting detection and toast notifications (#58), and
-  code signing (#59).
+- Added Windows meeting detection (top-level windows plus active WASAPI
+  capture sessions) and tray-balloon notifications. Still open: code
+  signing (#59).
 
 ## Windows architecture decisions
 
@@ -247,8 +249,8 @@ SmartScreen warnings are expected for unsigned test builds.
   bar and stop-from-bar path.
 - Vulkan GPU engine DLLs with automatic CPU fallback are included in the
   Windows build.
-- Open items: Windows meeting detection and toast notifications (#58), and
-  code signing (#59). Diagnostics stay in
+- Windows meeting detection and tray-balloon notifications are implemented.
+  Open item: code signing (#59). Diagnostics stay in
   `%LOCALAPPDATA%\steno\run\live.log`.
 
 ## Build and test guardrails
