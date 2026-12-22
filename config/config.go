@@ -55,9 +55,9 @@ type EngineConfig struct {
 
 // DictationConfig controls resident dictation bar behavior.
 type DictationConfig struct {
-	// HideBarWhenIdle hides the resident dictation bar at rest. Default
-	// false keeps the bar visible while steno is running.
-	HideBarWhenIdle bool `json:"hide_bar_when_idle"`
+	// KeepBarVisibleWhenIdle leaves the resident dictation bar on screen at
+	// rest. Default false hides it until dictation starts.
+	KeepBarVisibleWhenIdle bool `json:"keep_bar_visible_when_idle"`
 }
 
 // HistoryConfig controls where completed dictations are saved. Off keeps

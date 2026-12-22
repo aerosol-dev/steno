@@ -87,7 +87,7 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "hide_bar_when_idle": { "type": "boolean", "default": false }
+        "keep_bar_visible_when_idle": { "type": "boolean", "default": false }
       }
     },
     "EngineConfig": {

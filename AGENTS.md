@@ -73,15 +73,15 @@ with quieter navigation, compact mono metadata and focus-visible rings.
 Settings is split into focused panes (AI cleanup, Dictation, Dictionary,
 History, Meetings, Advanced with Danger zone inside Advanced), using row
 controls and auto-saved toggles/selects (`SetCleanupOptions`,
-`SetCleanupProvider`, `SetBarHideWhenIdle`). Provider config and stored key
+`SetCleanupProvider`, `SetKeepBarVisibleWhenIdle`). Provider config and stored key
 removal stay explicit. Home is a dictation readiness screen with model,
 microphone and optional AI cleanup state, a first-run checklist and recent
 dictation/meeting links (`Home()` in `panel/dashboard/home.go`). History and
 Meetings use responsive split list/detail layouts. Dictation and meeting
 bars use Ready/Loading/Listening/Processing/Saved/Error states with flat
-state blocks and static idle waves. `dictation.hide_bar_when_idle` defaults
-false, so the resident bar stays visible at rest unless the setting is on.
-The Soon/Agents placeholder is removed.
+state blocks and static idle waves. The resident bar is hidden at rest by
+default. `dictation.keep_bar_visible_when_idle` is opt-in for keeping it
+visible at rest. The Soon/Agents placeholder is removed.
 
 **Streaming engine + model catalog upgraded.** Parakeet GGUF models now run
 through `transcribe.cpp` (`sys/transcribe`, bundled `libsteno-transcribe`)
@@ -391,9 +391,9 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   auto: GPU 1000 / CPU 2000; explicit 500-10000; Danger zone setting with
   info tooltip),
   `meetings.cleanup_enabled`, `meetings.notes_enabled` (both opt-in,
-  reuse Cleanup LLM profile), `dictation.hide_bar_when_idle` (default false,
-  bar visible at rest, hide when idle option in Settings > Dictation),
-  `delivery.grace_ms`. Removed dead keys: `daemon`,
+  reuse Cleanup LLM profile), `dictation.keep_bar_visible_when_idle` (default
+  false, bar hides at rest, opt-in visible-at-rest setting in Settings >
+  Dictation), `delivery.grace_ms`. Removed dead keys: `daemon`,
   `asr.deliver`, `asr.overlay` (old files load fine, dropped on next
   save). `asr.parakeet_model_path` is the legacy `.bin` path and the auto
   fallback when the catalog GGUF is not installed.

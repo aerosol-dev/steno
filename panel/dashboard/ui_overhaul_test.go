@@ -58,23 +58,23 @@ func TestSetCleanupOptionsAndProvider(t *testing.T) {
 	}
 }
 
-func TestSetBarHideWhenIdleSavesConfig(t *testing.T) {
+func TestSetKeepBarVisibleWhenIdleSavesConfig(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
 	a := &App{}
-	if errStr := a.SetBarHideWhenIdle(true); errStr != "" {
-		t.Fatalf("SetBarHideWhenIdle: %s", errStr)
+	if errStr := a.SetKeepBarVisibleWhenIdle(true); errStr != "" {
+		t.Fatalf("SetKeepBarVisibleWhenIdle: %s", errStr)
 	}
 	cfg, err := config.Load("")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !cfg.Dictation.HideBarWhenIdle {
-		t.Fatal("hide bar setting not saved")
+	if !cfg.Dictation.KeepBarVisibleWhenIdle {
+		t.Fatal("keep visible setting not saved")
 	}
-	if !a.LoadSettings().Dictation.HideBarWhenIdle {
-		t.Fatal("load settings missing hide bar setting")
+	if !a.LoadSettings().Dictation.KeepBarVisibleWhenIdle {
+		t.Fatal("load settings missing keep visible setting")
 	}
 }
 
@@ -139,7 +139,7 @@ func TestUIOverhaulStaticContracts(t *testing.T) {
 		`id="homeChecklistPanel"`, `id="homeModel"`, `id="homeMic"`, `id="homeRecentDictation"`, `id="homeRecentMeeting"`,
 		`id="historyDetailEmpty"`, `id="meetingDetailEmpty"`,
 		`class="settings-pane active" id="sec-cleanup"`, `data-settings-page="cleanup"`, `data-settings-page="advanced"`,
-		`id="barHideWhenIdle"`, `id="sec-danger"`,
+		`id="barKeepVisibleWhenIdle"`, `id="sec-danger"`,
 	} {
 		if !strings.Contains(html, want) {
 			t.Fatalf("index.html missing %q", want)
@@ -156,7 +156,7 @@ func TestUIOverhaulStaticContracts(t *testing.T) {
 	}
 	js := string(jsBytes)
 	for _, want := range []string{
-		"showSettingsPane", "refreshHome", "SetCleanupOptions", "SetCleanupProvider", "SetBarHideWhenIdle",
+		"showSettingsPane", "refreshHome", "SetCleanupOptions", "SetCleanupProvider", "SetKeepBarVisibleWhenIdle",
 		"queueDictationSave", "saveMeetings", "saveAdvanced", "saveDanger", "historyDetailEmpty", "meetingDetailEmpty",
 	} {
 		if !strings.Contains(js, want) {

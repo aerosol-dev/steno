@@ -454,14 +454,14 @@ func TestAsrModelDefaultsAutoAndRoundtrips(t *testing.T) {
 	}
 }
 
-func TestDictationHideBarWhenIdleRoundtrip(t *testing.T) {
+func TestDictationKeepBarVisibleWhenIdleRoundtrip(t *testing.T) {
 	dir := t.TempDir()
 	p := filepath.Join(dir, "config.json")
 	cfg := Defaults()
-	if cfg.Dictation.HideBarWhenIdle {
-		t.Fatal("hide_bar_when_idle must default false")
+	if cfg.Dictation.KeepBarVisibleWhenIdle {
+		t.Fatal("keep_bar_visible_when_idle must default false")
 	}
-	cfg.Dictation.HideBarWhenIdle = true
+	cfg.Dictation.KeepBarVisibleWhenIdle = true
 	if err := Save(p, cfg); err != nil {
 		t.Fatal(err)
 	}
@@ -469,7 +469,7 @@ func TestDictationHideBarWhenIdleRoundtrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !got.Dictation.HideBarWhenIdle {
-		t.Fatal("hide_bar_when_idle did not roundtrip")
+	if !got.Dictation.KeepBarVisibleWhenIdle {
+		t.Fatal("keep_bar_visible_when_idle did not roundtrip")
 	}
 }

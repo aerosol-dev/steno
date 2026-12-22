@@ -381,17 +381,17 @@ type ModelView struct {
 
 // DictationView is the dictation card.
 type DictationView struct {
-	Hotkey           string      `json:"hotkey"`
-	Language         string      `json:"language"`
-	Model            string      `json:"model"`
-	ModelPath        string      `json:"modelPath"`
-	Device           string      `json:"device"`
-	Models           []ModelView `json:"models"`
-	ModelExists      bool        `json:"modelExists"`
-	LegacyFallback   bool        `json:"legacyFallback"`
-	ActiveModelName  string      `json:"activeModelName"`
-	FlatpakAutostart string      `json:"flatpakAutostart,omitempty"`
-	HideBarWhenIdle  bool        `json:"hideBarWhenIdle"`
+	Hotkey                 string      `json:"hotkey"`
+	Language               string      `json:"language"`
+	Model                  string      `json:"model"`
+	ModelPath              string      `json:"modelPath"`
+	Device                 string      `json:"device"`
+	Models                 []ModelView `json:"models"`
+	ModelExists            bool        `json:"modelExists"`
+	LegacyFallback         bool        `json:"legacyFallback"`
+	ActiveModelName        string      `json:"activeModelName"`
+	FlatpakAutostart       string      `json:"flatpakAutostart,omitempty"`
+	KeepBarVisibleWhenIdle bool        `json:"keepBarVisibleWhenIdle"`
 }
 
 // HistoryView is the History settings card (save destination).
@@ -537,7 +537,7 @@ func (a *App) LoadSettings() SettingsView {
 	v.Dictation.Model = selectedModel
 	v.Dictation.Device = cfg.Asr.DictationBackend()
 	v.Dictation.Models = modelCatalogViews()
-	v.Dictation.HideBarWhenIdle = cfg.Dictation.HideBarWhenIdle
+	v.Dictation.KeepBarVisibleWhenIdle = cfg.Dictation.KeepBarVisibleWhenIdle
 	if resolved, rerr := model.ResolveConfig(cfg); rerr == nil {
 		v.Dictation.ModelPath = resolved.Path
 		v.Dictation.ModelExists = model.Exists(resolved.Path)
@@ -798,14 +798,14 @@ func (a *App) SetCleanupProvider(name string) string {
 	return ""
 }
 
-// SetBarHideWhenIdle persists whether the resident bar hides when idle and
-// asks a running bar to apply it right away.
-func (a *App) SetBarHideWhenIdle(enabled bool) string {
+// SetKeepBarVisibleWhenIdle persists whether the resident bar stays visible
+// at rest and asks a running bar to apply it right away.
+func (a *App) SetKeepBarVisibleWhenIdle(enabled bool) string {
 	cfg, err := config.Load("")
 	if err != nil {
 		return err.Error()
 	}
-	cfg.Dictation.HideBarWhenIdle = enabled
+	cfg.Dictation.KeepBarVisibleWhenIdle = enabled
 	if err := config.Save("", cfg); err != nil {
 		return err.Error()
 	}

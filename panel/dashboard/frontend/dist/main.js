@@ -897,7 +897,7 @@ async function loadSettings() {
     $('asrMeetings').textContent = v.advanced.asrMeetings || '';
 
     // bar visibility
-    $('barHideWhenIdle').checked = !!v.dictation.hideBarWhenIdle;
+    $('barKeepVisibleWhenIdle').checked = !!v.dictation.keepBarVisibleWhenIdle;
 
     // danger
     $('graceMs').value = v.danger.graceMs;
@@ -1386,17 +1386,17 @@ $('deleteModel').addEventListener('click', deleteModel);
 $('copyAutostart').addEventListener('click', () => copyText($('flatpakAutostart').textContent, $('flatpakHotkeyStatus')));
 $('applyHotkey').addEventListener('click', applyHotkey);
 $('language').addEventListener('change', queueDictationSave);
-$('barHideWhenIdle').addEventListener('change', async (e) => {
+$('barKeepVisibleWhenIdle').addEventListener('change', async (e) => {
   const want = e.target.checked;
   e.target.disabled = true;
   setStatus($('dictationStatus'), 'saving...');
   try {
-    const err = await window.go.main.App.SetBarHideWhenIdle(want);
+    const err = await window.go.main.App.SetKeepBarVisibleWhenIdle(want);
     if (err) {
       if (!err.startsWith('saved,')) e.target.checked = !want;
       setStatus($('dictationStatus'), err, 'err');
     } else {
-      if (view && view.dictation) view.dictation.hideBarWhenIdle = want;
+      if (view && view.dictation) view.dictation.keepBarVisibleWhenIdle = want;
       setStatus($('dictationStatus'), 'saved', 'ok');
     }
   } catch (err) {

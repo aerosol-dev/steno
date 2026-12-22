@@ -202,16 +202,16 @@ func (c *Controller) Start() {
 		select {}
 	}()
 	// Apply the idle visibility policy once the UI loop is running. The
-	// default keeps the bar visible while the resident is up.
+	// default keeps the bar hidden until dictation starts.
 	go func() {
 		time.Sleep(120 * time.Millisecond)
 		c.syncIdleBarVisibility()
 	}()
 }
 
-func barHideWhenIdle() bool {
+func barKeepVisibleWhenIdle() bool {
 	cfg, err := config.Load("")
-	return err == nil && cfg.Dictation.HideBarWhenIdle
+	return err == nil && cfg.Dictation.KeepBarVisibleWhenIdle
 }
 
 func (c *Controller) syncIdleBarVisibility() {
@@ -224,11 +224,11 @@ func (c *Controller) syncIdleBarVisibility() {
 	if busy {
 		return
 	}
-	if barHideWhenIdle() {
-		Logf("idle bar hidden by setting")
+	if !barKeepVisibleWhenIdle() {
 		c.ui.Hide()
 		return
 	}
+	Logf("idle bar visible by setting")
 	c.ui.Show()
 }
 
