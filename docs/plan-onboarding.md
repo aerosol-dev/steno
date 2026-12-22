@@ -159,6 +159,13 @@ Behavior:
 - Step changes are announced politely. The dialog itself is the live region
   boundary, not every paragraph.
 - No pulsing, glowing or gradient highlight. One static ring.
+- The card carries small accent pieces: a full-bleed progress line, a mono
+  kicker with a short accent rule, accent bullet markers and inline keycaps
+  for the hotkey.
+- Motion is short and directional. The card rises on open, slides right when
+  moving forward and left when moving back, the progress line fills, the ring
+  settles from 8 px to 4 px offset and the mini bar waveform drifts. All of it
+  is disabled under reduced motion.
 - Copy follows the house style: no em dashes, no semicolons in prose, short
   sentences, no marketing voice.
 

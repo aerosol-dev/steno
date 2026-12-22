@@ -59,18 +59,46 @@
     }
   }
 
+  function renderBody(body, step, ctx) {
+    const raw = typeof step.body === 'function' ? step.body(ctx) : (step.body || '');
+    const parts = String(raw).split('{hotkey}');
+    const copy = deps.el('p', 'tour-copy');
+    parts.forEach((part, i) => {
+      if (part) copy.appendChild(document.createTextNode(part));
+      if (i < parts.length - 1) copy.appendChild(keycaps(ctx, 'tour-inline-keys', 'span'));
+    });
+    body.appendChild(copy);
+    const points = typeof step.points === 'function' ? step.points(ctx) : step.points;
+    if (points && points.length) {
+      const list = deps.el('ul', 'tour-points');
+      points.forEach((point) => list.appendChild(deps.el('li', '', point)));
+      body.appendChild(list);
+    }
+  }
+
+  function animateStep(direction) {
+    const card = document.getElementById('tourCard');
+    if (!card) return;
+    card.classList.remove('tour-step-next', 'tour-step-back', 'tour-step-open');
+    void card.offsetWidth;
+    card.classList.add(direction === 'back' ? 'tour-step-back' : direction === 'open' ? 'tour-step-open' : 'tour-step-next');
+  }
+
   function renderStep(step, ctx) {
     const title = document.getElementById('tourTitle');
     const body = document.getElementById('tourBody');
+    const kicker = document.getElementById('tourKicker');
     title.textContent = step.title;
+    if (kicker) kicker.textContent = step.kicker || '';
     body.innerHTML = '';
     if (step.render) {
       step.render(body, ctx);
     } else {
-      const text = typeof step.body === 'function' ? step.body(ctx) : (step.body || '');
-      body.appendChild(document.createTextNode(text));
+      renderBody(body, step, ctx);
     }
     document.getElementById('tourProgress').textContent = (index + 1) + ' / ' + steps.length;
+    const fill = document.getElementById('tourProgressFill');
+    if (fill) fill.style.width = Math.round(((index + 1) / steps.length) * 100) + '%';
     document.getElementById('tourBack').disabled = index === 0;
     document.getElementById('tourNext').textContent = index === steps.length - 1 ? 'Done' : 'Next';
     const announce = document.getElementById('tourAnnounce');
@@ -79,6 +107,7 @@
 
   function enterStep(next) {
     if (next < 0 || next >= steps.length) return;
+    const prev = index;
     index = next;
     const step = steps[index];
     clearHighlight();
@@ -89,6 +118,7 @@
       deps.showPage(step.page);
     }
     renderStep(step, context());
+    animateStep(prev === index ? 'open' : next < prev ? 'back' : 'next');
     highlight(step.target);
     save('progress', index);
     document.getElementById('tourCard').focus();
@@ -189,8 +219,8 @@
     }
   }
 
-  function keycaps(ctx) {
-    const row = deps.el('div', 'keys tour-keys');
+  function keycaps(ctx, extraClass, tag) {
+    const row = deps.el(tag || 'div', 'keys tour-keys' + (extraClass ? ' ' + extraClass : ''));
     const keys = String(ctx.hotkey || 'SUPER + SHIFT + D').split('+').map((s) => s.trim()).filter(Boolean);
     keys.forEach((key, i) => {
       if (i) row.appendChild(deps.el('span', '', '+'));
@@ -217,45 +247,56 @@
   const STEPS = [
     {
       id: 'welcome',
+      kicker: 'Welcome',
       title: 'Welcome to steno',
-      body: 'Dictate anywhere and record meetings, all on this device. This tour takes about a minute.',
+      body: 'steno turns speech into text and records meetings, all on this device.',
+      points: ['A hotkey controls dictation anywhere.', 'This tour takes about a minute.'],
     },
     {
       id: 'dictation',
+      kicker: 'Dictation',
       page: 'home',
       target: '.readiness-panel',
       title: 'Dictate with a hotkey',
-      body: (ctx) => {
-        let text = 'Press ' + (ctx.hotkey || 'the hotkey') + ' to start, and again to stop and paste. The bar shows what it hears.';
+      body: 'Press {hotkey} to start, and again to stop and paste.',
+      points: (ctx) => {
+        const out = ['The bar shows what it hears.'];
         const home = ctx.home || {};
-        if (home.modelReady === false) text += ' Download a dictation model from the setup checklist first.';
-        if (home.microphoneReady === false) text += ' Choose a working microphone from the setup checklist.';
-        return text;
+        if (home.modelReady === false) out.push('Download a dictation model from the setup checklist first.');
+        if (home.microphoneReady === false) out.push('Choose a working microphone from the setup checklist.');
+        return out;
       },
     },
     {
       id: 'cleanup',
+      kicker: 'AI cleanup',
       pane: 'cleanup',
       target: '#sec-cleanup .panel',
       title: 'Optional AI cleanup',
-      body: 'Clean up filler words and punctuation with your own AI provider. Text only, never audio. Keys stay in the system keyring.',
+      body: 'Polish filler words and punctuation with your own AI provider.',
+      points: ['Text only, never audio.', 'Keys stay in the system keyring.', 'Optional. Skip it if you do not use it.'],
     },
     {
       id: 'meetings',
+      kicker: 'Meetings',
       page: 'meetings',
       target: '#meetingCard',
       title: 'Record meetings',
-      body: 'Capture your microphone and system audio, then transcribe locally. Detection can offer to start when a call begins, when available.',
+      body: 'Capture your microphone and system audio, then transcribe locally.',
+      points: ['Both channels are captured separately.', 'Detection can offer to start when a call begins, when available.'],
     },
     {
       id: 'history',
+      kicker: 'Privacy',
       page: 'history',
       target: '#page-history .split-layout',
       title: 'History stays local',
-      body: 'Completed dictations and meetings are saved in local SQLite. Change or turn off saving in Settings > History.',
+      body: 'Completed dictations and meetings are saved in local SQLite.',
+      points: ['Change or turn off saving in Settings > History.', 'Raw text is kept when cleanup fails.'],
     },
     {
       id: 'try',
+      kicker: 'Try it',
       page: 'home',
       title: 'Try it',
       render: (body, ctx) => {

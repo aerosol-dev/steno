@@ -850,10 +850,12 @@
 
   <div id="tourOverlay" class="tour-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="tourTitle" aria-describedby="tourBody">
     <div class="tour-card" id="tourCard" tabindex="-1">
+      <div class="tour-topline" aria-hidden="true"><span id="tourProgressFill" class="tour-progress-fill"></span></div>
       <div class="tour-meta">
         <span id="tourProgress" class="tour-progress"></span>
         <button id="tourSkip" class="ghost small" type="button">Skip</button>
       </div>
+      <span id="tourKicker" class="tour-kicker"></span>
       <h2 id="tourTitle"></h2>
       <div id="tourBody" class="tour-body"></div>
       <div class="tour-actions">
