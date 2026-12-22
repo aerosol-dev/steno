@@ -2443,12 +2443,35 @@ $('meetingExportMarkdown').addEventListener('click', () => exportMeeting('markdo
 $('meetingExportText').addEventListener('click', () => exportMeeting('text'));
 
 // ---------------- boot ----------------
-loadSettings();
+if (window.Tour) {
+  window.Tour.init({
+    el: el,
+    showPage: showPage,
+    showSettingsPane: showSettingsPane,
+    context: () => ({
+      home: homeData || {},
+      settings: view || {},
+      hotkey: (homeData && homeData.hotkey) || (view && view.dictation && view.dictation.hotkey) || '',
+    }),
+  });
+  $('tourReplay').addEventListener('click', () => window.Tour.start({ replay: true }));
+}
+
+async function boot() {
+  await Promise.all([loadSettings(), refreshHome()]);
+  if (!window.Tour) return;
+  const prompt = $('meetingPrompt');
+  const promptOpen = prompt && !prompt.classList.contains('hidden');
+  if (homeData && homeData.onboarding && homeData.onboarding.show && !promptOpen && !meetingRecording) {
+    window.Tour.start({ step: homeData.onboarding.step || 0, auto: true });
+  }
+}
+
 refreshState();
-refreshHome();
 refreshMeetingState();
 refreshMeetingsList();
 refreshMeetingPrompt();
+boot();
 setInterval(refreshState, 2000);
 setInterval(() => {
   if ($('page-home').classList.contains('active')) refreshHome();

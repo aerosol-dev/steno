@@ -229,6 +229,41 @@ func TestUIOverhaulStaticContracts(t *testing.T) {
 			t.Fatalf("winbar window_windows.go missing %q", want)
 		}
 	}
+	for _, want := range []string{
+		`id="tourOverlay"`, `role="dialog"`, `aria-modal="true"`,
+		`aria-labelledby="tourTitle"`, `aria-live="polite"`, `id="tourReplay"`, `src="tour.js"`,
+		`readiness-panel`, `id="sec-cleanup"`, `id="meetingCard"`, `id="page-history"`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Fatalf("index.html missing tour contract %q", want)
+		}
+	}
+	tourBytes, err := os.ReadFile("frontend/dist/tour.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tour := string(tourBytes)
+	for _, want := range []string{
+		"const STEPS =", "tour-target", "prefers-reduced-motion", "event.key === 'Escape'",
+		"SaveOnboarding", "tour-bar-mock", "showSettingsPane",
+	} {
+		if !strings.Contains(tour, want) {
+			t.Fatalf("tour.js missing %q", want)
+		}
+	}
+	if strings.ContainsRune(tour, '\u2014') {
+		t.Fatal("tour.js contains an em dash")
+	}
+	for _, want := range []string{".tour-overlay", ".tour-card", ".tour-target", ".tour-bar-mock", "@media (max-width: 720px)"} {
+		if !strings.Contains(css, want) {
+			t.Fatalf("style.css missing tour style %q", want)
+		}
+	}
+	for _, want := range []string{"Tour.init", "Tour.start", "tourReplay", "onboarding.show"} {
+		if !strings.Contains(js, want) {
+			t.Fatalf("main.js missing tour wiring %q", want)
+		}
+	}
 	for _, gone := range []string{"text-transform: uppercase", "inset 0 1px 0 var(--line-soft)"} {
 		if strings.Contains(css, gone) {
 			t.Fatalf("style.css still has %q", gone)

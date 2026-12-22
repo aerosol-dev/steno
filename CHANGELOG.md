@@ -2,6 +2,14 @@
 
 Versioning uses `0.MINOR.PATCH-beta.N`. Feature milestones bump `MINOR`, bug fixes and small polish bump `PATCH`. `N` increments when re-cutting the same version. Releases before `0.6.1-beta.1` are renamed to match this scheme.
 
+## Unreleased
+
+### Dashboard
+
+- Added a six-step first-run walkthrough covering dictation, AI cleanup, meetings and history, with an accent ring on the relevant element and a small dictation bar preview.
+- Back and Next both work. Escape saves the step and resumes there next launch, Skip stops auto-opening, and the `?` button in the sidebar footer replays it at any time.
+- Walkthrough state is stored in `onboarding.json` under the app data folder.
+
 ## v0.9.2-beta.1 - Cleanup failure handling and bar drag fixes (2026-12-22)
 
 ### AI cleanup reliability

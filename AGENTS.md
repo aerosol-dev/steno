@@ -58,6 +58,7 @@ Work tracking rules:
 | [docs/plan-hyprland-ipc.md](docs/plan-hyprland-ipc.md) | Ordered plan and status: Hyprland IPC client design (verified 0.57.2 socket protocol, package API, dialect handling, migration map), Phase 1 packaging prep and Flatpak implementation notes, Windows phases. |
 | [packaging/flatpak/README.md](packaging/flatpak/README.md) | Flatpak build, run and Hyprland setup steps for `dev.aerosol.Steno`. |
 | [docs/meetings.md](docs/meetings.md) | Phase 2 meetings: local-first SQLite store schema, dual capture + system audio selection, final-pass chunked Parakeet ASR, auto-school auth/Ingest v2 seam (later), next steps. |
+| [docs/plan-onboarding.md](docs/plan-onboarding.md) | First-run walkthrough scope: six step card tour, target ring, replay from the sidebar `?`, state file and acceptance phases. |
 | [docs/history.md](docs/history.md) | Dictation History: save timing, raw versus cleaned text, off/local/cloud modes with pending fallback, store schema/queries, History UI, dashboard bindings and tests. |
 | [docs/research/flatpak-packaging.md](docs/research/flatpak-packaging.md) | Flatpak packaging research: what to bundle (engines, wl-clipboard, libsecret, model), sandbox facts (`/dev/uinput`, `xdg-run/hypr`, network, autostart), proposed manifest/finish-args, three integration decisions. |
 | [docs/research/windows-port.md](docs/research/windows-port.md) | Windows port research: current stub audit, Win32 facades (WASAPI, RegisterHotKey, clipboard/SendInput, Credential Manager, Run key, named pipe), engine DLL builds, Wails packaging and phasing. |
@@ -260,7 +261,11 @@ position settles.
   Home shows dictation readiness: resident status pill and on/off toggle,
   hotkey keycaps, "Open dictation bar" button, model/microphone/AI cleanup
   state, a first-run checklist when setup is missing, and recent dictation
-  and meeting links. Settings panes use row controls and auto-save
+  and meeting links. A six-step walkthrough auto-opens once from
+  `frontend/dist/tour.js` (state in `<data dir>/onboarding.json`), highlights
+  the relevant element on the right page or settings pane, and is replayable
+  from the `?` button in the sidebar footer. Back and Next both work. Escape
+  saves the step and the next launch resumes there. Skip stops auto-opening. Settings panes use row controls and auto-save
   toggles/selects with quiet status. AI cleanup (toggle saves enabled
   immediately, style
   Professional/Natural/Super casual default Professional; Summarize as

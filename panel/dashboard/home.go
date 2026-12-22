@@ -22,6 +22,7 @@ type HomeView struct {
 	MicrophoneReady bool                     `json:"microphoneReady"`
 	MicrophoneName  string                   `json:"microphoneName"`
 	CleanupEnabled  bool                     `json:"cleanupEnabled"`
+	Onboarding      OnboardingView           `json:"onboarding"`
 	RecentDictation *store.DictationListItem `json:"recentDictation,omitempty"`
 	RecentMeeting   *store.Session           `json:"recentMeeting,omitempty"`
 	Error           string                   `json:"error,omitempty"`
@@ -79,6 +80,8 @@ func (a *App) Home() HomeView {
 		}
 		v.MicrophoneReady = true
 	}
+
+	v.Onboarding = onboardingView(currentOnboarding())
 
 	if st, serr := a.openStore(); serr == nil {
 		sctx := context.Background()

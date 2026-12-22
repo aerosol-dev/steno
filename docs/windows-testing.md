@@ -34,6 +34,22 @@ tracked in #59.
 Portable build: unzip and run `steno-dashboard.exe` from the unpacked
 folder. Keep the DLLs and `steno-*.exe` files together.
 
+## Walkthrough
+
+1. On a fresh profile the walkthrough opens after the dashboard loads. Press
+   Next and Back through all six steps and confirm the accent ring lands on
+   the resident panel, the AI cleanup card, the meeting card and the History
+   layout as each step opens.
+2. Close with Escape on step 3 and relaunch. The walkthrough should reopen on
+   step 3.
+3. Press Skip. Relaunch and confirm it does not auto-open.
+4. Click the `?` button in the sidebar footer. It should start again at step
+   one. Finish it and confirm it returns to Home.
+5. Repeat with keyboard only: Tab and Shift+Tab stay inside the card, Escape
+   closes it, and focus returns to the `?` button after a replay.
+6. Confirm it does not auto-open while a meeting prompt is visible.
+7. Repeat at 125% and 150% display scaling and with reduced motion enabled.
+
 ## First-run setup
 
 1. Open **Settings > Dictation**. Pick a model in the catalog. `Auto`
