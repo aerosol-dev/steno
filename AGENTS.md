@@ -174,8 +174,11 @@ running. The Hyprland autostart block is retired (installer strips legacy
 copies). steno-live.desktop is hidden as a portal helper inside Flatpak,
 steno.svg is the icon, bar window rule float+pin without no_focus
 (no_focus makes Hyprland click-through; uses no_initial_focus, no_follow_mouse, focus_on_activate=false, suppress_event).
-The bar is movable from its six-dot grip on the top row. Dragging uses
-global pointer coordinates (Hyprland `cursorpos`, X11 root coords), clamps
+The bar is movable from its six-dot grip on the top row. Dragging grabs the
+pointer (`gtk_grab_add` on the window) so motion and release events keep
+arriving even when the window lags the pointer, then coalesces cursor reads
+and moves to one frame tick (`drag_tick_cb`). It uses global pointer
+coordinates (Hyprland `cursorpos`, X11 root coords), clamps
 to the visible monitor, supports multi-monitor layer transitions and
 persists the top-left position in `$XDG_DATA_HOME/steno/bar-position.ini`.
 On show the bar selects the focused monitor from Hyprland

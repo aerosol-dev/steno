@@ -757,7 +757,7 @@ button.stop-btn:hover { filter: brightness(1.07); }
 
 .split-layout {
   display: grid;
-  grid-template-columns: minmax(220px, 280px) minmax(0, 1fr);
+  grid-template-columns: minmax(260px, 34%) minmax(0, 1fr);
   gap: 14px;
   align-items: start;
   min-width: 0;
@@ -767,7 +767,12 @@ button.stop-btn:hover { filter: brightness(1.07); }
 .split-detail { padding: 16px 18px; min-width: 0; }
 .split-detail .row.head { flex-wrap: wrap; }
 .split-detail .row.head > div:first-child { flex: 1 1 200px; min-width: 0; }
-.split-detail .page-actions, .split-detail .detail-actions { flex: 1 1 auto; flex-wrap: wrap; }
+.split-detail .page-actions, .split-detail .detail-actions {
+  flex: none;
+  margin-left: auto;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
 .split-list .panel-head { margin-bottom: 8px; align-items: center; }
 .split-list .panel-head h2 { font-size: 13px; }
 .split-layout > .split-detail.hidden { display: none; }

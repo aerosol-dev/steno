@@ -79,7 +79,9 @@ static int g_bar_y = BAR_TOP_MARGIN;
 static int g_monitor_index = 0;
 static int g_layer_monitor_index = -1;
 static int g_dragging = 0;
-static int g_drag_apply_pending = 0;
+static int g_drag_dirty = 0;
+static int g_drag_grab_active = 0;
+static guint g_drag_tick_id = 0;
 static int g_drag_offset_x = 0;
 static int g_drag_offset_y = 0;
 static int g_allocated_height = 0;
@@ -100,6 +102,7 @@ static const char *PHASE_LABELS[] = {
 static void update_placeholder(void);
 static void update_height(void);
 static void apply_bar_position(void);
+static void finish_drag(void);
 
 #define CURSOR_UNAVAILABLE (-9223372036854775807LL - 1)
 
@@ -118,6 +121,20 @@ static int event_pointer_global(GdkEvent *event, double *x, double *y) {
     if (cursor_packed(x, y)) return 1;
     if (event && gdk_event_get_root_coords(event, x, y) && isfinite(*x) && isfinite(*y)) return 1;
     return 0;
+}
+
+static int current_pointer_global(double *x, double *y) {
+    if (cursor_packed(x, y)) return 1;
+    GdkDisplay *display = gdk_display_get_default();
+    if (!display) return 0;
+    GdkSeat *seat = gdk_display_get_default_seat(display);
+    GdkDevice *pointer = seat ? gdk_seat_get_pointer(seat) : NULL;
+    if (!pointer) return 0;
+    int gx = 0, gy = 0;
+    gdk_device_get_position(pointer, NULL, &gx, &gy);
+    *x = gx;
+    *y = gy;
+    return 1;
 }
 
 static int monitor_count(void) {
@@ -772,6 +789,7 @@ static gboolean show_idle(gpointer data) {
 
 static gboolean hide_idle(gpointer data) {
     (void)data;
+    if (g_dragging) finish_drag();
     if (g_window) gtk_widget_hide(g_window);
     return G_SOURCE_REMOVE;
 }
@@ -820,10 +838,27 @@ static void drag_handle_realize_cb(GtkWidget *widget, gpointer data) {
     set_widget_cursor(widget, "grab");
 }
 
+static void start_drag_grab(void) {
+    if (g_drag_grab_active || !g_window) return;
+    gtk_grab_add(GTK_WIDGET(g_window));
+    g_drag_grab_active = 1;
+}
+
+static void stop_drag_grab(void) {
+    if (!g_drag_grab_active || !g_window) return;
+    g_drag_grab_active = 0;
+    gtk_grab_remove(GTK_WIDGET(g_window));
+}
+
 static void finish_drag(void) {
     if (!g_dragging) return;
     g_dragging = 0;
-    g_drag_apply_pending = 0;
+    g_drag_dirty = 0;
+    if (g_drag_tick_id) {
+        g_source_remove(g_drag_tick_id);
+        g_drag_tick_id = 0;
+    }
+    stop_drag_grab();
     clamp_bar_position();
     apply_bar_position();
     goBarUISavePosition(g_bar_x, g_bar_y);
@@ -833,11 +868,32 @@ static void finish_drag(void) {
     if (g_drag_handle) gtk_widget_queue_draw(g_drag_handle);
 }
 
-static gboolean drag_apply_idle(gpointer data) {
+// One cursor query and one window move per frame, driven by the widget
+// timer instead of per-event IPC. Motion events only mark the drag dirty
+// and a GTK grab keeps them coming even when the window lags the pointer.
+static gboolean drag_tick_cb(gpointer data) {
     (void)data;
-    g_drag_apply_pending = 0;
-    if (g_dragging) apply_bar_position();
-    return G_SOURCE_REMOVE;
+    if (!g_dragging) {
+        g_drag_tick_id = 0;
+        return G_SOURCE_REMOVE;
+    }
+    if (!g_drag_dirty) return G_SOURCE_CONTINUE;
+    g_drag_dirty = 0;
+    double px = 0, py = 0;
+    if (!current_pointer_global(&px, &py)) return G_SOURCE_CONTINUE;
+    int cx = (int)llround(px);
+    int cy = (int)llround(py);
+    int x = cx - g_drag_offset_x;
+    int y = cy - g_drag_offset_y;
+    int mon = monitor_containing(cx, cy);
+    if (mon < 0) mon = monitor_nearest(cx, cy);
+    g_monitor_index = mon;
+    if (x == g_bar_x && y == g_bar_y) return G_SOURCE_CONTINUE;
+    g_bar_x = x;
+    g_bar_y = y;
+    clamp_bar_position();
+    apply_bar_position();
+    return G_SOURCE_CONTINUE;
 }
 
 static gboolean drag_button_press_cb(GtkWidget *widget, GdkEventButton *event, gpointer data) {
@@ -852,11 +908,13 @@ static gboolean drag_button_press_cb(GtkWidget *widget, GdkEventButton *event, g
     g_drag_offset_x = (int)llround(px) - g_bar_x;
     g_drag_offset_y = (int)llround(py) - g_bar_y;
     g_dragging = 1;
-    g_drag_apply_pending = 0;
+    g_drag_dirty = 0;
     goBarUIDragStart();
+    start_drag_grab();
     set_widget_cursor(g_drag_handle, "grabbing");
     set_widget_cursor(g_window, "grabbing");
     if (g_drag_handle) gtk_widget_queue_draw(g_drag_handle);
+    if (!g_drag_tick_id) g_drag_tick_id = g_timeout_add(16, drag_tick_cb, NULL);
     return TRUE;
 }
 
@@ -878,23 +936,7 @@ static gboolean drag_motion_cb(GtkWidget *widget, GdkEventMotion *event, gpointe
             return TRUE;
         }
     }
-    double px = 0, py = 0;
-    if (!event_pointer_global((GdkEvent *)event, &px, &py)) return FALSE;
-    int cx = (int)llround(px);
-    int cy = (int)llround(py);
-    int x = cx - g_drag_offset_x;
-    int y = cy - g_drag_offset_y;
-    int mon = monitor_containing(cx, cy);
-    if (mon < 0) mon = monitor_nearest(cx, cy);
-    g_monitor_index = mon;
-    if (x == g_bar_x && y == g_bar_y) return TRUE;
-    g_bar_x = x;
-    g_bar_y = y;
-    clamp_bar_position();
-    if (!g_drag_apply_pending) {
-        g_drag_apply_pending = 1;
-        g_idle_add(drag_apply_idle, NULL);
-    }
+    g_drag_dirty = 1;
     return TRUE;
 }
 
@@ -904,6 +946,14 @@ static gboolean drag_button_release_cb(GtkWidget *widget, GdkEventButton *event,
     if (!g_dragging || event->button != 1) return FALSE;
     finish_drag();
     return TRUE;
+}
+
+static gboolean drag_grab_broken_cb(GtkWidget *widget, GdkEventGrabBroken *event, gpointer data) {
+    (void)widget;
+    (void)event;
+    (void)data;
+    if (g_dragging) finish_drag();
+    return FALSE;
 }
 
 static gboolean drag_enter_cb(GtkWidget *widget, GdkEventCrossing *event, gpointer data) {
@@ -1000,7 +1050,8 @@ int barui_init(int mode, int initial_x, int initial_y, int has_position) {
     gtk_window_set_keep_above(GTK_WINDOW(g_window), TRUE);
     gtk_widget_add_events(g_window,
         GDK_ENTER_NOTIFY_MASK | GDK_LEAVE_NOTIFY_MASK |
-        GDK_POINTER_MOTION_MASK | GDK_BUTTON_PRESS_MASK | GDK_BUTTON_RELEASE_MASK |
+        GDK_POINTER_MOTION_MASK | GDK_BUTTON1_MOTION_MASK |
+        GDK_BUTTON_PRESS_MASK | GDK_BUTTON_RELEASE_MASK |
         GDK_KEY_PRESS_MASK);
 
     if (g_use_layer) {
@@ -1040,7 +1091,9 @@ int barui_init(int mode, int initial_x, int initial_y, int has_position) {
     g_signal_connect(g_drag_handle, "motion-notify-event", G_CALLBACK(drag_motion_cb), NULL);
     g_signal_connect(g_drag_handle, "button-release-event", G_CALLBACK(drag_button_release_cb), NULL);
     g_signal_connect(g_drag_handle, "enter-notify-event", G_CALLBACK(drag_enter_cb), NULL);
+    g_signal_connect(g_window, "motion-notify-event", G_CALLBACK(drag_motion_cb), NULL);
     g_signal_connect(g_window, "button-release-event", G_CALLBACK(drag_button_release_cb), NULL);
+    g_signal_connect(g_window, "grab-broken-event", G_CALLBACK(drag_grab_broken_cb), NULL);
     gtk_box_pack_start(GTK_BOX(g_toprow), g_drag_handle, FALSE, FALSE, 0);
 
     g_dot = gtk_drawing_area_new();

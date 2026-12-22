@@ -171,9 +171,27 @@ func TestUIOverhaulStaticContracts(t *testing.T) {
 		t.Fatal(err)
 	}
 	css := string(cssBytes)
-	for _, want := range []string{":focus-visible", "prefers-reduced-motion", "--font-mono", "tabular-nums", "--r-md", "--accent"} {
+	for _, want := range []string{
+		":focus-visible", "prefers-reduced-motion", "--font-mono", "tabular-nums", "--r-md", "--accent",
+		".split-detail .page-actions, .split-detail .detail-actions", "margin-left: auto",
+	} {
 		if !strings.Contains(css, want) {
 			t.Fatalf("style.css missing %q", want)
+		}
+	}
+	barBytes, err := os.ReadFile("../livebar/barui.c")
+	if err != nil {
+		t.Fatal(err)
+	}
+	barC := string(barBytes)
+	for _, want := range []string{
+		"gtk_grab_add(GTK_WIDGET(g_window))", "gtk_grab_remove(GTK_WIDGET(g_window))",
+		"drag_tick_cb", "g_drag_tick_id",
+		`g_signal_connect(g_window, "motion-notify-event", G_CALLBACK(drag_motion_cb), NULL)`,
+		`g_signal_connect(g_window, "grab-broken-event", G_CALLBACK(drag_grab_broken_cb), NULL)`,
+	} {
+		if !strings.Contains(barC, want) {
+			t.Fatalf("barui.c missing %q", want)
 		}
 	}
 	for _, gone := range []string{"text-transform: uppercase", "inset 0 1px 0 var(--line-soft)"} {
