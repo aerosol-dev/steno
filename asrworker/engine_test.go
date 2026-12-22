@@ -82,3 +82,55 @@ func TestEngineFallsBackToCPUWhenWorkerMissing(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+type fakeStream struct {
+	committed string
+	tentative string
+}
+
+func (f *fakeStream) Feed(_ context.Context, pcm []byte) (steno.StreamSnapshot, error) {
+	return steno.StreamSnapshot{Committed: f.committed, Tentative: f.tentative}, nil
+}
+func (f *fakeStream) Finalize(_ context.Context) (steno.StreamSnapshot, error) {
+	return steno.StreamSnapshot{Committed: f.committed + " final", Text: f.committed + " final", Final: true}, nil
+}
+func (f *fakeStream) Cancel()      {}
+func (f *fakeStream) Close() error { return nil }
+
+type fakeStreamingTx struct {
+	fakeTx
+}
+
+func (f *fakeStreamingTx) NewStream(context.Context) (steno.StreamSession, error) {
+	return &fakeStream{committed: "hello", tentative: "world"}, nil
+}
+
+func TestServerStreamingProtocol(t *testing.T) {
+	in := strings.NewReader(strings.Join([]string{
+		`{"id":1,"op":"stream_begin","stream":3}`,
+		`{"id":2,"op":"stream_feed","stream":3,"pcm":"AQID"}`,
+		`{"id":3,"op":"stream_finish","stream":3}`,
+	}, "\n") + "\n")
+	var out bytes.Buffer
+	if err := Server(&fakeStreamingTx{}, "gpu", in, &out); err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
+	if len(lines) != 4 {
+		t.Fatalf("lines = %q", out.String())
+	}
+	var feed Response
+	if err := json.Unmarshal([]byte(lines[2]), &feed); err != nil {
+		t.Fatal(err)
+	}
+	if feed.ID != 2 || feed.Stream != 3 || feed.Committed != "hello" || feed.Tentative != "world" || feed.Error != "" {
+		t.Fatalf("feed response = %+v", feed)
+	}
+	var final Response
+	if err := json.Unmarshal([]byte(lines[3]), &final); err != nil {
+		t.Fatal(err)
+	}
+	if final.ID != 3 || !final.Final || final.Text != "hello final" || final.Error != "" {
+		t.Fatalf("final response = %+v", final)
+	}
+}

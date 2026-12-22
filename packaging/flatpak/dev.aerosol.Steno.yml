@@ -65,6 +65,26 @@ modules:
         tag: v1.9.5
         commit: d1be6fde11ac6e0407606b4e42fe72d34add8037
 
+  - name: transcribe-cpp
+    buildsystem: cmake-ninja
+    builddir: true
+    config-opts:
+      - -DCMAKE_BUILD_TYPE=Release
+      - -DCMAKE_POSITION_INDEPENDENT_CODE=ON
+      - -DCMAKE_INSTALL_PREFIX=/app
+      - -DTRANSCRIBE_BUILD_SHARED=OFF
+      - -DTRANSCRIBE_VULKAN=ON
+      - -DTRANSCRIBE_USE_SYSTEM_BLAS=OFF
+      - -DTRANSCRIBE_X86_CONSERVATIVE=ON
+      - -DGGML_NATIVE=OFF
+      - -DTRANSCRIBE_BUILD_TESTS=OFF
+      - -DTRANSCRIBE_BUILD_EXAMPLES=OFF
+      - -DTRANSCRIBE_BUILD_TOOLS=OFF
+    sources:
+      - type: git
+        url: https://github.com/anomalyco/transcribe.cpp.git
+        commit: 5700f127e38dd53c4735ea23ef743b4b538eacd4
+
   - name: wl-clipboard
     buildsystem: meson
     config-opts:
@@ -99,6 +119,16 @@ modules:
       build-args:
         - --share=network
     build-commands:
+      - |
+        g++ -shared -o /app/lib/libsteno-transcribe.so \
+          -Wl,--whole-archive \
+          /app/lib/libtranscribe.a /app/lib/libggml.a /app/lib/libggml-cpu.a \
+          /app/lib/libggml-vulkan.a /app/lib/libggml-base.a \
+          -Wl,--no-whole-archive \
+          -Wl,--version-script=packaging/transcribe/libsteno-transcribe.map \
+          -Wl,-soname,libsteno-transcribe.so \
+          -lvulkan -lpthread -ldl -lm
+      - rm -f /app/lib/libtranscribe.a /app/lib/libggml.a /app/lib/libggml-cpu.a /app/lib/libggml-vulkan.a /app/lib/libggml-base.a
       - make build panel dashboard CGO_INC=/app/include CGO_LIB=/app/lib RPATH=/app/lib WAILS_TAGS=desktop,production,webkit2_41
       - install -Dm755 bin/steno /app/bin/steno
       - install -Dm755 bin/steno-live /app/bin/steno-live
@@ -116,6 +146,7 @@ modules:
           - bin
           - build-flatpak
           - third_party/toolchain
+          - third_party/transcribe.cpp
           - third_party/whisper.cpp/build
           - third_party/whisper.cpp/ggml
           - third_party/whisper.cpp/models

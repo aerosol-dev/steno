@@ -421,3 +421,35 @@ func TestDictionaryNormalizationAndDuplicates(t *testing.T) {
 		t.Fatal("duplicate dictionary term accepted")
 	}
 }
+
+func TestAsrModelDefaultsAutoAndRoundtrips(t *testing.T) {
+	cfg := Defaults()
+	if cfg.Asr.Model != "auto" {
+		t.Fatalf("default asr.model = %q, want auto", cfg.Asr.Model)
+	}
+	dir := t.TempDir()
+	p := filepath.Join(dir, "config.json")
+	cfg.Asr.Model = "  parakeet-tdt-0.6b-v3  "
+	if err := Save(p, cfg); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Load(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Asr.Model != "parakeet-tdt-0.6b-v3" {
+		t.Fatalf("asr.model roundtrip = %q", got.Asr.Model)
+	}
+	// Missing field in an old file keeps the default auto.
+	old := filepath.Join(dir, "old.json")
+	if err := os.WriteFile(old, []byte(`{"language":"en"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, err = Load(old)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Asr.Model != "auto" {
+		t.Fatalf("missing asr.model = %q, want auto", got.Asr.Model)
+	}
+}

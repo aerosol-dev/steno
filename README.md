@@ -26,9 +26,11 @@ make dashboard  # bin/steno-dashboard + bin/steno-meetbar (Home + History + Meet
 ./bin/steno hotkey --install    # Hyprland overlay window rules only (Flatpak is the app entry)
 ```
 
-Requires `third_party/toolchain/` (built whisper.cpp - see
-[third_party/PIN.md](third_party/PIN.md)) and the models in
-`~/.local/share/steno/models/` (whisper turbo + parakeet q8_0, both present).
+Requires `third_party/toolchain/` (whisper.cpp plus the bundled
+transcribe.cpp library, see [third_party/PIN.md](third_party/PIN.md)) and the
+models in `~/.local/share/steno/models/`. Settings > Dictation downloads the
+catalog models: Parakeet Unified English (default for English, streaming) or
+Parakeet v3 (other languages).
 
 ## Using it
 
@@ -57,10 +59,10 @@ setting is under Settings > History: off, on this device or cloud stub
 with local pending fallback.
 
 The **Settings** page edits the config: LLM cleanup (model list fetched from
-the endpoint), dictation (hotkey per desktop, language, model dropdown),
-History save mode, Meetings capture, Advanced (engine command, whisper path,
-debug, ASR mode stub), and the collapsed Danger zone (delivery grace, VAD
-sensitivity).
+the endpoint), dictation (hotkey per desktop, language, model picker with
+Auto and catalog downloads), History save mode, Meetings capture, Advanced
+(engine command, whisper path, debug, ASR mode stub), and the collapsed
+Danger zone (delivery grace, VAD sensitivity).
 
 ## Churning versions (after code changes)
 
@@ -96,9 +98,7 @@ next save.
   "hotkey": "SUPER + SHIFT + D",
   "language": "en",
   "cleanup": { "enabled": false, "style": "professional", "summarize_bullets": false },
-  "engine": {
-    "command": "/mnt/dev/Repos/steno/third_party/whisper.cpp/build/bin/parakeet-cli -m /home/lochis/.local/share/steno/models/ggml-parakeet-tdt-0.6b-v3-q8_0.bin {{.file}}"
-  },
+  "engine": { "command": "" },
   "asr": {
     "mode": "local",
     "dictation": "parakeet",
@@ -106,6 +106,7 @@ next save.
     "device": "auto",
     "dictation_device": "auto",
     "meetings_device": "auto",
+    "model": "auto",
     "parakeet_model_path": "/home/lochis/.local/share/steno/models/ggml-parakeet-tdt-0.6b-v3-q8_0.bin",
     "vad_sensitivity": 2.2
   },
@@ -117,9 +118,14 @@ next save.
 
 - `hotkey` - stored as `SUPER + SHIFT + D`. The UI maps SUPER to WIN on
   Windows and CMD on macOS.
-- `engine.command` - batch CLI engine, must contain `{{.file}}`. The
-  resident bar runs the in-process parakeet engine using
-  `asr.parakeet_model_path`.
+- `engine.command` - optional batch CLI engine, must contain `{{.file}}`
+  when set. Empty uses the built-in Parakeet worker. The resident bar runs
+  Parakeet through `steno-asr-worker`.
+- `asr.model` - `auto` (default) picks Parakeet Unified English for English
+  and Parakeet v3 for other languages. Set a catalog id to force a model.
+  Settings > Dictation lists the catalog, download state and Download/Delete
+  buttons. `asr.parakeet_model_path` is the legacy `.bin` path and the auto
+  fallback when the catalog GGUF is not downloaded yet.
 - `asr.mode` - `local` today. `cloud` is a stub in the UI (coming soon).
 - `asr.dictation_device` / `asr.meetings_device` - per-module inference
   backend (`auto`, `gpu` or `cpu`), selectable in **Settings > Dictation**

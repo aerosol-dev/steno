@@ -9,19 +9,40 @@ shaped it, and how to diagnose it. Code lives in [`live/live.go`](../live/live.g
 
 ## Data flow
 
+Two preview paths share the bar controller:
+
+**Streaming models** (Parakeet Unified English through transcribe.cpp):
+
+```
+pw-record (16 kHz mono s16le)
+  → panel capture goroutine (8 KB chunks)
+    → stream channel → steno.StreamSession.Feed(chunk)
+      → transcribe.cpp buffered stream (7-frame chunk + 7-frame right context)
+        → committed + tentative snapshot → panel emits "live" {confirmed, partial}
+          → bar renders committed in normal color, tentative dim italic
+finish hotkey → StreamSession.Finalize()
+  → committed text plus final tail, no full-clip re-decode unless the stream failed
+```
+
+**Rolling preview** (Parakeet v3 and other non-streaming models):
+
 ```
 pw-record (16 kHz mono s16le, raw PCM on stdout)
   → audio.Stream.ReadChunk  (panel feed goroutine, 8 KB chunks, ~25 Hz level events)
     → live.Session.Feed(pcm)            appends to s.pcm under s.mu
       → live.Session.tick() every 200 ms (ticker goroutine)
-        → decode → strip overlap → stable-commit → OnUpdate(snapshot) → panel emits "live" event → UI renders words
+        → decode → strip overlap → stable-commit → OnUpdate(snapshot) → panel emits "live" text → bar word-diff render
 finish hotkey → live.Session.Stop()
-  → VAD segmentation of the WHOLE recording → decode each speech piece → final text
+  → reuse committed live text and decode only the uncommitted tail (1s overlap)
+  → if the tail fails or misses fresh speech: VAD full recording fallback
 ```
 
-`Session.Stop()` halts the tick loop, waits for any in-flight tick, then
-re-decodes the whole recording (full accuracy - preview text never degrades
-the final result).
+`Stop()` on the rolling path reuses the committed preview text and decodes
+only the uncommitted tail. A tail decode error, empty decode over fresh
+speech, or missing committed prefix falls back to the full VAD pass, so final
+accuracy never depends on the preview. Streaming models finalize their native
+stream; a stream error or empty final over speech falls back to the same full
+VAD pass.
 
 ## Constants (`live/live.go`)
 
@@ -31,9 +52,9 @@ the final result).
 | `liveMinNew` | 0.15 s | fresh audio required since last commit before a tick decodes |
 | `liveOverlap` | 1 s | re-decoded audio behind the confirmed edge (context for the next decode) |
 | `liveStableN` | 2 | tail must be identical across this many consecutive ticks to commit |
-| `liveWindow` | 6 | legacy - not referenced by the code |
+| `liveWindow` | 6 s | cap on the rolling re-decode window; older committed audio is not re-sent |
 | `voiceFrameBytes` | 640 | 20 ms s16 mono @ 16 kHz (one VAD frame) |
-| `voiceFrameRMS` | 0.006 | absolute minimum voiced threshold (≈197 of int16 32768) |
+| `voiceFrameRMS` | 0.002 | absolute minimum voiced threshold (≈ -54 dBFS), after DC removal |
 | `voiceFloorMult` | 2.2 | adaptive threshold = noise floor × this |
 | `voiceFloorSec` | 10 | window over which the noise floor is estimated |
 | `minVoicedFrames` | 8 | merged speech segment must contain ≥8 voiced frames (160 ms) else it's a noise blip |
@@ -41,12 +62,14 @@ the final result).
 
 ## VAD - adaptive voiced threshold
 
-A 20 ms frame is **voiced** when its RMS exceeds a threshold that is NOT
-fixed:
+A 20 ms frame is **voiced** when its DC-removed RMS exceeds a threshold
+that is NOT fixed. Frame RMS subtracts the mean sample of each frame so a
+constant microphone offset reads as silence instead of raising the noise
+floor or energy gate:
 
 ```
-noiseFloor = p10( frame RMS over the last voiceFloorSec (10 s) of audio )
-threshold  = max( voiceFrameRMS (0.006), noiseFloor × voiceFloorMult (2.2) )
+noiseFloor = p10( DC-removed frame RMS over the last voiceFloorSec (10 s) of audio )
+threshold  = max( voiceFrameRMS (0.002), noiseFloor × voiceFloorMult (2.2) )
 
 SpeechThreshold (live preview + final):
 if noiseFloor <= MinSpeechPeak (0.020) and threshold > MinSpeechPeak:
@@ -92,7 +115,9 @@ Returns `nil` when nothing is voiced.
 1. **Gate - fresh audio**: if `total - confirmedBytes < bps*liveMinNew`
    (0.15 s) → return.
 2. **Window**: `window = pcm[max(0, confirmedBytes - bps*liveOverlap):]`
-   (1 s of overlap behind the confirmed boundary + all newer audio).
+   (1 s of overlap behind the confirmed boundary + all newer audio),
+   capped to the last `liveWindow` (6 s) of audio so continuous speech does
+   not grow the re-decode cost without bound.
 3. **New-audio energy gate**: once a sentence is confirmed, require
    `HasSpeechEnergy(window[confirmedBytes-start:])` (160 ms of frames
    above `MinSpeechPeak`) before decoding. Otherwise the tick would only
@@ -132,12 +157,28 @@ boundary. Stripped words are returned without the prefix.
 
 1. stop ticker, wait for in-flight tick.
 2. `all := clone(s.pcm)`, fallback = `confirmedText`.
-3. `pieces := speechSegments(all, rate, SpeechThreshold(all, rate))`
-   no voiced audio at all → return fallback (never decode silence).
-4. skip each piece without `HasSpeechEnergy` (low-energy guard), decode
-   the rest at full accuracy, join texts. Empty → fallback.
+3. If committed text and a committed byte boundary exist:
+   - check fresh audio after the boundary with adaptive VAD; no fresh speech
+     returns the committed text without decoding.
+   - otherwise decode only the tail from `confirmedBytes - 1s` through the
+     end, VAD-segmented, and strip the repeated overlap prefix.
+   - any tail decode failure or missing fresh speech falls through to the
+     full pass.
+4. Full fallback: `FinalText` VAD-segments the whole recording, skips each
+   piece without `HasSpeechEnergy` (low-energy guard), decodes the rest at
+   full accuracy, and joins texts. Empty → preview fallback.
 
-So silence gaps never reach the model in the final pass either.
+So silence gaps never reach the model in the final pass either. Streaming
+models get the equivalent behavior from transcribe.cpp's `Finalize` plus the
+same full-pass fallback on stream failure.
+
+## Capture DC blocking
+
+Windows WASAPI capture enables a per-channel one-pole DC blocker before
+downmix and AGC (`pcmConverter.EnableDCBlock`). This keeps a DC-offset
+microphone from pinning the AGC envelope high and keeps the VAD energy gate
+meaningful. The AGC remains for far-field microphone sensitivity and is still
+capped at 40x until Windows testing confirms a lower ceiling is safe.
 
 ## Failure modes we hit (and the fixes)
 

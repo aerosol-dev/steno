@@ -119,34 +119,136 @@ func (s *Session) Stop() string {
 	s.stopOnce.Do(func() { close(s.stop) })
 	<-s.done
 
-	// Final pass: the whole recording, one accurate decode.
 	s.mu.Lock()
 	all := bytes.Clone(s.pcm)
 	fallback := strings.TrimSpace(s.confirmedText)
+	confirmedBytes := s.confirmedBytes
 	s.mu.Unlock()
 
 	if len(all) == 0 {
 		return fallback
 	}
+	// Reuse the committed live prefix and only decode the uncommitted tail.
+	// If the tail decode fails or misses fresh speech, fall back to the full
+	// VAD pass so final accuracy never depends on the preview.
+	if fallback != "" && confirmedBytes > 0 {
+		if out, ok := s.finalizeTail(all, fallback, confirmedBytes); ok {
+			return out
+		}
+	}
+	out := FinalText(context.Background(), s.t, all, s.rate, s.mult)
+	if out == "" {
+		return fallback // preview text is better than nothing
+	}
+	return out
+}
 
+// finalizeTail decodes only the uncommitted audio (with the 1s overlap) and
+// appends it to the committed preview text. Ok=false means the caller must
+// run the full recording pass.
+func (s *Session) finalizeTail(all []byte, confirmed string, confirmedBytes int) (string, bool) {
+	if confirmedBytes > len(all) {
+		confirmedBytes = len(all)
+	}
+	if confirmedBytes < 0 {
+		confirmedBytes = 0
+	}
+	if confirmedBytes >= len(all) {
+		return confirmed, true
+	}
+	freshPCM := all[confirmedBytes:]
+	freshSpeech := vad.VoicedFrames(freshPCM, s.rate, vad.SpeechThreshold(freshPCM, s.rate, s.mult)) >= 3
+	if !freshSpeech {
+		return confirmed, true
+	}
+	bps := s.rate * 2
+	start := confirmedBytes - bps // 1s overlap
+	if start < 0 {
+		start = 0
+	}
+	if start%2 != 0 {
+		start--
+	}
+	tailPCM := all[start:]
+	thresh := vad.SpeechThreshold(tailPCM, s.rate, s.mult)
+	pieces := speechSegments(tailPCM, s.rate, thresh)
+	if len(pieces) == 0 {
+		return "", false
+	}
+	var b strings.Builder
+	decoded := 0
+	for _, seg := range pieces {
+		if !vad.HasSpeechEnergy(tailPCM[seg.start:seg.end], s.rate) {
+			continue
+		}
+		result, err := s.t.Transcribe(context.Background(), tailPCM[seg.start:seg.end], steno.AudioFormat{
+			SampleRate: s.rate,
+			Channels:   1,
+		})
+		if err != nil {
+			return "", false
+		}
+		if len(result.Segments) == 0 {
+			continue
+		}
+		decoded++
+		for _, sg := range result.Segments {
+			b.WriteString(strings.TrimSpace(sg.Text))
+			b.WriteString(" ")
+		}
+	}
+	tail := strings.TrimSpace(b.String())
+	if decoded == 0 && freshSpeech {
+		return "", false
+	}
+	if tail == "" {
+		return confirmed, true
+	}
+	tail = strings.TrimSpace(stripOverlapPrefix(tail, confirmed))
+	if tail == "" {
+		if freshSpeech {
+			return "", false
+		}
+		return confirmed, true
+	}
+	return strings.TrimSpace(confirmed + " " + tail), true
+}
+
+// FinalText runs the full-accuracy VAD-segmented final pass over pcm. It is
+// shared by the rolling live session and by failures of a streaming model,
+// where the streaming session could not finish its own tail. An empty return
+// means no speech was decoded.
+func FinalText(ctx context.Context, t steno.Transcriber, pcm []byte, rate int, mult float64) string {
+	if t == nil || len(pcm) == 0 {
+		return ""
+	}
+	if rate <= 0 {
+		rate = 16000
+	}
+	if mult <= 0 {
+		mult = voiceFloorMult
+	}
 	// FINAL PASS: VAD-segment the recording - drop the silent gaps so the
 	// model has no pauses to hallucinate into (Parakeet emits "Yeah."/
 	// "Thank you." inside pauses), then decode each speech piece at full
-	// accuracy and join. No voiced audio at all → nothing was said.
-	pieces := speechSegments(all, s.rate, vad.SpeechThreshold(all, s.rate, s.mult))
+	// accuracy and join. No voiced audio at all -> nothing was said.
+	pieces := speechSegments(pcm, rate, vad.SpeechThreshold(pcm, rate, mult))
 	if len(pieces) == 0 {
-		return fallback
+		return ""
 	}
 	var b strings.Builder
 	for _, seg := range pieces {
 		// Same low-energy guard as meeting ASR: a noise blip can pass the
 		// adaptive floor and decode as "Yeah."/"Thank you." even though
 		// it never reaches MinSpeechPeak. Require 160ms of real speech.
-		if !vad.HasSpeechEnergy(all[seg.start:seg.end], s.rate) {
+		if !vad.HasSpeechEnergy(pcm[seg.start:seg.end], rate) {
 			continue
 		}
-		result, err := s.t.Transcribe(context.Background(), all[seg.start:seg.end], steno.AudioFormat{
-			SampleRate: s.rate,
+		if err := ctx.Err(); err != nil {
+			break
+		}
+		result, err := t.Transcribe(ctx, pcm[seg.start:seg.end], steno.AudioFormat{
+			SampleRate: rate,
 			Channels:   1,
 		})
 		if err != nil || len(result.Segments) == 0 {
@@ -157,11 +259,7 @@ func (s *Session) Stop() string {
 			b.WriteString(" ")
 		}
 	}
-	out := strings.TrimSpace(b.String())
-	if out == "" {
-		return fallback // preview text is better than nothing
-	}
-	return out
+	return strings.TrimSpace(b.String())
 }
 
 // loop is the live tick goroutine.
@@ -191,6 +289,9 @@ func (s *Session) tick() {
 	start := s.confirmedBytes - bps*liveOverlap
 	if start < 0 {
 		start = 0
+	}
+	if total-start > bps*liveWindow {
+		start = total - bps*liveWindow
 	}
 	window := bytes.Clone(s.pcm[start:])
 	confirmedBytes := s.confirmedBytes

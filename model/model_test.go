@@ -119,3 +119,71 @@ func TestDownloadHTTPError(t *testing.T) {
 		t.Fatal("want error")
 	}
 }
+
+func TestCatalogEntriesAndAutoSelection(t *testing.T) {
+	if len(Catalog) != 2 {
+		t.Fatalf("catalog entries = %d, want 2", len(Catalog))
+	}
+	u, ok := ByID(UnifiedEnglishID)
+	if !ok || u.SHA256 != "4b50b6dd862bf6e346929aaf4f5eaacec003bfa3f56462d6c874b41ef2f38795" || !u.Streaming {
+		t.Fatalf("unified entry = %+v ok=%v", u, ok)
+	}
+	v3, ok := ByID(ParakeetV3ID)
+	if !ok || v3.SHA256 != "5859f77944efcd8eafa23a6350731960b2b55b2203df51f319665c807d802cc7" || v3.Streaming {
+		t.Fatalf("v3 entry = %+v ok=%v", v3, ok)
+	}
+	if e, err := EntryForSelection("auto", "en"); err != nil || e.ID != UnifiedEnglishID {
+		t.Fatalf("auto en = %+v err=%v", e, err)
+	}
+	if e, err := EntryForSelection("auto", "en-US"); err != nil || e.ID != UnifiedEnglishID {
+		t.Fatalf("auto en-US = %+v err=%v", e, err)
+	}
+	if e, err := EntryForSelection("", "de"); err != nil || e.ID != ParakeetV3ID {
+		t.Fatalf("auto de = %+v err=%v", e, err)
+	}
+	if _, err := EntryForSelection("missing", "en"); err == nil {
+		t.Fatal("unknown model id accepted")
+	}
+}
+
+func TestResolveModelAutoFallsBackToLegacyBin(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("XDG_DATA_HOME", dir)
+	legacy := filepath.Join(dir, "steno", "models", Parakeet.Filename)
+	if err := os.MkdirAll(filepath.Dir(legacy), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(legacy, []byte("legacy"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r, err := ResolveModel(ModelAuto, "en", legacy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !r.LegacyFallback || r.Path != legacy || r.Entry.ID != UnifiedEnglishID {
+		t.Fatalf("auto fallback = %+v", r)
+	}
+	// Explicit selection never uses the legacy file.
+	r, err = ResolveModel(UnifiedEnglishID, "en", legacy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.LegacyFallback || r.Path == legacy {
+		t.Fatalf("explicit resolved legacy = %+v", r)
+	}
+	// Downloading the catalog model wins over the legacy fallback.
+	dest := ResolveEntry(r.Entry)
+	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(dest, []byte("gguf"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r, err = ResolveModel(ModelAuto, "en", legacy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.LegacyFallback || r.Path != dest {
+		t.Fatalf("catalog model not preferred = %+v", r)
+	}
+}

@@ -83,14 +83,15 @@ type Controller struct {
 	initOnce   sync.Once
 	finalizing atomic.Bool
 
-	mu     sync.Mutex
-	busy   bool
-	phase  phase
-	eng    steno.Engine
-	tx     steno.Transcriber
-	stream captureStream
-	sess   *live.Session
-	start  time.Time
+	mu         sync.Mutex
+	busy       bool
+	phase      phase
+	eng        steno.Engine
+	tx         steno.Transcriber
+	stream     captureStream
+	sess       *live.Session
+	streamSess steno.StreamSession
+	start      time.Time
 
 	finishCh chan struct{}
 	cancelCh chan struct{}
@@ -154,17 +155,27 @@ func (c *Controller) init() {
 			Logf("config load failed (using defaults): %v", cfgErr)
 			cfg = config.Defaults()
 		}
-		if c.opts.ModelPath == "" {
-			c.opts.ModelPath = cfg.Asr.ParakeetModelPath
-			if c.opts.ModelPath == "" {
-				c.opts.ModelPath = config.DefaultParakeetModelPath()
-			}
-		}
 		if c.opts.Language == "" {
 			c.opts.Language = cfg.Language
 		}
-		c.opts.ModelPath = model.Resolve(c.opts.ModelPath)
-		Logf("model: %s", c.opts.ModelPath)
+		if c.opts.ModelPath == "" {
+			resolved, rerr := model.ResolveConfig(cfg)
+			if rerr != nil {
+				Logf("model selection failed (%v), using legacy path", rerr)
+				c.opts.ModelPath = cfg.Asr.ParakeetModelPath
+				if c.opts.ModelPath == "" {
+					c.opts.ModelPath = config.DefaultParakeetModelPath()
+				}
+				c.opts.ModelPath = model.Resolve(c.opts.ModelPath)
+				Logf("model: %s", c.opts.ModelPath)
+			} else {
+				c.opts.ModelPath = resolved.Path
+				Logf("model: %s (%s, auto=%v legacyFallback=%v)", c.opts.ModelPath, resolved.Entry.ID, resolved.Auto, resolved.LegacyFallback)
+			}
+		} else {
+			c.opts.ModelPath = model.Resolve(c.opts.ModelPath)
+			Logf("model override: %s", c.opts.ModelPath)
+		}
 	})
 }
 
@@ -191,8 +202,12 @@ func (c *Controller) defaultBuildEngine() (steno.Engine, error) {
 	if err != nil {
 		cfg = config.Defaults()
 	}
-	cfg.Asr.ParakeetModelPath = c.opts.ModelPath
-	cfg.Language = c.opts.Language
+	if c.opts.Language != "" {
+		cfg.Language = c.opts.Language
+	}
+	if c.opts.ModelPath != "" {
+		return engines.BuildDictationASRPath(cfg, c.opts.ModelPath)
+	}
 	return engines.BuildDictationASR(cfg)
 }
 

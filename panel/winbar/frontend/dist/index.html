@@ -157,6 +157,9 @@
 
     let phase = 'idle';
     let text = '';
+    let committedText = '';
+    let tentativeText = '';
+    let hasParts = false;
     let error = '';
     let elapsed = 0;
     let lastHeight = MIN_HEIGHT;
@@ -216,7 +219,7 @@
       phaseEl.classList.toggle('rec', state === 'recording' || state === 'finishing' || state === 'cleaning');
       elapsedEl.textContent = formatTime(elapsed);
 
-      const hasText = text.trim().length > 0;
+      const hasText = (hasParts ? (committedText.trim() || tentativeText.trim()) : text.trim()).length > 0;
       const hasError = error.length > 0;
       const showPlaceholder = !hasText && !hasError && phase === 'recording';
       if (!hasText && !hasError && !showPlaceholder) {
@@ -243,6 +246,23 @@
         e.textContent = error;
         transcriptBody.appendChild(e);
         oldWords = [];
+      } else if (hasParts && !allConfirmed) {
+        transcriptBody.innerHTML = '';
+        if (committedText.trim()) {
+          const c = document.createElement('span');
+          c.textContent = committedText.trim();
+          transcriptBody.appendChild(c);
+        }
+        if (committedText.trim() && tentativeText.trim()) {
+          transcriptBody.appendChild(document.createTextNode(' '));
+        }
+        if (tentativeText.trim()) {
+          const t = document.createElement('span');
+          t.className = 'tail';
+          t.textContent = tentativeText.trim();
+          transcriptBody.appendChild(t);
+        }
+        oldWords = [];
       } else {
         const words = text.trim().split(/\s+/).filter(Boolean);
         applyWords(words, !!allConfirmed);
@@ -255,6 +275,9 @@
 
     function resetForSession() {
       text = '';
+      committedText = '';
+      tentativeText = '';
+      hasParts = false;
       error = '';
       elapsed = 0;
       oldWords = [];
@@ -328,7 +351,17 @@
             break;
           }
           case 'live':
-            text = String(p || '');
+            if (p && typeof p === 'object') {
+              committedText = String(p.confirmed || '');
+              tentativeText = String(p.partial || '');
+              text = (committedText + ' ' + tentativeText).trim();
+              hasParts = true;
+            } else {
+              hasParts = false;
+              committedText = '';
+              tentativeText = '';
+              text = String(p || '');
+            }
             error = '';
             render(false);
             break;
@@ -349,6 +382,9 @@
                 text = String(p.text);
                 error = '';
               }
+              hasParts = false;
+              committedText = '';
+              tentativeText = '';
             }
             render(true);
             break;

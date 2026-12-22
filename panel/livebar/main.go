@@ -18,7 +18,6 @@ import (
 	"flag"
 	"fmt"
 	"os"
-	"strings"
 	"time"
 	"unsafe"
 
@@ -40,7 +39,7 @@ func (u *gtkUI) Emit(event string, payload any) {
 		case string:
 			postSnapshot(v)
 		case map[string]string:
-			postSnapshot(strings.TrimSpace(v["confirmed"] + " " + v["partial"]))
+			postSnapshotParts(v["confirmed"], v["partial"])
 		}
 	case "level":
 		switch v := payload.(type) {
@@ -84,6 +83,13 @@ func postPhase(phase string) {
 }
 func postSnapshot(text string) {
 	postString(func(p *C.char) { C.barui_post_snapshot(p) }, text)
+}
+func postSnapshotParts(confirmed, partial string) {
+	cc := C.CString(confirmed)
+	defer C.free(unsafe.Pointer(cc))
+	cp := C.CString(partial)
+	defer C.free(unsafe.Pointer(cp))
+	C.barui_post_snapshot_parts(cc, cp)
 }
 func postFinal(text string) {
 	postString(func(p *C.char) { C.barui_post_final(p) }, text)

@@ -10,7 +10,6 @@ import (
 	"flag"
 	"fmt"
 	"os"
-	"strings"
 	"sync"
 	"time"
 
@@ -153,7 +152,10 @@ func (u *winUI) Emit(event string, payload any) {
 	switch event {
 	case "live":
 		if m, ok := payload.(map[string]string); ok {
-			payload = strings.TrimSpace(m["confirmed"] + " " + m["partial"])
+			payload = map[string]string{
+				"confirmed": m["confirmed"],
+				"partial":   m["partial"],
+			}
 		}
 	case "state":
 		if m, ok := payload.(map[string]string); ok {

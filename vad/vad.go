@@ -17,10 +17,11 @@ import (
 )
 
 const (
-	// FrameRMSFloor is the absolute minimum voiced threshold (0.006 ≈ 197
-	// of 32768). Adaptive floor keeps silence trimming working on noisy
-	// rooms without hallucinating into real quiet.
-	FrameRMSFloor = 0.006
+	// FrameRMSFloor is the absolute minimum voiced threshold (0.002 ≈
+	// -54 dBFS). Paired with DC-removed frame RMS and the relative noise
+	// floor, quiet microphones still register while ambient bursts remain
+	// well below MinSpeechPeak.
+	FrameRMSFloor = 0.002
 	// DefaultSensitivity is the noise-floor multiplier default
 	// (config asr.vad_sensitivity).
 	DefaultSensitivity = 2.2
@@ -49,16 +50,23 @@ type Span struct {
 	End   int
 }
 
-// FrameRMS returns the RMS amplitude (normalized 0..1) of one PCM frame.
+// FrameRMS returns the DC-removed RMS amplitude (normalized 0..1) of one
+// PCM frame. A constant offset (common on USB and far-field microphones)
+// reads as silence instead of biasing the noise floor and energy gate.
 func FrameRMS(f []byte) float64 {
-	var sum float64
 	n := len(f) / 2
-	for i := 0; i < n; i++ {
-		v := float64(int16(binary.LittleEndian.Uint16(f[i*2:]))) / 32768
-		sum += v * v
-	}
 	if n == 0 {
 		return 0
+	}
+	var mean float64
+	for i := 0; i < n; i++ {
+		mean += float64(int16(binary.LittleEndian.Uint16(f[i*2:i*2+2]))) / 32768
+	}
+	mean /= float64(n)
+	var sum float64
+	for i := 0; i < n; i++ {
+		v := float64(int16(binary.LittleEndian.Uint16(f[i*2:i*2+2])))/32768 - mean
+		sum += v * v
 	}
 	return math.Sqrt(sum / float64(n))
 }

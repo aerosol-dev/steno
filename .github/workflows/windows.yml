@@ -30,9 +30,10 @@ jobs:
         id: engine-key
         shell: bash
         run: |
-          sub=$(git rev-parse HEAD:third_party/whisper.cpp)
-          scripts=$(git hash-object packaging/windows/build.sh packaging/windows/env.sh | git hash-object --stdin)
-          echo "key=windows-engine-v1-${sub}-${scripts}" >> "$GITHUB_OUTPUT"
+          whisper=$(git rev-parse HEAD:third_party/whisper.cpp)
+          transcribe=$(git rev-parse HEAD:third_party/transcribe.cpp)
+          scripts=$(git hash-object packaging/windows/build.sh packaging/windows/env.sh packaging/windows/steno-transcribe.def | git hash-object --stdin)
+          echo "key=windows-engine-v2-${whisper}-${transcribe}-${scripts}" >> "$GITHUB_OUTPUT"
 
       - name: Cache Windows engine DLLs
         id: engine-cache

@@ -7,5 +7,5 @@ export CGO_ENABLED=1
 export CC="${CC:-gcc}"
 export CXX="${CXX:-g++}"
 export CGO_CFLAGS="-I$ROOT/dist/windows/engine/include"
-export CGO_LDFLAGS="-L$ROOT/dist/windows/engine/lib -L$ROOT/dist/windows/engine/bin -lparakeet -lwhisper -lggml -lggml-base -lggml-cpu"
+export CGO_LDFLAGS="-L$ROOT/dist/windows/engine/lib -L$ROOT/dist/windows/engine/bin -lsteno-transcribe -lparakeet -lwhisper -lggml -lggml-base -lggml-cpu"
 export PATH="$ROOT/dist/windows/engine/bin:$PATH"

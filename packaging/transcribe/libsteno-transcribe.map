@@ -1,0 +1,6 @@
+{
+  global:
+    transcribe_*;
+  local:
+    *;
+};

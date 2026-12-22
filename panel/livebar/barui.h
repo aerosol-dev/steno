@@ -9,6 +9,7 @@ void barui_exit(void);
 void barui_reset_position(void);
 void barui_post_phase(const char *phase);
 void barui_post_snapshot(const char *text);
+void barui_post_snapshot_parts(const char *confirmed, const char *partial);
 void barui_post_done(const char *text, const char *err);
 void barui_post_final(const char *text);
 void barui_post_level(double level);

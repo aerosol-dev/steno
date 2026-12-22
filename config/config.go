@@ -198,8 +198,13 @@ type AsrConfig struct {
 	DictationDevice string `json:"dictation_device,omitempty"`
 	MeetingsDevice  string `json:"meetings_device,omitempty"`
 
-	// ParakeetModelPath: dictation model (ggml parakeet tdt bin) loaded by
-	// the resident overlay (steno-live). The whisper model stays in ModelPath.
+	// Model selects the Parakeet catalog model: "auto" picks Unified
+	// English for English and Parakeet v3 for other languages. Explicit
+	// catalog ids are accepted from Settings > Dictation.
+	Model string `json:"model,omitempty"`
+
+	// ParakeetModelPath is the legacy .bin model path and the migration
+	// fallback when the selected catalog GGUF is not downloaded yet.
 	ParakeetModelPath string `json:"parakeet_model_path"`
 
 	// VadSensitivity is the adaptive VAD threshold multiplier: voiced
@@ -284,8 +289,8 @@ func Defaults() *Config {
 		ModelPath:  DefaultModelPath(),
 		SampleRate: 16000,
 		Language:   "en",
-		Engine:     EngineConfig{Command: "/mnt/dev/Repos/steno/third_party/whisper.cpp/build/bin/parakeet-cli -m " + DefaultParakeetModelPath() + " {{.file}}"},
-		Asr:        AsrConfig{Mode: "local", Dictation: "parakeet", Meetings: "parakeet", Device: "auto", ParakeetModelPath: DefaultParakeetModelPath(), VadSensitivity: 2.2},
+		Engine:     EngineConfig{},
+		Asr:        AsrConfig{Mode: "local", Dictation: "parakeet", Meetings: "parakeet", Device: "auto", Model: "auto", ParakeetModelPath: DefaultParakeetModelPath(), VadSensitivity: 2.2},
 		Meetings:   MeetingsConfig{},
 		History:    HistoryConfig{Mode: "local"},
 		Cleanup:    CleanupConfig{Enabled: false, Style: CleanupStyleProfessional},
@@ -454,6 +459,10 @@ func (c *Config) Validate() error {
 	}
 	if c.Asr.VadSensitivity < 1 || c.Asr.VadSensitivity > 6 {
 		return fmt.Errorf("asr.vad_sensitivity must be 1-6, got %v", c.Asr.VadSensitivity)
+	}
+	c.Asr.Model = strings.TrimSpace(c.Asr.Model)
+	if c.Asr.Model == "" {
+		c.Asr.Model = "auto"
 	}
 	if c.Asr.ParakeetModelPath == "" {
 		c.Asr.ParakeetModelPath = DefaultParakeetModelPath()

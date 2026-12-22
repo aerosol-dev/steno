@@ -28,6 +28,7 @@ type Engine struct {
 	stdin        io.WriteCloser
 	reader       *bufio.Reader
 	nextID       int
+	nextStream   int
 	loaded       bool
 	usedFallback bool
 	fallbackTX   steno.Transcriber
@@ -201,46 +202,145 @@ func (e *Engine) Loaded() bool {
 	return e.loaded
 }
 
-// Transcribe sends one request to the worker and waits for its response.
-func (e *Engine) Transcribe(ctx context.Context, pcm []byte, format steno.AudioFormat) (steno.Transcript, error) {
+// roundTrip sends one request and waits for its matching response. The
+// mutex covers stdin/stdout so concurrent streams serialize at the worker.
+func (e *Engine) roundTrip(ctx context.Context, req Request) (Response, error) {
 	if err := ctx.Err(); err != nil {
-		return steno.Transcript{}, err
+		return Response{}, err
 	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if !e.loaded || e.cmd == nil || e.stdin == nil {
-		return steno.Transcript{}, errors.New("asrworker: engine not loaded")
+		return Response{}, errors.New("asrworker: engine not loaded")
 	}
 	e.nextID++
-	req := Request{ID: e.nextID, SampleRate: format.SampleRate, Channels: format.Channels, PCM: pcm}
+	req.ID = e.nextID
 	data, err := json.Marshal(req)
 	if err != nil {
-		return steno.Transcript{}, err
+		return Response{}, err
 	}
 	if _, err := e.stdin.Write(append(data, '\n')); err != nil {
-		return steno.Transcript{}, fmt.Errorf("asrworker: write request: %w", err)
+		return Response{}, fmt.Errorf("asrworker: write request: %w", err)
 	}
 	line, err := e.reader.ReadBytes('\n')
 	if err != nil {
-		return steno.Transcript{}, fmt.Errorf("asrworker: read response: %w", err)
+		return Response{}, fmt.Errorf("asrworker: read response: %w", err)
 	}
 	var resp Response
 	if err := json.Unmarshal(line, &resp); err != nil {
-		return steno.Transcript{}, fmt.Errorf("asrworker: decode response: %w", err)
-	}
-	if resp.Error != "" {
-		return steno.Transcript{}, errors.New(resp.Error)
+		return Response{}, fmt.Errorf("asrworker: decode response: %w", err)
 	}
 	if resp.ID != req.ID {
-		return steno.Transcript{}, fmt.Errorf("asrworker: response id %d, want %d", resp.ID, req.ID)
+		return Response{}, fmt.Errorf("asrworker: response id %d, want %d", resp.ID, req.ID)
 	}
 	if err := ctx.Err(); err != nil {
+		return Response{}, err
+	}
+	if resp.Error != "" {
+		return Response{}, errors.New(resp.Error)
+	}
+	return resp, nil
+}
+
+// Transcribe sends one request to the worker and waits for its response.
+func (e *Engine) Transcribe(ctx context.Context, pcm []byte, format steno.AudioFormat) (steno.Transcript, error) {
+	resp, err := e.roundTrip(ctx, Request{
+		SampleRate: format.SampleRate,
+		Channels:   format.Channels,
+		PCM:        pcm,
+	})
+	if err != nil {
 		return steno.Transcript{}, err
 	}
 	return steno.Transcript{Text: resp.Text, Segments: resp.Segments, Duration: resp.Duration}, nil
 }
 
+// NewStream starts a streaming session over the worker protocol.
+func (e *Engine) NewStream(ctx context.Context) (steno.StreamSession, error) {
+	e.mu.Lock()
+	e.nextStream++
+	id := e.nextStream
+	e.mu.Unlock()
+	if _, err := e.roundTrip(ctx, Request{Op: OpStreamBegin, Stream: id}); err != nil {
+		return nil, err
+	}
+	return &workerStream{e: e, id: id}, nil
+}
+
+type workerStream struct {
+	e      *Engine
+	id     int
+	mu     sync.Mutex
+	closed bool
+	final  bool
+}
+
+func (s *workerStream) Feed(ctx context.Context, pcm []byte) (steno.StreamSnapshot, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return steno.StreamSnapshot{}, errors.New("asrworker: stream closed")
+	}
+	resp, err := s.e.roundTrip(ctx, Request{Op: OpStreamFeed, Stream: s.id, PCM: pcm})
+	if err != nil {
+		return steno.StreamSnapshot{}, err
+	}
+	return snapshotFromResponse(resp), nil
+}
+
+func (s *workerStream) Finalize(ctx context.Context) (steno.StreamSnapshot, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return steno.StreamSnapshot{}, errors.New("asrworker: stream closed")
+	}
+	resp, err := s.e.roundTrip(ctx, Request{Op: OpStreamFinish, Stream: s.id})
+	if err != nil {
+		return steno.StreamSnapshot{}, err
+	}
+	s.final = true
+	return snapshotFromResponse(resp), nil
+}
+
+func (s *workerStream) Cancel() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed || s.final {
+		return
+	}
+	_, _ = s.e.roundTrip(context.Background(), Request{Op: OpStreamCancel, Stream: s.id})
+}
+
+func (s *workerStream) Close() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return nil
+	}
+	s.closed = true
+	if !s.final {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		_, _ = s.e.roundTrip(ctx, Request{Op: OpStreamCancel, Stream: s.id})
+	}
+	return nil
+}
+
+func snapshotFromResponse(resp Response) steno.StreamSnapshot {
+	text := resp.Text
+	if text == "" {
+		text = resp.Committed + " " + resp.Tentative
+	}
+	return steno.StreamSnapshot{
+		Committed: resp.Committed,
+		Tentative: resp.Tentative,
+		Text:      text,
+		Final:     resp.Final,
+	}
+}
+
 var (
-	_ steno.Engine      = (*Engine)(nil)
-	_ steno.Transcriber = (*Engine)(nil)
+	_ steno.Engine               = (*Engine)(nil)
+	_ steno.Transcriber          = (*Engine)(nil)
+	_ steno.StreamingTranscriber = (*Engine)(nil)
 )

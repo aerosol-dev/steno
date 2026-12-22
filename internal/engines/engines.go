@@ -15,6 +15,7 @@ import (
 	"steno/engine/cli"
 	parakeetengine "steno/engine/parakeet"
 	whisperengine "steno/engine/whispercpp"
+	"steno/model"
 	"steno/platform"
 )
 
@@ -23,13 +24,21 @@ func Valid(name string) bool {
 	return name == "parakeet" || name == "whispercpp"
 }
 
+func parakeetModelPath(cfg *config.Config) (string, error) {
+	r, err := model.ResolveConfig(cfg)
+	if err != nil {
+		return "", err
+	}
+	return r.Path, nil
+}
+
 // Build constructs an engine by name from config defaults.
 func Build(cfg *config.Config, name string) (steno.Engine, error) {
 	switch name {
 	case "parakeet":
-		path := cfg.Asr.ParakeetModelPath
-		if path == "" {
-			path = config.DefaultParakeetModelPath()
+		path, err := parakeetModelPath(cfg)
+		if err != nil {
+			return nil, err
 		}
 		return parakeetengine.New(path, cfg.Language), nil
 	case "whispercpp":
@@ -70,17 +79,30 @@ func BuildDictationASR(cfg *config.Config) (steno.Engine, error) {
 	if name == "" {
 		name = "parakeet"
 	}
-	fallback, err := Build(cfg, name)
+	if name != "parakeet" {
+		return Build(cfg, name)
+	}
+	path, err := parakeetModelPath(cfg)
 	if err != nil {
 		return nil, err
 	}
-	if name == "parakeet" && cfg.Asr.DictationBackend() != "cpu" {
+	return BuildDictationASRPath(cfg, path)
+}
+
+// BuildDictationASRPath is BuildDictationASR with an already-resolved model
+// path, used by the resident bar after it logs the selected catalog entry.
+func BuildDictationASRPath(cfg *config.Config, modelPath string) (steno.Engine, error) {
+	name := cfg.Asr.Dictation
+	if name == "" {
+		name = "parakeet"
+	}
+	if name != "parakeet" {
+		return Build(cfg, name)
+	}
+	fallback := parakeetengine.New(modelPath, cfg.Language)
+	if cfg.Asr.DictationBackend() != "cpu" {
 		if wp := WorkerPath(); wp != "" {
-			model := cfg.Asr.ParakeetModelPath
-			if model == "" {
-				model = config.DefaultParakeetModelPath()
-			}
-			return asrworker.NewEngine(wp, model, cfg.Asr.DictationBackend(), fallback), nil
+			return asrworker.NewEngine(wp, modelPath, cfg.Asr.DictationBackend(), fallback), nil
 		}
 	}
 	return fallback, nil
@@ -90,17 +112,21 @@ func BuildMeetings(cfg *config.Config) (steno.Engine, error) {
 	if cfg.Asr.Meetings == "cloud" {
 		return nil, errors.New("meetings cloud ASR arrives with phase 2 (Ingest v2)")
 	}
-	fallback, err := Build(cfg, cfg.Asr.Meetings)
+	name := cfg.Asr.Meetings
+	if name == "" {
+		name = "parakeet"
+	}
+	if name != "parakeet" {
+		return Build(cfg, name)
+	}
+	path, err := parakeetModelPath(cfg)
 	if err != nil {
 		return nil, err
 	}
-	if cfg.Asr.Meetings == "parakeet" && cfg.Asr.MeetingsBackend() != "cpu" {
+	fallback := parakeetengine.New(path, cfg.Language)
+	if cfg.Asr.MeetingsBackend() != "cpu" {
 		if wp := WorkerPath(); wp != "" {
-			model := cfg.Asr.ParakeetModelPath
-			if model == "" {
-				model = config.DefaultParakeetModelPath()
-			}
-			return asrworker.NewEngine(wp, model, cfg.Asr.MeetingsBackend(), fallback), nil
+			return asrworker.NewEngine(wp, path, cfg.Asr.MeetingsBackend(), fallback), nil
 		}
 	}
 	return fallback, nil

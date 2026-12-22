@@ -9,15 +9,18 @@ import (
 	"sync/atomic"
 	"time"
 
+	"steno"
 	"steno/audio"
 	"steno/live"
 	"steno/platform"
+	"steno/vad"
 )
 
 // startSession runs one full dictation lifecycle on its own goroutine.
 // Capture begins immediately; the UI is shown after capture is live.
 func (c *Controller) startSession(device string) {
 	t0 := time.Now()
+	firstLive.Store(false)
 	c.mu.Lock()
 	if c.busy {
 		c.mu.Unlock()
@@ -72,6 +75,34 @@ func (c *Controller) startSession(device string) {
 		return
 	}
 
+	// Prefer a native streaming model (Parakeet Unified English). Models
+	// without streaming hooks keep the shared rolling live loop.
+	var streamSess steno.StreamSession
+	var liveSess *live.Session
+	if stx, ok := tx.(steno.StreamingTranscriber); ok {
+		if ss, serr := stx.NewStream(context.Background()); serr == nil {
+			streamSess = ss
+			Logf("live mode: streaming engine")
+		} else {
+			Logf("streaming unavailable (%v), using rolling preview", serr)
+		}
+	}
+	if streamSess == nil {
+		liveSess, err = live.Start(tx, 16000, live.Callbacks{
+			FloorMult: vadSensitivity(),
+			OnUpdate: func(snapshot string) {
+				logLiveUpdate(t0, snapshot)
+				c.emit("live", snapshot)
+			},
+		})
+		if err != nil {
+			_, _ = stream.Stop()
+			c.fail("live: " + err.Error())
+			return
+		}
+		Logf("live mode: rolling preview")
+	}
+
 	if c.ui != nil {
 		active := c.logFocusedWindow("before show")
 		showTarget := captureFocusTarget(active)
@@ -83,12 +114,50 @@ func (c *Controller) startSession(device string) {
 	}
 	Logf("capture started (+%v)", time.Since(t0).Round(time.Millisecond))
 
-	var pendingMu sync.Mutex
-	var pending [][]byte
-	var sess *live.Session
-	var fedBytes atomic.Int64
-	feedDone := make(chan struct{})
+	var (
+		streamCh      chan []byte
+		streamFeedDn  chan struct{}
+		streamFeedErr atomic.Bool
+	)
+	if streamSess != nil {
+		streamCh = make(chan []byte, 64)
+		streamFeedDn = make(chan struct{})
+		go func() {
+			defer close(streamFeedDn)
+			lastCommitted, lastTentative := "", ""
+			first := true
+			for chunk := range streamCh {
+				snap, ferr := streamSess.Feed(context.Background(), chunk)
+				if ferr != nil {
+					streamFeedErr.Store(true)
+					Logf("stream feed failed: %v", ferr)
+					continue
+				}
+				committed := strings.TrimSpace(snap.Committed)
+				tentative := strings.TrimSpace(snap.Tentative)
+				if !first && committed == lastCommitted && tentative == lastTentative {
+					continue
+				}
+				first = false
+				lastCommitted, lastTentative = committed, tentative
+				display := committed
+				if display != "" && tentative != "" {
+					display += " " + tentative
+				} else if display == "" {
+					display = tentative
+				}
+				logLiveUpdate(t0, display)
+				c.emit("live", map[string]string{"confirmed": committed, "partial": tentative})
+			}
+		}()
+	}
 
+	var (
+		pcmMu  sync.Mutex
+		allPCM []byte
+	)
+	fedBytes := new(atomic.Int64)
+	feedDone := make(chan struct{})
 	go func() {
 		defer close(feedDone)
 		chunk := make([]byte, 8192)
@@ -97,13 +166,14 @@ func (c *Controller) startSession(device string) {
 			n, err := stream.ReadChunk(chunk)
 			if n > 0 {
 				data := bytes.Clone(chunk[:n])
-				pendingMu.Lock()
-				if sess != nil {
-					sess.Feed(data)
+				pcmMu.Lock()
+				allPCM = append(allPCM, data...)
+				pcmMu.Unlock()
+				if streamSess != nil {
+					streamCh <- data
 				} else {
-					pending = append(pending, data)
+					liveSess.Feed(data)
 				}
-				pendingMu.Unlock()
 				fedBytes.Add(int64(n))
 				if now := time.Now(); now.Sub(lastLevel) >= 40*time.Millisecond {
 					lastLevel = now
@@ -116,41 +186,15 @@ func (c *Controller) startSession(device string) {
 		}
 	}()
 
-	var firstTick atomic.Bool
-	tickLog := os.Getenv("STENO_TICK_LOG") != "0"
-	liveSess, err := live.Start(tx, 16000, live.Callbacks{
-		FloorMult: vadSensitivity(),
-		OnUpdate: func(snapshot string) {
-			if firstTick.CompareAndSwap(false, true) {
-				Logf("first live update at +%v: %q", time.Since(t0).Round(time.Millisecond), snapshot)
-			} else if tickLog {
-				Logf("tick +%v: %q", time.Since(t0).Round(time.Millisecond), snapshot)
-			}
-			c.emit("live", snapshot)
-		},
-	})
-	if err != nil {
-		c.fail("live: " + err.Error())
-		return
-	}
-	pendingMu.Lock()
-	drained := 0
-	for _, chunk := range pending {
-		liveSess.Feed(chunk)
-		drained += len(chunk)
-	}
-	pending = nil
-	sess = liveSess
-	pendingMu.Unlock()
-
 	c.mu.Lock()
-	c.sess = sess
+	c.sess = liveSess
+	c.streamSess = streamSess
 	c.stream = stream
 	c.start = time.Now()
 	startedAt := c.start
 	c.mu.Unlock()
 	c.setPhase(phaseRecording)
-	Logf("live session ready, drained %d buffered bytes (+%v)", drained, time.Since(t0).Round(time.Millisecond))
+	Logf("live session ready (+%v)", time.Since(t0).Round(time.Millisecond))
 
 	go func() {
 		t := time.NewTicker(400 * time.Millisecond)
@@ -177,6 +221,13 @@ func (c *Controller) startSession(device string) {
 	if cancelled {
 		Logf("cancelled - discarding")
 		_, _ = stream.Stop()
+		<-feedDone
+		if streamSess != nil {
+			close(streamCh)
+			<-streamFeedDn
+			streamSess.Cancel()
+			_ = streamSess.Close()
+		}
 		c.endSession()
 		return
 	}
@@ -185,17 +236,69 @@ func (c *Controller) startSession(device string) {
 	Logf("finish signal, recording lasted %v, %d bytes fed", duration.Round(time.Millisecond), fedBytes.Load())
 
 	if _, err = stream.Stop(); err != nil {
+		<-feedDone
+		if streamSess != nil {
+			close(streamCh)
+			<-streamFeedDn
+			streamSess.Cancel()
+			_ = streamSess.Close()
+		}
 		c.fail("capture stop: " + err.Error())
 		return
 	}
 	<-feedDone
+	pcmMu.Lock()
+	finalPCM := bytes.Clone(allPCM)
+	pcmMu.Unlock()
 
 	if os.Getenv("STENO_SAVE_AUDIO") != "" {
-		saveDiagnosticAudio(sess.PCM())
+		saveDiagnosticAudio(finalPCM)
 	}
 
-	text := sess.Stop()
+	var text string
+	if streamSess != nil {
+		close(streamCh)
+		<-streamFeedDn
+		snap, ferr := streamSess.Finalize(context.Background())
+		_ = streamSess.Close()
+		if ferr != nil || streamFeedErr.Load() {
+			if ferr != nil {
+				Logf("stream finalize failed (%v), falling back to offline final", ferr)
+			} else {
+				Logf("stream feed error seen, falling back to offline final")
+			}
+			text = live.FinalText(context.Background(), tx, finalPCM, 16000, vadSensitivity())
+			if text == "" {
+				text = strings.TrimSpace(snap.Text)
+			}
+		} else {
+			text = strings.TrimSpace(snap.Text)
+			if text == "" {
+				text = strings.TrimSpace(snap.Committed + " " + snap.Tentative)
+			}
+			if text == "" && vad.HasSpeechEnergy(finalPCM, 16000) {
+				Logf("stream final empty with speech energy, falling back to offline final")
+				text = live.FinalText(context.Background(), tx, finalPCM, 16000, vadSensitivity())
+			}
+		}
+		Logf("stream final: %d chars", len(text))
+	} else {
+		text = liveSess.Stop()
+	}
 	c.finalText(text, startedAt, duration)
+}
+
+var firstLive atomic.Bool
+
+// logLiveUpdate writes the first live update and per-update diagnostics.
+func logLiveUpdate(t0 time.Time, snapshot string) {
+	if firstLive.CompareAndSwap(false, true) {
+		Logf("first live update at +%v: %q", time.Since(t0).Round(time.Millisecond), snapshot)
+		return
+	}
+	if os.Getenv("STENO_TICK_LOG") != "0" {
+		Logf("tick +%v: %q", time.Since(t0).Round(time.Millisecond), snapshot)
+	}
 }
 
 // finalText delivers the transcript, shows done, hides the bar and returns
@@ -293,6 +396,7 @@ func (c *Controller) endSession() {
 	c.mu.Lock()
 	c.stream = nil
 	c.sess = nil
+	c.streamSess = nil
 	c.busy = false
 	c.phase = phaseIdle
 	c.mu.Unlock()

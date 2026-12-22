@@ -14,6 +14,8 @@ let view = null; // last LoadSettings() result
 let cleanupProviders = []; // configured LLM provider profiles
 let dictionaryEntries = [];
 let editingDictionaryIndex = -1;
+let modelCatalog = [];
+let modelCatalogById = {};
 const PROVIDER_PRESETS = [
   { id: 'custom', label: 'Custom OpenAI-compatible', url: '', modelPlaceholder: 'e.g. deepseek-v4.1-flash', hint: 'Any OpenAI-compatible /v1 endpoint with a /models list.' },
   { id: 'openai', label: 'OpenAI', url: 'https://api.openai.com/v1', modelPlaceholder: 'gpt-4.1-mini', hint: 'OpenAI API key. Fetch lists available models.' },
@@ -365,7 +367,7 @@ $('openBar').addEventListener('click', async () => {
 });
 
 // ---------------- settings controls ----------------
-const dictModelSelect = makeSelect($('dictModelSelect'));
+const dictModelSelect = makeSelect($('dictModelSelect'), () => updateModelStatus());
 const historyModeSelect = makeSelect($('historyModeSelect'));
 const cleanupStyleSelect = makeSelect($('cleanupStyleSelect'));
 const providerSelect = makeSelect($('providerSelect'), (v) => onProviderPicked(v));
@@ -599,6 +601,52 @@ function onProviderPicked(v) {
   }
 }
 
+function isEnglishLanguage(lang) {
+  const base = String(lang || '').trim().toLowerCase().split(/[-_]/)[0];
+  return !base || base === 'en';
+}
+
+function autoModelID(lang) {
+  return isEnglishLanguage(lang) ? 'parakeet-unified-en-0.6b' : 'parakeet-tdt-0.6b-v3';
+}
+
+function selectedCatalogModel() {
+  const sel = dictModelSelect.getValue();
+  const id = (!sel || sel === 'auto') ? autoModelID($('language').value) : sel;
+  return modelCatalogById[id] || null;
+}
+
+function formatModelSize(bytes) {
+  return Math.round(Number(bytes || 0) / (1024 * 1024)) + ' MB';
+}
+
+function updateModelStatus(clearStatus) {
+  const sel = dictModelSelect.getValue() || 'auto';
+  const model = selectedCatalogModel();
+  const desc = $('dictModelDescription');
+  if (!model) {
+    desc.textContent = 'No model available.';
+    return;
+  }
+  if (sel === 'auto') {
+    desc.textContent = 'English uses Parakeet Unified English. Other languages use Parakeet v3.';
+  } else {
+    desc.textContent = model.description || '';
+  }
+  const installed = !!model.installed;
+  $('modelMissing').classList.toggle('hidden', installed);
+  $('modelPresent').classList.toggle('hidden', !installed);
+  $('modelMissingLabel').textContent = model.name + ' not installed';
+  $('downloadModel').textContent = 'Download ' + model.name + ' (' + formatModelSize(model.sizeBytes) + ')';
+  if (clearStatus) {
+    setStatus($('downloadStatus'), '');
+    setStatus($('modelStatus'), '');
+  }
+}
+
+$('language').addEventListener('input', () => updateModelStatus());
+$('language').addEventListener('change', () => updateModelStatus());
+
 async function loadSettings() {
   try {
     const v = await window.go.main.App.LoadSettings();
@@ -635,9 +683,14 @@ async function loadSettings() {
     // dictation
     renderHotkeySection(v);
     $('language').value = v.dictation.language || 'en';
-    const currentModel = v.dictation.modelPath || '';
+    modelCatalog = (v.dictation.models || []).slice();
+    modelCatalogById = {};
+    modelCatalog.forEach((m) => { modelCatalogById[m.id] = m; });
+    const currentModel = v.dictation.model || 'auto';
     dictModelSelect.setOptions(
-      (v.dictation.models || []).map((p) => ({ value: p, label: basename(p) })),
+      [{ value: 'auto', label: 'Auto' }].concat(
+        modelCatalog.map((m) => ({ value: m.id, label: m.name }))
+      ),
       currentModel
     );
     dictationDeviceSelect.setOptions([
@@ -645,13 +698,7 @@ async function loadSettings() {
       { value: 'gpu', label: 'GPU' },
       { value: 'cpu', label: 'CPU' },
     ], v.dictation.device || 'auto');
-    const modelExists = !!v.dictation.modelExists;
-    $('modelMissing').classList.toggle('hidden', modelExists);
-    $('modelPresent').classList.toggle('hidden', !modelExists);
-    if (modelExists) {
-      $('downloadStatus').textContent = '';
-      $('modelStatus').textContent = '';
-    }
+    updateModelStatus(true);
 
     // history: save destination (off / local / cloud stub)
     const historyView = v.history || {};
@@ -944,7 +991,7 @@ async function downloadModel() {
   btn.disabled = true;
   setStatus($('downloadStatus'), 'starting download...');
   try {
-    const err = await window.go.main.App.DownloadModel();
+    const err = await window.go.main.App.DownloadModel(dictModelSelect.getValue(), $('language').value.trim());
     if (err) {
       setStatus($('downloadStatus'), err, 'err');
     } else {
@@ -964,7 +1011,7 @@ async function deleteModel() {
   btn.disabled = true;
   setStatus($('modelStatus'), 'deleting...');
   try {
-    const err = await window.go.main.App.DeleteModel();
+    const err = await window.go.main.App.DeleteModel(dictModelSelect.getValue(), $('language').value.trim());
     if (err) {
       setStatus($('modelStatus'), err, 'err');
     } else {
@@ -994,7 +1041,7 @@ async function saveDictation() {
   try {
     const err = await window.go.main.App.SaveDictation({
       language: $('language').value.trim(),
-      modelPath: dictModelSelect.getValue(),
+      model: dictModelSelect.getValue(),
       device: dictationDeviceSelect.getValue(),
     });
     if (err) {

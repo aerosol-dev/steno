@@ -49,7 +49,7 @@ Work tracking rules:
 | [README.md](README.md) | What steno is, quickstart on this machine, using it, build commands. |
 | [docs/dev-loop.md](docs/dev-loop.md) | `make dev` watcher (rebuilds ~1s after a `.go` save), prek hooks (`.pre-commit-config.yaml`: golangci-lint + go test). |
 | [docs/platform-integration.md](docs/platform-integration.md) | Environment detection (`platform`), per-desktop hotkey setup (Hyprland auto, Cinnamon, GNOME, KDE, XFCE, generic X11, macOS, Windows), login autostart, per-OS data/model dirs, portability gaps. |
-| [docs/live-preview.md](docs/live-preview.md) | Live preview internals: every constant (liveTick, min-new, overlap, stable-N), adaptive VAD (`SpeechThreshold` = max(0.006, p10×2.2) capped to MinSpeechPeak, `speechSegments` spans, minVoicedFrames), HasSpeechEnergy piece/new-audio guards, tick/commit algorithm, `Stop()` VAD-segmented final decode, failure modes table (Yeah/Thank you/Продолжение hallucinations, duplicate preview, commit-boundary fragment), diagnostics (`STENO_TICK_LOG`, `STENO_SAVE_AUDIO`, wav replay), test list. |
+| [docs/live-preview.md](docs/live-preview.md) | Live preview internals: every constant (liveTick, min-new, overlap, stable-N), adaptive VAD (`SpeechThreshold` = max(0.002, p10(DC-removed)×2.2) capped to MinSpeechPeak, `speechSegments` spans, minVoicedFrames), HasSpeechEnergy piece/new-audio guards, tick/commit algorithm, streaming engine path and `Stop()` tail reuse with full VAD fallback, failure modes table (Yeah/Thank you/Продолжение hallucinations, duplicate preview, commit-boundary fragment), diagnostics (`STENO_TICK_LOG`, `STENO_SAVE_AUDIO`, wav replay), test list. |
 | [docs/research/overlay-dictation-architecture.md](docs/research/overlay-dictation-architecture.md) | Survey of hyprwhspr / whisper-overlay / OpenHyprWhisper / SwayOSD: resident daemon + resident overlay, layer-shell overlays, delivery ladder, FIFO/socket IPC, hotkey patterns. Recommended architecture for steno. |
 | [docs/research/cf-ai-gateway-notes.md](docs/research/cf-ai-gateway-notes.md) | Cloudflare AI Gateway endpoints/auth/caching. When it wins (managed flow) vs direct provider (latency-sensitive dictation). Read before touching AI routing. |
 | [docs/ai-providers.md](docs/ai-providers.md) | Cleanup provider presets, Cloudflare model search and gateway header, provider matrix and native protocol gaps. |
@@ -62,11 +62,29 @@ Work tracking rules:
 | [docs/research/flatpak-packaging.md](docs/research/flatpak-packaging.md) | Flatpak packaging research: what to bundle (engines, wl-clipboard, libsecret, model), sandbox facts (`/dev/uinput`, `xdg-run/hypr`, network, autostart), proposed manifest/finish-args, three integration decisions. |
 | [docs/research/windows-port.md](docs/research/windows-port.md) | Windows port research: current stub audit, Win32 facades (WASAPI, RegisterHotKey, clipboard/SendInput, Credential Manager, Run key, named pipe), engine DLL builds, Wails packaging and phasing. |
 | [docs/plan-windows-port.md](docs/plan-windows-port.md) | Windows 11 port plan: one source tree with Windows-tag facades, separate `panel/winbar` Wails bar, Windows CI runner, engine DLLs, MSI via WiX, phasing and Linux build guardrails. |
-| [third_party/PIN.md](third_party/PIN.md) | Vendored toolchain (whisper.cpp / parakeet), versions, rebuild commands. |
+| [third_party/PIN.md](third_party/PIN.md) | Vendored toolchain (transcribe.cpp + whisper.cpp / legacy parakeet), versions, model catalog, rebuild commands. |
 | Ingest v2 (external) | `auto-school/docs/planning/recorder-decoupling-plan.md` §3, `auto-school-recorder/README.md` (repo family at `/mnt/dev/Repos/`). |
 
-## Status (2026-12-17, late)
+## Status (2026-12-22)
 
+**Streaming engine + model catalog upgraded.** Parakeet GGUF models now run
+through `transcribe.cpp` (`sys/transcribe`, bundled `libsteno-transcribe`)
+in the ASR worker. Settings > Dictation has a model catalog with Auto
+(English uses Parakeet Unified English 0.6B, other languages use Parakeet v3
+0.6B), per-model Download/Delete, size/language/streaming hints and installed
+state. Unified English streams committed text with balanced 7-frame chunk +
+right context (1.12s lookahead); the bar renders committed words normal and
+tentative words dim italic (`live` event map `{confirmed, partial}`). The
+legacy `.bin` Parakeet v3 from `sys/parakeet` stays as the auto fallback when
+the catalog GGUF is not downloaded yet, and `whispercpp` stays optional.
+Parakeet v3 GGUF is non-streaming and uses the rolling live loop. Rolling
+live preview now caps the re-decode window to 6s, and `Stop()` reuses the
+committed preview text and decodes only the uncommitted tail (1s overlap)
+with a full VAD-pass fallback if the tail fails or misses fresh speech.
+Streaming finalization has the same full-pass fallback on error or empty
+output over speech. VAD now removes DC per frame, lowers the absolute floor
+to 0.002, and Windows capture adds a per-channel DC blocker before AGC and
+downmix. Flatpak, Linux dev, and Windows builds include transcribe.cpp.
 **Acceptance failure paths verified (2026-12-19)**: missing model and
 meeting retry keep failed status + audio, ASR worker failure falls back to
 CPU, LLM timeout and cleanup/notes failures preserve raw transcripts, stale
@@ -154,23 +172,31 @@ Settings > Dictation has Reset position or `livecontrol.SendResetPosition`
 which returns to top center 100 px below the top of the current monitor. On the plain Hyprland
 fallback a drag click can focus the bar, then hands focus back on release.
 
-- **Live preview** (shared `live/`): ticks 200ms, min-new 0.15s, stable-2
-  commit, word-by-word UI reveal. VAD is ADAPTIVE: threshold =
-  max(0.006, p10(frame RMS over last 10s) × 2.2), capped to
-  `vad.MinSpeechPeak` (0.020) when the measured floor is ≤ it
-  (`vad.SpeechThreshold`) so immediate speech-only windows do not treat
-  speech p10 as noise floor and wait for a pause. Speech pieces trimmed
-  (speechSegments: 160ms pad, 500ms merge gap, ≥8 voiced frames or
-  dropped as noise blip) in BOTH ticks and the final decode, and each
-  piece skipped unless `vad.HasSpeechEnergy` (160ms above 0.020). After a
-  confirmed sentence, new audio after `confirmedBytes` must have
-  `HasSpeechEnergy` before any decode, preventing overlap-only "Yeah."
-  appends. Commit boundary = end of last speech piece. Overlap strip
-  normalized (up to 12 words, plural-tolerant). Onset blip guard for lone
-  first words.
-  First preview ~0.2–0.5s. `live.Stop()` VAD-segments then re-decodes the
-  WHOLE recording for the final text (full accuracy). Details + failure
-  modes: [docs/live-preview.md](docs/live-preview.md).
+- **Live preview**:
+  - Streaming models (Parakeet Unified English): `StreamSession.Feed` gets
+    capture chunks and returns committed/tentative text from transcribe.cpp's
+    buffered stream (560ms chunk + 560ms right context = 1.12s lookahead).
+    Bar renders committed normal, tentative dim italic via `live` event
+    `{confirmed, partial}`. `Finalize` returns the stream transcript; errors
+    or empty output over speech fall back to `live.FinalText` over the full
+    recording.
+  - Rolling models (Parakeet v3 etc, `live/`): ticks 200ms, min-new 0.15s,
+    stable-2 commit, 6s window cap, word-by-word UI reveal. VAD is adaptive:
+    threshold = max(0.002, p10(DC-removed frame RMS over last 10s) × 2.2),
+    capped to `vad.MinSpeechPeak` (0.020) when the measured floor is at or
+    below it (`vad.SpeechThreshold`). Speech pieces trimmed (speechSegments:
+    160ms pad, 500ms merge gap, >=8 voiced frames or dropped as noise blip)
+    in ticks and final decode, and each piece skipped unless
+    `vad.HasSpeechEnergy` (160ms above 0.020). After a confirmed sentence,
+    new audio after `confirmedBytes` must have speech energy before decode,
+    preventing overlap-only "Yeah." appends. Commit boundary = end of last
+    speech piece. Overlap strip normalized (up to 12 words, plural-tolerant).
+    Onset blip guard for lone first words. `Stop()` reuses committed text and
+    decodes only the tail from `confirmedBytes - 1s`; any tail error, empty
+    decode with fresh speech, or missing prefix falls back to the full VAD
+    pass (`live.FinalText`). First preview ~0.2-0.5s (rolling) or ~1.1s
+    lookahead (streaming). Details + failure modes:
+    [docs/live-preview.md](docs/live-preview.md).
 - **Dashboard + Settings**: one desktop app - `steno-dashboard`
   (launcher "steno", `make dashboard`): sidebar modules Home (dictation),
   History, Meetings, Settings (expands in place to anchor children Cleanup,
@@ -216,8 +242,9 @@ fallback a drag click can focus the bar, then hands focus back on release.
   Test cleanup uses current unsaved form values, style, bullet toggle and
   edits from the open provider form),
   Dictation (hotkey per
-  environment with Apply on Hyprland, language, model dropdown scanning
-  the per-OS data dir `models/*.bin`), Dictionary (add/edit/remove terms
+  environment with Apply on Hyprland, language, catalog model picker with
+  Auto default, per-model Download/Delete and installed state),
+  Dictionary (add/edit/remove terms
   and comma-separated misheard variants, saved via SaveDictionary),
   History (save mode: Off, On this
   device, Cloud stub with pending local fallback), Advanced (engine command, whisper
@@ -240,9 +267,12 @@ fallback a drag click can focus the bar, then hands focus back on release.
   uinput chord is the only primary transport (compositor
   `hl.dsp.send_shortcut` and wtype are fallbacks only when uinput fails;
   running them after uinput pasted twice).
-- **Engine**: in-process parakeet on CPU (Vulkan decodes inside a
-  GTK/WebKit process segfault `gtk_main`; the bridge subprocess keeps GPU
-  for batch). Model preloaded when the app opens the resident.
+- **Engine**: Parakeet GGUF models run through transcribe.cpp in
+  `steno-asr-worker` (Vulkan GPU with automatic CPU fallback; GUI never loads
+  Vulkan). Parakeet Unified English is the streaming model for English,
+  Parakeet v3 GGUF is batch multilingual, and legacy Parakeet `.bin` models
+  use `sys/parakeet` through the same worker. In-process CPU is the
+  worker-failure fallback. Model preloaded when the app opens the resident.
 
 - **Platform detection** (`steno/platform`): `Detect()` returns OS,
   session, desktop, canAutoHotkey, hotkeyBackend, hotkeyNote and Flatpak
@@ -326,12 +356,14 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   dictation-only lossy bullet summary),
   `engine.command` (cli bridge, `{{.file}}` placeholder, split on spaces,
   no shell), `history.mode` (off|local|cloud, default local; Settings >
-  History), `asr.{mode,dictation,meetings,device,parakeet_model_path,
+  History), `asr.{mode,dictation,meetings,device,model,parakeet_model_path,
   vad_sensitivity}` (asr.mode shown as disabled stub "Cloud (coming
   soon)"; dictation/meetings both default parakeet, whispercpp valid for
   comparison, asr.device auto|gpu|cpu default auto as fallback,
   asr.dictation_device + asr.meetings_device overrides; Settings >
-  Dictation / Meetings Device selects),
+  Dictation / Meetings Device selects; asr.model defaults auto, choosing
+  `parakeet-unified-en-0.6b` for English or `parakeet-tdt-0.6b-v3` for other
+  languages),
   `meetings.{microphone_device,system_audio_device}` (both
   empty = system defaults; Settings > Meetings pickers from `pactl -f json
   list sources` / `list sinks`, host + Flatpak),
@@ -342,8 +374,8 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   `meetings.cleanup_enabled`, `meetings.notes_enabled` (both opt-in,
   reuse Cleanup LLM profile), `delivery.grace_ms`. Removed dead keys: `daemon`,
   `asr.deliver`, `asr.overlay` (old files load fine, dropped on next
-  save). `asr.parakeet_model_path` is the resident bar's dictation model
-  path.
+  save). `asr.parakeet_model_path` is the legacy `.bin` path and the auto
+  fallback when the catalog GGUF is not installed.
 - **LLM cleanup (BYOK)**: when `cleanup.enabled`, the final transcript is
   sent to the profile's OpenAI-compatible `/chat/completions` (package
   `steno/llm`, caller context with a 10 minute cap). `cleanup.style`
@@ -395,9 +427,9 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
 
 - `steno.go` root package = **interfaces only** (`Transcriber`, `Engine`).
   Engines in `engine/<name>/` call `sys/` bindings only.
-- **All cgo lives in `sys/{whispercpp,parakeet}/`**; build via `make` only
-  (it exports `CGO_CFLAGS/CGO_LDFLAGS` pointing at the vendored toolchain,
-  a bare `go build` fails at link, that failure is the lesson).
+- **All cgo lives in `sys/{whispercpp,parakeet,transcribe}/`**; build via
+  `make` only (it exports `CGO_CFLAGS/CGO_LDFLAGS` pointing at the vendored
+  toolchain, a bare `go build` fails at link, that failure is the lesson).
 - OS differences behind **build-tag facades**: per-OS files
   (`_linux.go`, `_other.go`): `audio/` (capture: pw-record/parec),
   `paste/` (focused-window queries + focus dispatch: Hyprland IPC, X11
@@ -408,9 +440,14 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   backend selection, Global Shortcuts portal), `internal/x11/` (pure-Go
   xgb XGrabKey, XTEST, active-window/focus), `internal/portalinput/`
   (Remote Desktop portal keyboard injection).
-- `live/` - shared streaming loop (ticks, adaptive VAD, silence gate,
-  overlap strip, stable commits, final VAD-segmented decode). Imported by
-  panel and engines.
+- `live/` - rolling live loop (ticks, adaptive VAD, silence gate, overlap
+  strip, stable commits, tail-reuse finalize and shared full VAD fallback
+  `FinalText`). Imported by panel and engines; streaming models bypass it
+  with `steno.StreamingTranscriber`.
+- `sys/transcribe/` - cgo wrapper over transcribe.cpp: model load with
+  auto/CPU/Vulkan, GGUF offline transcription, buffered streaming sessions
+  (`NewStream`, `Feed`, `Finalize`, `Cancel`, `Close`), vocabulary probing.
+  Links the bundled `libsteno-transcribe` / `steno-transcribe.dll`.
 - `livecontrol/` - the overlay control socket protocol (public, used by
   both `cmd/steno` and `panel`; commands start/finish/toggle/cancel,
   reset-position, quit, status).
@@ -565,15 +602,16 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   use Lua `hl.bind`/`hl.unbind` long-bracket strings and only exact `ok`
   succeeds. Runtime binds are session-scoped (a config reload clears
   them). `client_linux.go` + `client_other.go` stub + fake-socket tests.
-- `model/` - model resolution and download: `Resolve` (configured path, app
-  data dir, bundled `/app/share/steno/models`, ../share, /usr/share),
-  `Parakeet.Download` (HTTP + SHA-256 + atomic rename + progress),
-  `Exists`. Used by the resident, dashboard Download button and
-  `steno model download`.
-- `vad/` - shared energy VAD (used by `live/` and `meetings/`): 20ms RMS,
-  adaptive `Threshold` (`max(0.006, p10(10s) x sensitivity)`),
-  `SpeechThreshold` (same capped to `MinSpeechPeak` when floor <=
-  `MinSpeechPeak`, used by dictation live/final), `VoicedFrames`,
+- `model/` - model catalog and download: `Catalog` (Unified English 0.6B,
+  Parakeet v3 0.6B with URL/SHA-256/size/languages/streaming), `ByID`,
+  `EntryForSelection` (auto by language), `ResolveEntry`, `ResolveModel`
+  (catalog path preferred, legacy `.bin` auto fallback), `Artifact.Download`
+  (HTTP + SHA-256 + atomic rename + progress), `Exists`. Used by the
+  resident, dashboard catalog UI and `steno model download`.
+- `vad/` - shared energy VAD (used by `live/` and `meetings/`): 20ms
+  DC-removed frame RMS, adaptive `Threshold` (`max(0.002, p10(10s) x
+  sensitivity)`), `SpeechThreshold` (same capped to `MinSpeechPeak` when
+  floor <= `MinSpeechPeak`, used by dictation live/final), `VoicedFrames`,
   `SpeechSpans` (160ms pad, 500ms merge, >=8 voiced frames), `PeakRMS`,
   `MinSpeechPeak = 0.020`, `HasSpeechEnergy` (160ms above peak floor;
   low-energy hallucination guard used by dictation live/final and
@@ -627,11 +665,15 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   Wails/GTK process never loads Vulkan (`gtk_main` segfault); worker loads
   the model once, uses GPU when available with automatic CPU fallback,
   client `asrworker.Engine` falls back to in-process CPU `engine/parakeet`
-  if the worker is missing or fails its handshake. `engines.BuildMeetings`
-  and `engines.BuildDictationASR` wrap their engines with it; per-module
-  `asr.dictation_device` / `asr.meetings_device` (fallback `asr.device`)
-  select auto/gpu/cpu. Resident panel uses generic steno.Engine +
-  live.Start; CPU setting stays in-process CPU.
+  if the worker is missing or fails its handshake. Protocol has one-shot
+  `transcribe` plus `stream_begin`/`stream_feed`/`stream_finish`/
+  `stream_cancel` commands for streaming models; `Engine` implements
+  `steno.StreamingTranscriber`. `engines.BuildMeetings`,
+  `engines.BuildDictationASR` and `BuildDictationASRPath` wrap engines with
+  it; per-module `asr.dictation_device` / `asr.meetings_device` (fallback
+  `asr.device`) select auto/gpu/cpu. Resident panel prefers streaming when
+  the loaded transcriber supports it and falls back to `live.Start` rolling
+  preview otherwise; CPU setting stays in-process CPU.
 - `audio/sources*` - `DefaultSystemSource` (default sink `.monitor` via
   `pactl`, `pactl info` fallback), `SystemSources` (output sink list from
   `pactl -f json list sinks`), `MicrophoneSources` (input source list from
@@ -646,8 +688,9 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   desktop entry, metainfo, icon, build/run README and `migrate-app-id.sh`
   (copies old `org.autoschool.Steno` config/data/models, rewrites config
   paths, moves autostart, refuses while old app runs). Builds GNOME 50 runtime,
-  Vulkan-enabled whisper/parakeet module (+ spirv-headers module),
-  wl-clipboard module, steno binaries including `steno-meetbar` and
+  Vulkan-enabled transcribe-cpp module (bundled to
+  `libsteno-transcribe.so`), whisper/parakeet module (+ spirv-headers
+  module), wl-clipboard module, steno binaries including `steno-meetbar` and
   `steno-asr-worker`;
   finish-args share network, xdg-run/hypr, xdg-run/pipewire-0, pulseaudio
   socket, org.freedesktop.secrets, org.kde.StatusNotifierWatcher and
@@ -678,7 +721,8 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   instructions),
   `version`, `config`, `say`,
   `capture`, `asr-check`, `model download`, `live-demo`.
-  `cmd/steno-asr-worker` - standalone Vulkan/CPU Parakeet worker process.
+  `cmd/steno-asr-worker` - standalone Vulkan/CPU Parakeet worker process
+  (GGUF via transcribe.cpp, legacy `.bin` fallback, streaming protocol).
 - `internal/filedialog` - Linux XDG portal `FileChooser.SaveFile` helper
   for native save dialogs (desktop-chosen picker; `ErrUnavailable` falls back
   to Wails GTK dialog; URI-to-path and option tests); non-Linux stub.

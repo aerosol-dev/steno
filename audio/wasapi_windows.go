@@ -460,6 +460,7 @@ func runWasapiCapture(ctx context.Context, opts Options, sink func([]byte) error
 	if err != nil {
 		return err
 	}
+	converter.EnableDCBlock()
 	if format.channels > 1 {
 		converter.SetPeakDownmix(true)
 	}

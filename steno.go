@@ -75,6 +75,32 @@ type Engine interface {
 	Loaded() bool
 }
 
+// StreamSnapshot is one incremental streaming text view. Committed is an
+// append-only prefix safe to show in normal color. Tentative is the volatile
+// suffix that may change on the next feed and is shown dimmed in the bar.
+// Text is the authoritative final transcript once Final is true.
+type StreamSnapshot struct {
+	Committed string
+	Tentative string
+	Text      string
+	Final     bool
+}
+
+// StreamSession is one in-progress streaming transcription.
+type StreamSession interface {
+	Feed(ctx context.Context, pcm []byte) (StreamSnapshot, error)
+	Finalize(ctx context.Context) (StreamSnapshot, error)
+	Cancel()
+	Close() error
+}
+
+// StreamingTranscriber is implemented by engines that can transcribe
+// incrementally (for example Parakeet Unified English through
+// transcribe.cpp). Callers fall back to the rolling live loop otherwise.
+type StreamingTranscriber interface {
+	NewStream(ctx context.Context) (StreamSession, error)
+}
+
 // Compile-time interface checks (idiomatic Go): if an implementation drifts
 // from the interface, the build breaks at these lines instead of at runtime.
 // We add them as implementations appear.

@@ -448,3 +448,59 @@ func TestNoOverlapOnlyDecodeDuringPause(t *testing.T) {
 	}
 	sess.Stop()
 }
+
+type tailTx struct {
+	lens []int
+	text string
+}
+
+func (t *tailTx) Transcribe(_ context.Context, pcm []byte, _ steno.AudioFormat) (steno.Transcript, error) {
+	t.lens = append(t.lens, len(pcm))
+	return steno.Transcript{Text: t.text, Segments: []steno.Segment{{Text: t.text}}}, nil
+}
+
+func TestFinalizeTailReusesCommittedText(t *testing.T) {
+	// 1.5s speech, confirmed through 1s, another 1.5s of speech after it.
+	all := tonePCM(3.0)
+	tx := &tailTx{text: "hello world"}
+	s := &Session{t: tx, rate: 16000, mult: 2.2}
+	out, ok := s.finalizeTail(all, "hello", 16000*2*2)
+	if !ok {
+		t.Fatal("tail finalize fell back")
+	}
+	if out != "hello world" {
+		t.Fatalf("tail final = %q, want %q", out, "hello world")
+	}
+	if len(tx.lens) == 0 || tx.lens[0] >= len(all) {
+		t.Fatalf("tail decoded lengths = %v, all=%d (want only tail)", tx.lens, len(all))
+	}
+}
+
+func TestFinalizeTailNoFreshSpeechReturnsCommitted(t *testing.T) {
+	all := tonePCM(1.0)
+	tx := &tailTx{text: "should not run"}
+	s := &Session{t: tx, rate: 16000, mult: 2.2}
+	out, ok := s.finalizeTail(all, "already done", len(all))
+	if !ok || out != "already done" {
+		t.Fatalf("no-tail finalize = %q ok=%v", out, ok)
+	}
+	if len(tx.lens) != 0 {
+		t.Fatalf("tail decode ran with no fresh speech: %v", tx.lens)
+	}
+}
+
+func TestFinalizeTailFreshSpeechWithNoDecodeFallsBack(t *testing.T) {
+	all := tonePCM(2.0)
+	// Fake transcriber returns no segments, so fresh speech was not covered.
+	empty := &emptyTx{}
+	s := &Session{t: empty, rate: 16000, mult: 2.2}
+	if _, ok := s.finalizeTail(all, "hello", 16000); ok {
+		t.Fatal("empty tail decode should fall back to full pass")
+	}
+}
+
+type emptyTx struct{}
+
+func (emptyTx) Transcribe(context.Context, []byte, steno.AudioFormat) (steno.Transcript, error) {
+	return steno.Transcript{}, nil
+}

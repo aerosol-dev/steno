@@ -385,3 +385,75 @@ func TestPreviewSnapshotsAreCleanPrefixes(t *testing.T) {
 		t.Fatalf("final preview snapshot = %q", snaps[len(snaps)-1])
 	}
 }
+
+type fakeLiveStream struct {
+	feeds     int
+	finalized int
+	lastLen   int
+}
+
+func (s *fakeLiveStream) Feed(_ context.Context, pcm []byte) (steno.StreamSnapshot, error) {
+	s.feeds++
+	s.lastLen = len(pcm)
+	return steno.StreamSnapshot{Committed: "hello", Tentative: "world"}, nil
+}
+func (s *fakeLiveStream) Finalize(context.Context) (steno.StreamSnapshot, error) {
+	s.finalized++
+	return steno.StreamSnapshot{Committed: "hello world", Text: "hello world", Final: true}, nil
+}
+func (s *fakeLiveStream) Cancel()      {}
+func (s *fakeLiveStream) Close() error { return nil }
+
+type fakeStreamingTx struct {
+	fakeTranscriber
+	stream fakeLiveStream
+}
+
+func (t *fakeStreamingTx) NewStream(context.Context) (steno.StreamSession, error) {
+	return &t.stream, nil
+}
+
+func TestControllerStreamingPreviewAndFinalize(t *testing.T) {
+	ui := &fakeUI{clipboard: "prev", focusClass: "firefox", focusAddr: "0xabc"}
+	stream := newFakeStream(loudPCM())
+	c := newTestController(t, ui, stream)
+	stx := &fakeStreamingTx{fakeTranscriber: fakeTranscriber{text: "offline fallback"}}
+	c.buildEngine = func() (steno.Engine, error) {
+		return &fakeEngine{tx: stx}, nil
+	}
+	var pasted string
+	c.sendPasteChord = func(bool) error {
+		pasted, _ = ui.ClipboardGet()
+		return nil
+	}
+	c.HandleCommand(livecontrol.Cmd{Cmd: "start"})
+	waitFor(t, "recording phase", func() bool {
+		busy, ph := c.testState()
+		return busy && ph == phaseRecording
+	})
+	<-stream.served
+	c.HandleCommand(livecontrol.Cmd{Cmd: "finish"})
+	waitFor(t, "idle after finish", func() bool {
+		busy, ph := c.testState()
+		return !busy && ph == phaseIdle
+	})
+	if pasted != "hello world" {
+		t.Fatalf("pasted = %q, want streaming final", pasted)
+	}
+	if stx.stream.feeds == 0 || stx.stream.finalized != 1 {
+		t.Fatalf("stream feeds=%d finalized=%d", stx.stream.feeds, stx.stream.finalized)
+	}
+	events, _, _, _, _, _ := ui.snapshot()
+	var sawParts bool
+	for _, ev := range events {
+		if ev.name != "live" {
+			continue
+		}
+		if parts, ok := ev.payload.(map[string]string); ok && parts["confirmed"] == "hello" && parts["partial"] == "world" {
+			sawParts = true
+		}
+	}
+	if !sawParts {
+		t.Fatalf("no streaming live parts event in %#v", events)
+	}
+}

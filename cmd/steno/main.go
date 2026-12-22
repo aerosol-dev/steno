@@ -422,36 +422,44 @@ func runASRCheck(modelPath string) error {
 	return nil
 }
 
-// runModel handles `steno model download`: fetch the Parakeet dictation
-// model into the app data dir (the same download the Settings card uses).
+// runModel handles `steno model download`: fetch a catalog model (default
+// auto selection for the configured language) into the app data dir, the
+// same download the Settings card uses.
 func runModel(args []string) int {
 	if len(args) == 0 || args[0] != "download" {
-		fmt.Fprintln(os.Stderr, "usage: steno model download [-dest path]")
+		fmt.Fprintln(os.Stderr, "usage: steno model download [-model auto|id] [-dest path]")
 		return 2
 	}
 	fs := flag.NewFlagSet("model download", flag.ContinueOnError)
-	dest := fs.String("dest", "", "destination path (default: config asr.parakeet_model_path)")
+	modelID := fs.String("model", "", "catalog model id (empty = config asr.model, auto picks by language)")
+	dest := fs.String("dest", "", "destination path (default: app data models dir)")
 	if err := fs.Parse(args[1:]); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
 		}
 		return 2
 	}
+	cfg, err := config.Load("")
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "steno:", err)
+		return 1
+	}
+	selection := strings.TrimSpace(*modelID)
+	if selection == "" {
+		selection = cfg.Asr.Model
+	}
+	entry, err := model.EntryForSelection(selection, cfg.Language)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "steno:", err)
+		return 1
+	}
 	target := strings.TrimSpace(*dest)
 	if target == "" {
-		cfg, err := config.Load("")
-		if err != nil {
-			fmt.Fprintln(os.Stderr, "steno:", err)
-			return 1
-		}
-		target = cfg.Asr.ParakeetModelPath
-		if target == "" {
-			target = config.DefaultParakeetModelPath()
-		}
+		target = model.Destination(entry)
 	}
-	fmt.Fprintf(os.Stderr, "model: downloading %s\n", target)
+	fmt.Fprintf(os.Stderr, "model: downloading %s (%s)\n", entry.Name, target)
 	lastPct := -2
-	err := model.Parakeet.Download(context.Background(), target, func(done, total int64) {
+	err = entry.Artifact().Download(context.Background(), target, func(done, total int64) {
 		if total > 0 {
 			pct := int(done * 100 / total)
 			if pct != lastPct {

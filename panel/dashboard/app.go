@@ -9,8 +9,6 @@ import (
 	"net"
 	"os"
 	"os/exec"
-	"path/filepath"
-	"sort"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -369,15 +367,30 @@ type CleanupView struct {
 	KeyStored        bool                  `json:"keyStored"`
 }
 
+// ModelView is one downloadable dictation model in the catalog picker.
+type ModelView struct {
+	ID          string   `json:"id"`
+	Name        string   `json:"name"`
+	Description string   `json:"description"`
+	Filename    string   `json:"filename"`
+	SizeBytes   int64    `json:"sizeBytes"`
+	Languages   []string `json:"languages"`
+	Streaming   bool     `json:"streaming"`
+	Installed   bool     `json:"installed"`
+}
+
 // DictationView is the dictation card.
 type DictationView struct {
-	Hotkey           string   `json:"hotkey"`
-	Language         string   `json:"language"`
-	ModelPath        string   `json:"modelPath"`
-	Device           string   `json:"device"`
-	Models           []string `json:"models"`
-	ModelExists      bool     `json:"modelExists"`
-	FlatpakAutostart string   `json:"flatpakAutostart,omitempty"`
+	Hotkey           string      `json:"hotkey"`
+	Language         string      `json:"language"`
+	Model            string      `json:"model"`
+	ModelPath        string      `json:"modelPath"`
+	Device           string      `json:"device"`
+	Models           []ModelView `json:"models"`
+	ModelExists      bool        `json:"modelExists"`
+	LegacyFallback   bool        `json:"legacyFallback"`
+	ActiveModelName  string      `json:"activeModelName"`
+	FlatpakAutostart string      `json:"flatpakAutostart,omitempty"`
 }
 
 // HistoryView is the History settings card (save destination).
@@ -475,32 +488,22 @@ func buildCleanupView(cfg *config.Config, hasKey func(string) bool) CleanupView 
 	return v
 }
 
-// localModels scans the models directory for dictation model files.
-// The location is per-OS (config.DefaultDataDir: Linux XDG data dir,
-// macOS Application Support, Windows AppData). The active model is
-// always included even if outside the directory.
-func localModels(current string) []string {
-	seen := map[string]bool{}
-	var out []string
-	if dir, err := config.DefaultDataDir(); err == nil {
-		mdir := filepath.Join(dir, "models")
-		if entries, err := os.ReadDir(mdir); err == nil {
-			for _, e := range entries {
-				if e.IsDir() || !strings.HasSuffix(e.Name(), ".bin") {
-					continue
-				}
-				p := filepath.Join(mdir, e.Name())
-				if !seen[p] {
-					seen[p] = true
-					out = append(out, p)
-				}
-			}
-		}
+// modelCatalogViews builds the Settings > Dictation model list with
+// installed state for each catalog entry.
+func modelCatalogViews() []ModelView {
+	out := make([]ModelView, 0, len(model.Catalog))
+	for _, e := range model.Catalog {
+		out = append(out, ModelView{
+			ID:          e.ID,
+			Name:        e.Name,
+			Description: e.Description,
+			Filename:    e.Filename,
+			SizeBytes:   e.SizeBytes,
+			Languages:   append([]string(nil), e.Languages...),
+			Streaming:   e.Streaming,
+			Installed:   model.Exists(model.ResolveEntry(e)),
+		})
 	}
-	if current != "" && !seen[current] {
-		out = append(out, current)
-	}
-	sort.Strings(out)
 	return out
 }
 
@@ -523,10 +526,25 @@ func (a *App) LoadSettings() SettingsView {
 	v.Dictionary = append([]dictionary.Entry(nil), cfg.Dictionary...)
 	v.Dictation.Hotkey = platform.HotkeyDisplay(cfg.Hotkey)
 	v.Dictation.Language = cfg.Language
-	v.Dictation.ModelPath = cfg.Asr.ParakeetModelPath
+	selectedModel := strings.TrimSpace(cfg.Asr.Model)
+	if selectedModel == "" {
+		selectedModel = model.ModelAuto
+	}
+	if _, merr := model.EntryForSelection(selectedModel, cfg.Language); merr != nil {
+		selectedModel = model.ModelAuto
+	}
+	v.Dictation.Model = selectedModel
 	v.Dictation.Device = cfg.Asr.DictationBackend()
-	v.Dictation.Models = localModels(cfg.Asr.ParakeetModelPath)
-	v.Dictation.ModelExists = model.Exists(model.Resolve(cfg.Asr.ParakeetModelPath))
+	v.Dictation.Models = modelCatalogViews()
+	if resolved, rerr := model.ResolveConfig(cfg); rerr == nil {
+		v.Dictation.ModelPath = resolved.Path
+		v.Dictation.ModelExists = model.Exists(resolved.Path)
+		v.Dictation.LegacyFallback = resolved.LegacyFallback
+		v.Dictation.ActiveModelName = resolved.Entry.Name
+	} else {
+		v.Dictation.ModelPath = cfg.Asr.ParakeetModelPath
+		v.Dictation.ModelExists = model.Exists(model.Resolve(cfg.Asr.ParakeetModelPath))
+	}
 	v.History.Mode = cfg.History.Mode
 	if v.History.Mode == "" {
 		v.History.Mode = "local"
@@ -761,9 +779,9 @@ func (a *App) SaveDictionary(in DictionaryInput) DictionaryResult {
 // DictationInput is the dictation card save payload (hotkey is applied
 // separately via ApplyHotkey).
 type DictationInput struct {
-	Language  string `json:"language"`
-	ModelPath string `json:"modelPath"`
-	Device    string `json:"device"`
+	Language string `json:"language"`
+	Model    string `json:"model"`
+	Device   string `json:"device"`
 }
 
 func normalizeASRDevice(device string) (string, error) {
@@ -779,16 +797,18 @@ func normalizeASRDevice(device string) (string, error) {
 	}
 }
 
-// SaveDictation persists language and dictation model path. Model or
-// language changes restart the resident bar if it is running.
+// SaveDictation persists language, model selection and dictation device.
+// Model or language changes restart the resident bar if it is running.
 func (a *App) SaveDictation(in DictationInput) string {
 	cfg, err := config.Load("")
 	if err != nil {
 		return err.Error()
 	}
-	oldModel := cfg.Asr.ParakeetModelPath
+	oldModelID := strings.TrimSpace(cfg.Asr.Model)
 	oldLang := cfg.Language
 	oldDevice := cfg.Asr.DictationBackend()
+	oldResolved, _ := model.ResolveConfig(cfg)
+	oldPath := oldResolved.Path
 	device, derr := normalizeASRDevice(in.Device)
 	if derr != nil {
 		return derr.Error()
@@ -797,20 +817,29 @@ func (a *App) SaveDictation(in DictationInput) string {
 	if lang == "" {
 		lang = "en"
 	}
-	model := strings.TrimSpace(in.ModelPath)
-	if model == "" {
-		model = config.DefaultParakeetModelPath()
+	modelID := strings.TrimSpace(in.Model)
+	if modelID == "" {
+		modelID = model.ModelAuto
 	}
-	if fi, serr := os.Stat(model); serr != nil || fi.IsDir() {
-		return "model file not found: " + model
+	entry, merr := model.EntryForSelection(modelID, lang)
+	if merr != nil {
+		return merr.Error()
+	}
+	resolved, rerr := model.ResolveModel(modelID, lang, cfg.Asr.ParakeetModelPath)
+	if rerr != nil {
+		return rerr.Error()
+	}
+	if !model.Exists(resolved.Path) {
+		return "model not downloaded: " + entry.Name
 	}
 	cfg.Language = lang
-	cfg.Asr.ParakeetModelPath = model
+	cfg.Asr.Model = modelID
 	cfg.Asr.DictationDevice = device
 	if err := config.Save("", cfg); err != nil {
 		return err.Error()
 	}
-	if (model != oldModel || lang != oldLang || device != oldDevice) && residentRunning() {
+	changed := modelID != oldModelID || lang != oldLang || device != oldDevice || resolved.Path != oldPath
+	if changed && residentRunning() {
 		go restartResident()
 	}
 	return ""
@@ -1011,19 +1040,33 @@ func (a *App) FetchModels(url, apiKey, gatewayID string) ModelsResult {
 	return ModelsResult{Models: ids}
 }
 
-// DownloadModel downloads the dictation model into the app data dir and
-// emits "model-progress" events (done/total/percent) for the UI. After a
-// successful download the resident bar is restarted so it loads warm.
-func (a *App) DownloadModel() string {
+// resolveModelSelection resolves a Settings model selection (auto or an
+// explicit catalog id) and language; empty model/language use the saved
+// config. Returns a clear error for unknown ids.
+func resolveModelSelection(modelID, language string) (model.CatalogEntry, error) {
 	cfg, err := config.Load("")
+	if err != nil {
+		cfg = config.Defaults()
+	}
+	if strings.TrimSpace(modelID) == "" {
+		modelID = cfg.Asr.Model
+	}
+	if strings.TrimSpace(language) == "" {
+		language = cfg.Language
+	}
+	return model.EntryForSelection(modelID, language)
+}
+
+// DownloadModel downloads the selected catalog model (auto resolves from
+// language) into the app data dir and emits "model-progress" events. After
+// a successful download the resident bar is restarted so it loads warm.
+func (a *App) DownloadModel(modelID, language string) string {
+	entry, err := resolveModelSelection(modelID, language)
 	if err != nil {
 		return err.Error()
 	}
-	dest := cfg.Asr.ParakeetModelPath
-	if dest == "" {
-		dest = config.DefaultParakeetModelPath()
-	}
-	err = model.Parakeet.Download(context.Background(), dest, func(done, total int64) {
+	dest := model.Destination(entry)
+	err = entry.Artifact().Download(context.Background(), dest, func(done, total int64) {
 		if a.ctx == nil {
 			return
 		}
@@ -1032,29 +1075,26 @@ func (a *App) DownloadModel() string {
 			pct = int(done * 100 / total)
 		}
 		wailsruntime.EventsEmit(a.ctx, "model-progress", map[string]any{
-			"done": done, "total": total, "percent": pct,
+			"done": done, "total": total, "percent": pct, "modelId": entry.ID, "name": entry.Name,
 		})
 	})
 	if err != nil {
 		return err.Error()
 	}
-	go restartResident()
+	if residentRunning() {
+		go restartResident()
+	}
 	return ""
 }
 
-// DeleteModel removes the downloaded dictation model from the app-managed
-// path so it can be downloaded again (testing the download flow). The
-// resident bar is stopped if it is running; the Settings card then offers
-// Download model until the file is back.
-func (a *App) DeleteModel() string {
-	cfg, err := config.Load("")
+// DeleteModel removes the downloaded catalog model from the app data dir so
+// it can be downloaded again. The resident bar is stopped if running.
+func (a *App) DeleteModel(modelID, language string) string {
+	entry, err := resolveModelSelection(modelID, language)
 	if err != nil {
 		return err.Error()
 	}
-	dest := cfg.Asr.ParakeetModelPath
-	if dest == "" {
-		dest = config.DefaultParakeetModelPath()
-	}
+	dest := model.Destination(entry)
 	if !model.Exists(dest) {
 		return "model file not found at " + dest
 	}

@@ -41,7 +41,11 @@ func TestThresholdAdapts(t *testing.T) {
 	}
 	noise := make([]byte, 32000)
 	for i := 0; i+1 < len(noise); i += 2 {
-		binary.LittleEndian.PutUint16(noise[i:], uint16(200))
+		v := int16(200)
+		if (i/2)%2 == 1 {
+			v = -200
+		}
+		binary.LittleEndian.PutUint16(noise[i:], uint16(v))
 	}
 	if got := Threshold(noise, 16000, DefaultSensitivity); got <= FrameRMSFloor {
 		t.Fatalf("noisy threshold = %v, want above floor", got)
@@ -68,7 +72,11 @@ func TestSpeechThresholdDoesNotTreatSpeechAsNoiseFloor(t *testing.T) {
 	// Loud ambient floor above MinSpeechPeak keeps the adaptive margin.
 	loud := make([]byte, 32000)
 	for i := 0; i+1 < len(loud); i += 2 {
-		binary.LittleEndian.PutUint16(loud[i:], uint16(1200))
+		v := int16(1200)
+		if (i/2)%2 == 1 {
+			v = -1200
+		}
+		binary.LittleEndian.PutUint16(loud[i:], uint16(v))
 	}
 	loudTh := SpeechThreshold(loud, 16000, DefaultSensitivity)
 	if loudTh <= MinSpeechPeak {
@@ -103,5 +111,18 @@ func TestHasSpeechEnergy(t *testing.T) {
 	binary.LittleEndian.PutUint16(quiet[8000:], uint16(int16(2000)))
 	if HasSpeechEnergy(quiet, 16000) {
 		t.Fatal("single click should not count as speech energy")
+	}
+}
+
+func TestFrameRMSIgnoresDCOffset(t *testing.T) {
+	dc := make([]byte, 640)
+	for i := 0; i+1 < len(dc); i += 2 {
+		binary.LittleEndian.PutUint16(dc[i:], uint16(int16(4000)))
+	}
+	if r := FrameRMS(dc); r > 1e-9 {
+		t.Fatalf("constant DC frame RMS = %v, want 0", r)
+	}
+	if VoicedFrames(dc, 16000, MinSpeechPeak) != 0 {
+		t.Fatal("DC offset counted as voiced speech")
 	}
 }

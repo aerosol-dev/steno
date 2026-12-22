@@ -2,3 +2,6 @@
 	path = third_party/whisper.cpp
 	url = https://github.com/ggml-org/whisper.cpp
 	branch = v1.9.5
+[submodule "third_party/transcribe.cpp"]
+	path = third_party/transcribe.cpp
+	url = https://github.com/anomalyco/transcribe.cpp

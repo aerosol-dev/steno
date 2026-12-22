@@ -257,7 +257,7 @@
         </label>
 
         <div class="field">
-          <span>Dictation model <em>Parakeet .bin from the models folder</em></span>
+          <span>Dictation model <em>auto picks the right model for the language</em></span>
           <div class="select" id="dictModelSelect">
             <button type="button" class="select-trigger" id="modelPathTrigger" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="modelPathList">
               <span class="select-value" id="modelPathValue"></span>
@@ -265,6 +265,7 @@
             </button>
             <ul class="listbox" id="modelPathList" role="listbox" hidden></ul>
           </div>
+          <p id="dictModelDescription" class="hint"></p>
         </div>
 
         <div class="field">
@@ -287,9 +288,9 @@
         </div>
 
         <div id="modelMissing" class="field hidden">
-          <span>Model not installed</span>
+          <span id="modelMissingLabel">Model not installed</span>
           <div class="row field-row">
-            <button id="downloadModel" class="primary" type="button">Download model (638 MB)</button>
+            <button id="downloadModel" class="primary" type="button">Download model</button>
             <span id="downloadStatus" class="status"></span>
           </div>
         </div>

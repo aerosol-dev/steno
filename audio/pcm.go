@@ -21,6 +21,9 @@ type pcmConverter struct {
 	pending     []float32
 	raw         []byte
 	peakDownmix bool
+	dcBlock     bool
+	dcState     []float32
+	dcAlpha     float32
 	gain        float32
 	agc         bool
 	agcEnv      float64
@@ -72,6 +75,28 @@ func (c *pcmConverter) decodeSample(b []byte) float32 {
 // instead of averaging channels. Microphone arrays can leave most channels
 // quiet or carry independent capsules; averaging can lose most of the level.
 func (c *pcmConverter) SetPeakDownmix(on bool) { c.peakDownmix = on }
+
+// EnableDCBlock removes a constant/slow baseline offset per channel before
+// downmix and AGC. It keeps a DC-offset microphone from pinning the AGC
+// envelope high or the energy gate on without affecting normal speech.
+func (c *pcmConverter) EnableDCBlock() {
+	c.dcBlock = true
+	if len(c.dcState) != c.channels {
+		c.dcState = make([]float32, c.channels)
+	}
+	// One-pole high-pass time constant ~50ms.
+	c.dcAlpha = 1 - float32(math.Exp(-1/(0.05*float64(c.srcRate))))
+}
+
+func (c *pcmConverter) decodeChannel(ch int, frame []byte) float32 {
+	v := c.decodeSample(frame[ch*c.bytesPerSample() : (ch+1)*c.bytesPerSample()])
+	if !c.dcBlock {
+		return v
+	}
+	x := v - c.dcState[ch]
+	c.dcState[ch] += c.dcAlpha * x
+	return x
+}
 
 // SetGain applies a linear preamp before s16 sample clamping.
 func (c *pcmConverter) SetGain(gain float32) {
@@ -134,12 +159,12 @@ func (c *pcmConverter) Feed(data []byte) []byte {
 	c.raw = append(c.raw, data...)
 	frameSize := c.frameBytes()
 	for len(c.raw) >= frameSize {
+		frame := c.raw[:frameSize]
 		if c.peakDownmix && c.channels > 1 {
 			best := float32(0)
 			bestAbs := float32(-1)
 			for ch := 0; ch < c.channels; ch++ {
-				off := ch * c.bytesPerSample()
-				v := c.decodeSample(c.raw[off : off+c.bytesPerSample()])
+				v := c.decodeChannel(ch, frame)
 				abs := v
 				if abs < 0 {
 					abs = -abs
@@ -153,8 +178,7 @@ func (c *pcmConverter) Feed(data []byte) []byte {
 		} else {
 			var sum float32
 			for ch := 0; ch < c.channels; ch++ {
-				off := ch * c.bytesPerSample()
-				sum += c.decodeSample(c.raw[off : off+c.bytesPerSample()])
+				sum += c.decodeChannel(ch, frame)
 			}
 			c.pending = append(c.pending, sum/float32(c.channels))
 		}

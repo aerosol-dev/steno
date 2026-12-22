@@ -124,7 +124,8 @@ not in the Wails/GTK UI process:
 - Resident dictation `steno-live` also uses the worker for `auto`/`gpu`
   and in-process CPU for `cpu` (fallback CPU if the worker is missing).
   The resident builds its engine through `engines.BuildDictationASR` and
-  runs `live.Start` over the returned transcriber.
+  uses native streaming when the model supports it, otherwise falls back to
+  `live.Start` rolling preview.
 
 ## Final-pass chunked ASR
 
@@ -134,14 +135,14 @@ later comparison, not the default.
 
 Per channel, `meetings.TranscribeChannel`:
 
-1. Shared `vad/` package (also used by `live/`): 20ms frame RMS, adaptive
-   threshold `max(0.006, p10(10s) × vad_sensitivity)`, voiced runs padded
+1. Shared `vad/` package (also used by `live/`): 20ms DC-removed frame RMS,
+   adaptive threshold `max(0.002, p10(10s) × vad_sensitivity)`, voiced runs padded
    160ms and merged under 500ms gaps, minimum 8 voiced frames, spans
    returned as byte ranges.
 2. Low-energy guard: skip a window unless `vad.HasSpeechEnergy` finds at
    least `MinVoicedFrames` (8 x 20ms = 160ms) frames above
-   `vad.MinSpeechPeak` (0.020). Ambient noise bursts pass the 0.006 adaptive
-   floor and Parakeet decodes them as "Yeah."/"Thank you."; real speech
+   `vad.MinSpeechPeak` (0.020). Ambient noise bursts pass the adaptive floor
+   and Parakeet decodes them as "Yeah."/"Thank you."; real speech
    peaks measured 0.05-0.27. This dropped a false `[me] Yeah.` on a silent
    mic during testing and a silent null-sink run produced 0 segments.
 3. Split each speech span into overlapping windows: max 10s, 1s overlap.

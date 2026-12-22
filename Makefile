@@ -18,7 +18,7 @@ BUILDTIME := $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
 LDFLAGS_VERSION := -X main.version=$(VERSION) -X main.buildTime=$(BUILDTIME)
 
 export CGO_CFLAGS := -I$(CGO_INC)
-export CGO_LDFLAGS := -L$(CGO_LIB) -lwhisper -lparakeet -lggml -lggml-base -Wl,-rpath,$(RPATH)
+export CGO_LDFLAGS := -L$(CGO_LIB) -lsteno-transcribe -lwhisper -lparakeet -lggml -lggml-base -Wl,-rpath,$(RPATH)
 export GOFLAGS :=
 export CGO_ENABLED := 1
 export LD_LIBRARY_PATH := $(CGO_LIB)$(if $(LD_LIBRARY_PATH),:$(LD_LIBRARY_PATH))
@@ -33,13 +33,13 @@ build:
 	go build -ldflags "$(LDFLAGS_VERSION)" -o bin/steno-asr-worker ./cmd/steno-asr-worker
 
 panel:
-	cd panel && CGO_CFLAGS="-I$(CGO_INC)" CGO_LDFLAGS="-L$(CGO_LIB) -lwhisper -lparakeet -lggml -lggml-base -Wl,-rpath,$(RPATH)" go build -ldflags "-X main.version=$(VERSION)" -o ../bin/steno-live ./livebar
+	cd panel && CGO_CFLAGS="-I$(CGO_INC)" CGO_LDFLAGS="-L$(CGO_LIB) -lsteno-transcribe -lwhisper -lparakeet -lggml -lggml-base -Wl,-rpath,$(RPATH)" go build -ldflags "-X main.version=$(VERSION)" -o ../bin/steno-live ./livebar
 
 meetbar:
-	cd panel && CGO_CFLAGS="-I$(CGO_INC)" CGO_LDFLAGS="-L$(CGO_LIB) -lwhisper -lparakeet -lggml -lggml-base -Wl,-rpath,$(RPATH)" go build -tags "$(WAILS_TAGS)" -ldflags "-X main.version=$(VERSION)" -o ../bin/steno-meetbar ./meetbar
+	cd panel && CGO_CFLAGS="-I$(CGO_INC)" CGO_LDFLAGS="-L$(CGO_LIB) -lsteno-transcribe -lwhisper -lparakeet -lggml -lggml-base -Wl,-rpath,$(RPATH)" go build -tags "$(WAILS_TAGS)" -ldflags "-X main.version=$(VERSION)" -o ../bin/steno-meetbar ./meetbar
 
 dashboard: meetbar
-	cd panel && CGO_CFLAGS="-I$(CGO_INC)" CGO_LDFLAGS="-L$(CGO_LIB) -lwhisper -lparakeet -lggml -lggml-base -Wl,-rpath,$(RPATH)" go build -tags "$(WAILS_TAGS)" -ldflags "-X main.version=$(VERSION)" -o ../bin/steno-dashboard ./dashboard
+	cd panel && CGO_CFLAGS="-I$(CGO_INC)" CGO_LDFLAGS="-L$(CGO_LIB) -lsteno-transcribe -lwhisper -lparakeet -lggml -lggml-base -Wl,-rpath,$(RPATH)" go build -tags "$(WAILS_TAGS)" -ldflags "-X main.version=$(VERSION)" -o ../bin/steno-dashboard ./dashboard
 
 test:
 	go test ./...

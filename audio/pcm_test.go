@@ -193,3 +193,29 @@ func TestPCMConverterRejectsUnsupportedWidth(t *testing.T) {
 		t.Fatal("24-bit converter unexpectedly succeeded")
 	}
 }
+
+func TestPCMConverterDCBlockRemovesOffset(t *testing.T) {
+	c, err := newPCMConverter(16000, 1, 32, true, 16000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.EnableDCBlock()
+	data := make([]float32, 16000)
+	raw := make([]byte, len(data)*4)
+	for i := range data {
+		data[i] = 0.2 + 0.01*float32(math.Sin(2*math.Pi*220*float64(i)/16000))
+		binary.LittleEndian.PutUint32(raw[i*4:], math.Float32bits(data[i]))
+	}
+	out := c.Feed(raw)
+	out = append(out, c.Flush()...)
+	// Ignore the initial transient; the tail must be centered near zero.
+	start := len(out) - 3200*2
+	var sum float64
+	for i := start; i+1 < len(out); i += 2 {
+		sum += float64(int16(binary.LittleEndian.Uint16(out[i : i+2])))
+	}
+	mean := sum / (3200 * 32768)
+	if math.Abs(mean) > 0.01 {
+		t.Fatalf("DC blocked mean = %.4f, want near 0", mean)
+	}
+}

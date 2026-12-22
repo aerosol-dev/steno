@@ -36,6 +36,186 @@ var Parakeet = Artifact{
 	SHA256: "4d64e9e96c2792186d072fde0034df0ad670cf680a2f53069052ead827fd600e",
 }
 
+// ModelAuto asks the app to pick a catalog model from the configured
+// language: English uses Parakeet Unified English, other languages use
+// Parakeet v3.
+const ModelAuto = "auto"
+
+// Catalog IDs accepted in config asr.model.
+const (
+	UnifiedEnglishID = "parakeet-unified-en-0.6b"
+	ParakeetV3ID     = "parakeet-tdt-0.6b-v3"
+)
+
+// CatalogEntry is one downloadable speech model. The catalog is intentionally
+// small: two Parakeet entries cover English speed and multilingual breadth.
+type CatalogEntry struct {
+	ID          string
+	Name        string
+	Description string
+	Filename    string
+	URL         string
+	SHA256      string
+	SizeBytes   int64
+	Languages   []string
+	Streaming   bool
+}
+
+// Catalog lists the models the Settings > Dictation picker offers.
+var Catalog = []CatalogEntry{
+	{
+		ID:          UnifiedEnglishID,
+		Name:        "Parakeet Unified English 0.6B",
+		Description: "English only, streaming, fastest live preview",
+		Filename:    "parakeet-unified-en-0.6b-Q8_0.gguf",
+		URL: "https://huggingface.co/handy-computer/parakeet-unified-en-0.6b-gguf/resolve/main/" +
+			"parakeet-unified-en-0.6b-Q8_0.gguf",
+		SHA256:    "4b50b6dd862bf6e346929aaf4f5eaacec003bfa3f56462d6c874b41ef2f38795",
+		SizeBytes: 731357568,
+		Languages: []string{"en"},
+		Streaming: true,
+	},
+	{
+		ID:          ParakeetV3ID,
+		Name:        "Parakeet v3 0.6B",
+		Description: "25 languages, automatic language detection",
+		Filename:    "parakeet-tdt-0.6b-v3-Q8_0.gguf",
+		URL: "https://huggingface.co/handy-computer/parakeet-tdt-0.6b-v3-gguf/resolve/main/" +
+			"parakeet-tdt-0.6b-v3-Q8_0.gguf",
+		SHA256:    "5859f77944efcd8eafa23a6350731960b2b55b2203df51f319665c807d802cc7",
+		SizeBytes: 739508576,
+		Languages: []string{
+			"bg", "hr", "cs", "da", "nl", "en", "et", "fi", "fr", "de", "el",
+			"hu", "it", "lv", "lt", "mt", "pl", "pt", "ro", "ru", "sk", "sl",
+			"es", "sv", "uk",
+		},
+		Streaming: false,
+	},
+}
+
+// ByID looks up a catalog entry by its config id.
+func ByID(id string) (CatalogEntry, bool) {
+	id = strings.TrimSpace(id)
+	for _, e := range Catalog {
+		if e.ID == id {
+			return e, true
+		}
+	}
+	return CatalogEntry{}, false
+}
+
+// IsEnglishLanguage reports whether a configured language selects the
+// English-only unified model. Values like en-US or en_GB count as English.
+func IsEnglishLanguage(language string) bool {
+	language = strings.ToLower(strings.TrimSpace(language))
+	if language == "" {
+		return true
+	}
+	if i := strings.IndexAny(language, "-_"); i >= 0 {
+		language = language[:i]
+	}
+	return language == "en"
+}
+
+// EntryForLanguage picks the automatic catalog model for a language.
+func EntryForLanguage(language string) CatalogEntry {
+	id := ParakeetV3ID
+	if IsEnglishLanguage(language) {
+		id = UnifiedEnglishID
+	}
+	e, _ := ByID(id)
+	return e
+}
+
+// EntryForSelection resolves an explicit catalog id or ModelAuto. Unknown
+// ids return an error so config and UI cannot silently use a different model.
+func EntryForSelection(selection, language string) (CatalogEntry, error) {
+	selection = strings.TrimSpace(selection)
+	if selection == "" || strings.EqualFold(selection, ModelAuto) {
+		return EntryForLanguage(language), nil
+	}
+	if e, ok := ByID(selection); ok {
+		return e, nil
+	}
+	return CatalogEntry{}, fmt.Errorf("model: unknown model %q", selection)
+}
+
+// Artifact converts a catalog entry into its downloadable artifact.
+func (e CatalogEntry) Artifact() Artifact {
+	return Artifact{Filename: e.Filename, URL: e.URL, SHA256: e.SHA256}
+}
+
+// ResolveEntry returns the on-disk path for a catalog model: the per-OS data
+// dir models folder first, then bundled read-only locations. When none exists
+// it returns the data-dir download destination.
+func ResolveEntry(e CatalogEntry) string {
+	var cands []string
+	dataDefault := ""
+	if dir, err := config.DefaultDataDir(); err == nil {
+		dataDefault = filepath.Join(dir, "models", e.Filename)
+		cands = append(cands, dataDefault)
+	}
+	cands = append(cands, "/app/share/steno/models/"+e.Filename)
+	if exe, err := os.Executable(); err == nil {
+		cands = append(cands, filepath.Join(filepath.Dir(exe), "..", "share", "steno", "models", e.Filename))
+	}
+	cands = append(cands, "/usr/share/steno/models/"+e.Filename)
+	for _, p := range cands {
+		if fi, err := os.Stat(p); err == nil && !fi.IsDir() {
+			return p
+		}
+	}
+	if dataDefault != "" {
+		return dataDefault
+	}
+	return e.Filename
+}
+
+// Destination is the app-managed path to write a catalog model download to.
+func Destination(e CatalogEntry) string {
+	if dir, err := config.DefaultDataDir(); err == nil {
+		return filepath.Join(dir, "models", e.Filename)
+	}
+	return e.Filename
+}
+
+// ResolvedModel is the result of resolving a config model selection.
+type ResolvedModel struct {
+	Path           string
+	Entry          CatalogEntry
+	Auto           bool
+	LegacyFallback bool
+}
+
+// ResolveModel resolves asr.model + language. Auto selects the catalog entry;
+// if the catalog file is not downloaded but the legacy .bin model exists, the
+// old file is used so existing installs keep working until they download the
+// new model. Explicit selections never fall back.
+func ResolveModel(selection, language, legacyPath string) (ResolvedModel, error) {
+	entry, err := EntryForSelection(selection, language)
+	if err != nil {
+		return ResolvedModel{}, err
+	}
+	auto := strings.TrimSpace(selection) == "" || strings.EqualFold(strings.TrimSpace(selection), ModelAuto)
+	path := ResolveEntry(entry)
+	if Exists(path) {
+		return ResolvedModel{Path: path, Entry: entry, Auto: auto}, nil
+	}
+	if auto && strings.TrimSpace(legacyPath) != "" && Exists(legacyPath) {
+		return ResolvedModel{Path: legacyPath, Entry: entry, Auto: true, LegacyFallback: true}, nil
+	}
+	return ResolvedModel{Path: path, Entry: entry, Auto: auto}, nil
+}
+
+// ResolveConfig resolves the configured asr.model + language, with the
+// legacy .bin path as auto fallback.
+func ResolveConfig(cfg *config.Config) (ResolvedModel, error) {
+	if cfg == nil {
+		return ResolvedModel{}, errors.New("model: nil config")
+	}
+	return ResolveModel(cfg.Asr.Model, cfg.Language, cfg.Asr.ParakeetModelPath)
+}
+
 // Resolve returns the model file to load. Order: the configured path when
 // it exists, the app data dir models folder (XDG_DATA_HOME on Linux,
 // Application Support on macOS, AppData on Windows), then bundled

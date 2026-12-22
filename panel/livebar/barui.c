@@ -39,6 +39,7 @@ enum {
 enum {
     POST_PHASE = 1,
     POST_SNAPSHOT,
+    POST_SNAPSHOT_PARTS,
     POST_DONE,
     POST_FINAL,
     POST_LEVEL,
@@ -466,6 +467,43 @@ static void render_snapshot(const char *snapshot) {
     if (near_bottom) g_idle_add(scroll_to_bottom_idle, NULL);
 }
 
+static void render_snapshot_parts(const char *confirmed, const char *partial) {
+    if (!g_buffer || !g_text) return;
+
+    GtkAdjustment *adj = gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(g_scroll));
+    gboolean near_bottom = TRUE;
+    if (adj) {
+        double upper = gtk_adjustment_get_upper(adj);
+        double page = gtk_adjustment_get_page_size(adj);
+        double val = gtk_adjustment_get_value(adj);
+        near_bottom = (upper - page - val) < 40.0;
+    }
+
+    const char *c = confirmed ? confirmed : "";
+    const char *t = partial ? partial : "";
+    free_old_words();
+    gtk_text_buffer_set_text(g_buffer, "", -1);
+    GtkTextIter end;
+    gtk_text_buffer_get_end_iter(g_buffer, &end);
+    if (*c) {
+        gtk_text_buffer_insert_with_tags_by_name(g_buffer, &end, c, -1, "confirmed", NULL);
+    }
+    if (*c && *t) {
+        gtk_text_buffer_insert(g_buffer, &end, " ", -1);
+    }
+    if (*t) {
+        gtk_text_buffer_insert_with_tags_by_name(g_buffer, &end, t, -1, "tail", NULL);
+    }
+    char *combined = NULL;
+    if (*c && *t) combined = g_strdup_printf("%s %s", c, t);
+    else combined = g_strdup(*c ? c : t);
+    set_current_text(combined);
+    g_free(combined);
+    update_placeholder();
+    update_height();
+    if (near_bottom) g_idle_add(scroll_to_bottom_idle, NULL);
+}
+
 static void render_done(const char *text, const char *err) {
     if (!g_buffer) return;
     free_old_words();
@@ -517,6 +555,9 @@ static gboolean post_idle(gpointer data) {
     }
     case POST_SNAPSHOT:
         render_snapshot(p->text ? p->text : "");
+        break;
+    case POST_SNAPSHOT_PARTS:
+        render_snapshot_parts(p->text ? p->text : "", p->err ? p->err : "");
         break;
     case POST_DONE:
         render_done(p->text, p->err);
@@ -1032,6 +1073,7 @@ void barui_reset_position(void) { g_idle_add(reset_position_idle, NULL); }
 
 void barui_post_phase(const char *phase) { post_new(POST_PHASE, phase, NULL, 0, 0); }
 void barui_post_snapshot(const char *text) { post_new(POST_SNAPSHOT, text, NULL, 0, 0); }
+void barui_post_snapshot_parts(const char *confirmed, const char *partial) { post_new(POST_SNAPSHOT_PARTS, confirmed, partial, 0, 0); }
 void barui_post_done(const char *text, const char *err) { post_new(POST_DONE, text, err, 0, 0); }
 void barui_post_final(const char *text) { post_new(POST_FINAL, text, NULL, 0, 0); }
 void barui_post_level(double level) { post_new(POST_LEVEL, NULL, NULL, level, 0); }
