@@ -2,6 +2,44 @@
 
 Versioning uses `0.MINOR.PATCH-beta.N`. Feature milestones bump `MINOR`, bug fixes and small polish bump `PATCH`. `N` increments when re-cutting the same version. Releases before `0.6.1-beta.1` are renamed to match this scheme.
 
+## v0.9.0-beta.1 - Streaming models, UI overhaul, dictionary and Windows beta (2026-12-22)
+
+### Dictation bar and dashboard
+
+- Reworked the dashboard with flatter hairline panels, smaller radii, shared tokens, focus-visible rings and reduced-motion support.
+- Split Settings into focused panes: AI cleanup, Dictation, Dictionary, History, Meetings and Advanced with Danger zone inside Advanced. Row toggles and selects save automatically while provider config and stored key removal stay explicit.
+- Home is now a dictation readiness screen with resident toggle, hotkey keycaps, model/microphone/cleanup state, first-run checklist and recent dictation and meeting links.
+- History and Meetings use responsive split list/detail layouts with right-aligned detail actions and arrow-key navigation.
+- Dictation and meeting bars use Ready, Loading, Listening, Processing, Saved and Error states with flat phase chips and grey idle waves that turn green only while speech is detected.
+- The resident dictation bar is hidden at rest by default and appears from the hotkey or Open dictation bar. `dictation.keep_bar_visible_when_idle` opts into an always-visible bar.
+- Escape cancels an active dictation like the bar close button.
+- Plain GTK bar windows use the compositor's native interactive move for smooth dragging. Host layer-shell bars keep the grab and cursor-tracking fallback.
+- Sidebar active state is an underline. Removed dot separators and provider summary clutter.
+
+### Streaming ASR and models
+
+- Parakeet GGUF models run through transcribe.cpp in `steno-asr-worker`. Parakeet Unified English streams with committed words normal and tentative words dim italic.
+- Added the model catalog with Auto selection (Unified English for English, Parakeet v3 otherwise), per-model Download/Delete, size, language and streaming hints and installed state.
+- Rolling live preview caps its re-decode window to 6 seconds. Stop reuses committed preview text and decodes only the uncommitted tail before falling back to a full VAD pass.
+- VAD removes DC per frame and lowers the absolute floor to 0.002. Windows capture adds a per-channel DC blocker before AGC and downmix.
+- Legacy Parakeet `.bin` remains the auto fallback when a catalog GGUF is not installed.
+
+### AI cleanup and dictionary
+
+- Cleanup styles: Professional, Natural and Super casual. Optional Summarize as bullets applies to dictation only and shows a lossy warning.
+- Added provider presets and Cloudflare model discovery and headers. Providers can be renamed and stored keys removed.
+- Added personal dictionary editing for terms and misheard variants, deterministic whole-word replacement in final dictation and cleanup prompt guidance.
+- Raw transcript fallback remains on cleanup failure. Empty meeting note sections are trimmed.
+
+### Windows beta
+
+- Added the Windows 11 x64 build: Windows paths, single instance, `Shell_NotifyIconW` tray, Wails resident dictation bar, `RegisterHotKey` hotkey, Win32 clipboard with history exclusion, `SendInput` paste and Credential Manager secrets.
+- WASAPI microphone capture and render loopback feed the shared dictation and meetings pipeline, including the Wails meeting bar, empty-channel handling and automatic level normalization.
+- Windows builds include CPU and Vulkan engine DLLs with automatic CPU fallback, embedded steno icon and PerMonitorV2/long-path manifest.
+- The Windows workflow uses UCRT64, builds all five executables and packages an MSI plus portable zip. The beta release attaches both artifacts.
+- Dragging the Windows dictation bar clamps to the active monitor work area on release and keeps position persistence.
+- Install steps, known limits and the manual test checklist are in `docs/windows-testing.md`.
+
 ## v0.8.0-beta.1 - Super casual cleanup and bullet summaries (2026-12-20)
 
 ### AI cleanup
