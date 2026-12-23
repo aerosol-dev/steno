@@ -1,0 +1,28 @@
+name: Notify site
+
+# Rebuilds aerosol.dev when a release is published. The site reads the newest
+# release from the GitHub API at build time, so the download links on /steno
+# only move when the site is rebuilt.
+#
+# The hook URL is a secret: AEROSOL_SITE_DEPLOY_HOOK (a Cloudflare Pages deploy
+# hook). Set it with: gh secret set AEROSOL_SITE_DEPLOY_HOOK -R aerosol-dev/steno
+
+on:
+  release:
+    types: [published]
+
+permissions: {}
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger the aerosol-site deploy
+        env:
+          HOOK: ${{ secrets.AEROSOL_SITE_DEPLOY_HOOK }}
+        run: |
+          if [ -z "$HOOK" ]; then
+            echo "AEROSOL_SITE_DEPLOY_HOOK is not set" >&2
+            exit 1
+          fi
+          curl -fsS -X POST "$HOOK"
