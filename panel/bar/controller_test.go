@@ -544,3 +544,20 @@ func TestControllerEscapeBindingCancelsAndCloses(t *testing.T) {
 		t.Fatal("escape binding was not closed after cancel")
 	}
 }
+
+type themeUI struct {
+	*fakeUI
+	themes []string
+}
+
+func (u *themeUI) SetTheme(theme string) { u.themes = append(u.themes, theme) }
+
+func TestHandleCommandTheme(t *testing.T) {
+	ui := &themeUI{fakeUI: &fakeUI{}}
+	c := New(Options{}, ui)
+	c.HandleCommand(livecontrol.Cmd{Cmd: "theme", Theme: "light"})
+	c.HandleCommand(livecontrol.Cmd{Cmd: "theme", Theme: "dark"})
+	if len(ui.themes) != 2 || ui.themes[0] != "light" || ui.themes[1] != "dark" {
+		t.Fatalf("themes = %v", ui.themes)
+	}
+}

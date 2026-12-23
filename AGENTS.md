@@ -58,7 +58,7 @@ Work tracking rules:
 | [docs/plan-hyprland-ipc.md](docs/plan-hyprland-ipc.md) | Ordered plan and status: Hyprland IPC client design (verified 0.57.2 socket protocol, package API, dialect handling, migration map), Phase 1 packaging prep and Flatpak implementation notes, Windows phases. |
 | [packaging/flatpak/README.md](packaging/flatpak/README.md) | Flatpak build, run and Hyprland setup steps for `dev.aerosol.Steno`. |
 | [docs/meetings.md](docs/meetings.md) | Phase 2 meetings: local-first SQLite store schema, dual capture + system audio selection, final-pass chunked Parakeet ASR, auto-school auth/Ingest v2 seam (later), next steps. |
-| [docs/plan-onboarding.md](docs/plan-onboarding.md) | First-run walkthrough scope: six step card tour, target ring, replay from the sidebar `?`, state file and acceptance phases. |
+| [docs/plan-onboarding.md](docs/plan-onboarding.md) | First-run walkthrough scope: guided card tour, model download step, target ring, replay from the sidebar `?`, state file and acceptance phases. |
 | [docs/plan-theme.md](docs/plan-theme.md) | System default and light mode scope: token roles, auto-school-inspired light palette, theme setting, affected windows and acceptance phases. |
 | [docs/history.md](docs/history.md) | Dictation History: save timing, raw versus cleaned text, off/local/cloud modes with pending fallback, store schema/queries, History UI, dashboard bindings and tests. |
 | [docs/research/flatpak-packaging.md](docs/research/flatpak-packaging.md) | Flatpak packaging research: what to bundle (engines, wl-clipboard, libsecret, model), sandbox facts (`/dev/uinput`, `xdg-run/hypr`, network, autostart), proposed manifest/finish-args, three integration decisions. |
@@ -262,10 +262,11 @@ position settles.
   Home shows dictation readiness: resident status pill and on/off toggle,
   hotkey keycaps, "Open dictation bar" button, model/microphone/AI cleanup
   state, a first-run checklist when setup is missing, and recent dictation
-  and meeting links. A six-step walkthrough auto-opens once from
+  and meeting links. A guided walkthrough auto-opens once from
   `frontend/dist/tour.js` (state in `<data dir>/onboarding.json`), highlights
-  the relevant element on the right page or settings pane, and is replayable
-  from the `?` button in the sidebar footer. Back and Next both work. Escape
+  the relevant element on the right page or settings pane, offers a model
+  download when dictation has no model yet, and is replayable from the `?`
+  button in the sidebar footer. Back and Next both work. Escape
   saves the step and the next launch resumes there. Skip stops auto-opening. Settings panes use row controls and auto-save
   toggles/selects with quiet status. AI cleanup (toggle saves enabled
   immediately, style
@@ -546,13 +547,15 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   `show-dashboard`; pure state/socket tests.
 - `panel/livebar/` - standalone GTK3 layer-shell dictation bar (shipped as
   `bin/steno-live` by `make panel`): `barui.c`/`barui.h` native widgets
-  (dark card, dot, phase, waveform, timer, square X, transcript tags with
+  (themed card, dot, phase, waveform, timer, square X, transcript tags with
   word reveal, compact-to-capped expansion and auto-scroll, six-dot drag
   handle), layer-shell on Hyprland/wlroots with plain GTK fallback, GTK
   clipboard helper and `-preview` mode. Drag clamps to monitors and saves
   `bar-position.ini` via Go exports in `export.go` (`goBarUISavePosition`,
   `goBarUIDragStart/End`, `goBarUICursorPos`, `goBarUIPlainPosition`,
-  `goBarUIMovePlain`, `goBarUINativeDragLog`). `barui_reset_position`
+  `goBarUIMovePlain`, `goBarUINativeDragLog`). `barui_post_theme` switches
+  between the dark and light GTK CSS at runtime, driven by `ui.theme` and the
+  `theme` livecontrol command. `barui_reset_position`
   handles `reset-position`. Plain windows use native
   `gtk_window_begin_move_drag`; Hyprland position is only polled while
   visible and saved once the position settles. Show, monitor changes and

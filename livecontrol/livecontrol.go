@@ -16,6 +16,7 @@
 //	{"cmd":"finish"}                               stop, transcribe, deliver
 //	{"cmd":"toggle"}                               resident decides start/finish
 //	{"cmd":"cancel"}                               discard the recording
+//	{"cmd":"theme","theme":"light"}                switch bar colours
 //	{"cmd":"reset-position"}                       return the bar to top center
 //	{"cmd":"refresh-bar"}                          apply show/hide at rest
 //	{"cmd":"quit"}                                 exit the overlay process
@@ -54,6 +55,7 @@ type Cmd struct {
 	Cmd    string `json:"cmd"`
 	Device string `json:"device,omitempty"` // start: capture device override
 	H      int    `json:"h,omitempty"`      // resize: bar height probe
+	Theme  string `json:"theme,omitempty"`  // theme: dark or light
 }
 
 // ListenLive serves the overlay control socket, dispatching each parsed
@@ -180,6 +182,12 @@ func SendToggle() error {
 // SendResize probes the bar-resize path (diagnostics for growth issues).
 func SendResize(h int) error {
 	return sendCommand(Cmd{Cmd: "resize", H: h})
+}
+
+// SendTheme switches the dictation bar colours. theme is the resolved
+// "dark" or "light" value, not the system setting.
+func SendTheme(theme string) error {
+	return sendCommand(Cmd{Cmd: "theme", Theme: theme})
 }
 
 // SendResetPosition returns the dictation bar to the top center of its

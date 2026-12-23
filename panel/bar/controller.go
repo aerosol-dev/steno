@@ -328,6 +328,11 @@ func (c *Controller) HandleCommand(cmd livecontrol.Cmd) map[string]any {
 		}
 		c.ui.ResizeBar(h)
 		return nil
+	case "theme":
+		if setter, ok := c.ui.(interface{ SetTheme(string) }); ok {
+			setter.SetTheme(cmd.Theme)
+		}
+		return nil
 	case "reset-position":
 		c.ui.ResetBarPosition()
 		return nil

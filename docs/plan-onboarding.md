@@ -27,7 +27,7 @@ the Home setup checklist, and it does not configure the app for the user.
 
 - The tour auto-opens once after the dashboard has loaded Home and Settings,
   on a fresh profile, unless a meeting prompt is already visible.
-- It is a six step card tour. Each step can navigate to a page or settings
+- It is a six step card tour, or seven when a model still needs to be downloaded. Each step can navigate to a page or settings
   pane, scroll a target into view and draw an accent ring around it.
 - On wide windows the card floats below the target and zigzags left,
   center and right between steps. The page scrolls the target near the top
@@ -48,11 +48,12 @@ the Home setup checklist, and it does not configure the app for the user.
 | # | id | Target | Purpose | Primary action |
 | --- | --- | --- | --- | --- |
 | 1 | welcome | none | Say what steno does, that it is local first, and that the tour is short. | Start tour |
-| 2 | dictation | Home resident panel | Explain the hotkey toggle, bar states and paste. If the model or microphone is missing, add a line pointing at the Home checklist. | Next |
-| 3 | cleanup | Home AI cleanup item | Explain optional AI cleanup, text only, keyring storage. | Open AI cleanup |
-| 4 | meetings | Meetings nav item | Explain microphone plus system audio capture, local transcription and the detection prompt. | Open meetings |
-| 5 | history | History nav item | Explain local SQLite history, save modes and raw versus cleaned text. | Open history |
-| 6 | try | none | Show the hotkey and a small static preview of the bar. Point at replay from the sidebar `?` and the tray. | Done |
+| 2 | model | Home resident panel | Only when no model is installed. Recommend Unified English for English or Parakeet v3 otherwise, with a Download button and progress. | Download |
+| 3 | dictation | Home resident panel | Explain the hotkey toggle, bar states and paste. If the microphone is missing, add a line pointing at the Home checklist. | Next |
+| 4 | cleanup | Home AI cleanup item | Explain optional AI cleanup, text only, keyring storage. | Open AI cleanup |
+| 5 | meetings | Meetings nav item | Explain microphone plus system audio capture, local transcription and the detection prompt. | Open meetings |
+| 6 | history | History nav item | Explain local SQLite history, save modes and raw versus cleaned text. | Open history |
+| 7 | try | none | Show the hotkey and a small static preview of the bar. Point at replay from the sidebar `?` and the tray. | Done |
 
 Notes:
 
@@ -62,7 +63,7 @@ Notes:
   complete when Home reports it is not.
 - Step 4 says detection is offered "when available" because a Linux desktop
   outside Hyprland may not report a call.
-- Step 6 shows the hotkey keycaps and a small HTML/CSS mock of the dictation
+- The final step shows the hotkey keycaps and a small HTML/CSS mock of the dictation
   bar with a short sample transcript. It does not open the real bar. The user
   can try the hotkey whenever they want.
 - Optional topics are still shown in the first version. Every step can be
@@ -262,7 +263,7 @@ Tests in `panel/dashboard/onboarding_test.go`:
 
 ### Phase 2: steps and context
 
-- All six steps, page and pane navigation, target ring, adaptive copy for
+- All steps, page and pane navigation, target ring, adaptive copy for
   model and microphone readiness.
 - The final step shows the hotkey and the mini bar preview.
 - Platform-aware hotkey and meeting copy.

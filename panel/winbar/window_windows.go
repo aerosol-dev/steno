@@ -3,11 +3,13 @@
 package main
 
 import (
+	"strings"
 	"syscall"
 	"time"
 	"unsafe"
 
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
+	"golang.org/x/sys/windows/registry"
 
 	"steno/panel/bar"
 )
@@ -271,6 +273,45 @@ func (u *winUI) pollPosition(stop <-chan struct{}) {
 		}
 		saved = true
 	}
+}
+
+func systemLightTheme() bool {
+	key, err := registry.OpenKey(registry.CURRENT_USER,
+		`Software\Microsoft\Windows\CurrentVersion\Themes\Personalize`, registry.QUERY_VALUE)
+	if err != nil {
+		return false
+	}
+	defer func() { _ = key.Close() }()
+	value, _, err := key.GetIntegerValue("AppsUseLightTheme")
+	return err == nil && value == 1
+}
+
+func resolveTheme(theme string) string {
+	switch strings.ToLower(strings.TrimSpace(theme)) {
+	case "light":
+		return "light"
+	case "dark":
+		return "dark"
+	}
+	if systemLightTheme() {
+		return "light"
+	}
+	return "dark"
+}
+
+// SetTheme updates the native window background and tells the frontend to
+// switch its palette. theme may be system, dark or light.
+func (u *winUI) SetTheme(theme string) {
+	if u.app == nil || u.app.ctx == nil {
+		return
+	}
+	resolved := resolveTheme(theme)
+	if resolved == "light" {
+		wailsruntime.WindowSetBackgroundColour(u.app.ctx, 250, 249, 245, 255)
+	} else {
+		wailsruntime.WindowSetBackgroundColour(u.app.ctx, 13, 15, 19, 255)
+	}
+	wailsruntime.EventsEmit(u.app.ctx, "theme", resolved)
 }
 
 func (u *winUI) clampPosition(x, y int) (int, int) {

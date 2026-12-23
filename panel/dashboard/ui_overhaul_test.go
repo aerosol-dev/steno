@@ -158,7 +158,7 @@ func TestUIOverhaulStaticContracts(t *testing.T) {
 	for _, want := range []string{
 		"showSettingsPane", "refreshHome", "SetCleanupOptions", "SetCleanupProvider", "SetKeepBarVisibleWhenIdle",
 		"queueDictationSave", "saveMeetings", "saveAdvanced", "saveDanger", "historyDetailEmpty", "meetingDetailEmpty",
-		"appearanceButtons", "SaveAppearance",
+		"appearanceButtons", "SaveAppearance", "SetBarTheme",
 	} {
 		if !strings.Contains(js, want) {
 			t.Fatalf("main.js missing %q", want)
@@ -189,12 +189,10 @@ func TestUIOverhaulStaticContracts(t *testing.T) {
 		"gtk_grab_add(GTK_WIDGET(g_window))", "gtk_grab_remove(GTK_WIDGET(g_window))",
 		"drag_tick_cb", "g_drag_tick_id",
 		"gtk_window_begin_move_drag", "stop_native_drag", "native_poll_cb", "goBarUIPlainPosition",
-		"goBarUINativeDragStart", "goBarUINativeDragUnlock",
+		"goBarUINativeDragStart", "goBarUINativeDragUnlock", "LIGHT_COLORS", "@define-color",
 		`g_signal_connect(g_window, "motion-notify-event", G_CALLBACK(drag_motion_cb), NULL)`,
 		`g_signal_connect(g_window, "grab-broken-event", G_CALLBACK(drag_grab_broken_cb), NULL)`,
-		".bar { background-color: #0d0f13; border: 1px solid rgba(255,255,255,0.09); border-radius: 8px; }",
-		".bar.processing { background-color: #101112; border-color: rgba(226,180,95,0.28); }",
-		".bar.saved { background-color: #0e1211; border-color: rgba(78,222,163,0.28); }",
+		"@define-color bar_bg", ".bar { background-color: @bar_bg;",
 		".phase { font-family: ui-monospace, 'JetBrains Mono', 'Cascadia Mono', Consolas, monospace;",
 	} {
 		if !strings.Contains(barC, want) {
@@ -214,7 +212,7 @@ func TestUIOverhaulStaticContracts(t *testing.T) {
 		"#bar.error { background: #161113; border-color: rgba(229, 72, 77, 0.30); }",
 		"grid-template-columns: repeat(2, 2.5px);",
 		"font-family: ui-monospace, 'JetBrains Mono', 'Cascadia Mono', Consolas, monospace;",
-		"const rootState =", "listening…",
+		"const rootState =", "listening…", "html[data-theme=\"light\"] #bar",
 	} {
 		if !strings.Contains(winBar, want) {
 			t.Fatalf("winbar index.html missing %q", want)
@@ -248,7 +246,7 @@ func TestUIOverhaulStaticContracts(t *testing.T) {
 	tour := string(tourBytes)
 	for _, want := range []string{
 		"const STEPS =", "tour-target", "prefers-reduced-motion", "event.key === 'Escape'",
-		"SaveOnboarding", "tour-bar-mock", "tour-bar-grip", "tour-bar-placeholder", "showSettingsPane", "tourProgressFill",
+		"SaveOnboarding", "tour-bar-mock", "tour-bar-grip", "tour-bar-placeholder", "tour-model", "DownloadModel", "model-progress", "showSettingsPane", "tourProgressFill",
 		"tour-points", "tour-inline-keys", "tour-step-next", "tour-step-back", "tour-open", "placeCard",
 	} {
 		if !strings.Contains(tour, want) {
@@ -260,7 +258,7 @@ func TestUIOverhaulStaticContracts(t *testing.T) {
 	}
 	for _, want := range []string{
 		".tour-overlay", ".tour-card", ".tour-target", ".tour-bar-mock", "@media (max-width: 720px)",
-		".tour-progress-fill", ".tour-points", ".tour-step-next", ".tour-step-back", "tour-drop", "transition: top 220ms ease, left 220ms ease",
+		".tour-progress-fill", ".tour-model", ".tour-points", ".tour-step-next", ".tour-step-back", "tour-drop", "transition: top 220ms ease, left 220ms ease",
 	} {
 		if !strings.Contains(css, want) {
 			t.Fatalf("style.css missing tour style %q", want)

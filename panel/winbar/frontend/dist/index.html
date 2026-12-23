@@ -117,6 +117,38 @@
     #transcriptBody .tail { color: #9ba3b0; font-style: italic; }
     #transcriptBody .new { color: #4edea3; }
     #transcriptBody .err { color: #e5484d; }
+
+    html[data-theme="light"] body { background: #faf9f5; color: #16181a; }
+    html[data-theme="light"] #bar { background: #eeede8; border-color: rgba(22, 24, 26, 0.12); }
+    html[data-theme="light"] #bar.recording { background: #eef7f1; border-color: rgba(8, 92, 62, 0.34); }
+    html[data-theme="light"] #bar.processing { background: #faf3e6; border-color: rgba(154, 91, 0, 0.28); }
+    html[data-theme="light"] #bar.saved { background: #eef7f1; border-color: rgba(8, 92, 62, 0.28); }
+    html[data-theme="light"] #bar.error { background: #fdf0ef; border-color: rgba(179, 38, 30, 0.30); }
+    html[data-theme="light"] .grip i { background: rgba(22, 24, 26, 0.38); }
+    html[data-theme="light"] .grip:active i { background: rgba(22, 24, 26, 0.75); }
+    html[data-theme="light"] .dot::after { background: #6b7280; opacity: 0.55; }
+    html[data-theme="light"] .processing .dot::after { background: #9a5b00; opacity: 0.9; }
+    html[data-theme="light"] .recording .dot::after,
+    html[data-theme="light"] .saved .dot::after { background: #085c3e; opacity: 1; }
+    html[data-theme="light"] .error .dot::after { background: #b3261e; opacity: 1; }
+    html[data-theme="light"] .phase { color: #4a4d55; background: rgba(22, 24, 26, 0.05); }
+    html[data-theme="light"] .phase.rec { color: #085c3e; background: rgba(8, 92, 62, 0.10); }
+    html[data-theme="light"] .phase.proc { color: #9a5b00; background: rgba(154, 91, 0, 0.10); }
+    html[data-theme="light"] .phase.saved { color: #085c3e; background: rgba(8, 92, 62, 0.10); }
+    html[data-theme="light"] .phase.err { color: #b3261e; background: rgba(179, 38, 30, 0.10); }
+    html[data-theme="light"] .wave span { background: #63666d; opacity: 0.45; }
+    html[data-theme="light"] .wave.active span { background: #085c3e; }
+    html[data-theme="light"] .timer { color: #63666d; }
+    html[data-theme="light"] button.quit { color: #63666d; }
+    html[data-theme="light"] button.quit:hover { color: #16181a; background: rgba(22, 24, 26, 0.06); }
+    html[data-theme="light"] button.quit:active { color: #16181a; background: rgba(22, 24, 26, 0.12); }
+    html[data-theme="light"] button.quit:focus-visible { outline-color: rgba(8, 92, 62, 0.45); }
+    html[data-theme="light"] #transcript { color: #16181a; scrollbar-color: rgba(22, 24, 26, 0.18) transparent; }
+    html[data-theme="light"] #transcript::-webkit-scrollbar-thumb { background: rgba(22, 24, 26, 0.18); }
+    html[data-theme="light"] #transcriptBody .placeholder { color: #63666d; }
+    html[data-theme="light"] #transcriptBody .tail { color: #63666d; }
+    html[data-theme="light"] #transcriptBody .new { color: #085c3e; }
+    html[data-theme="light"] #transcriptBody .err { color: #b3261e; }
   </style>
 </head>
 <body>
@@ -356,6 +388,9 @@
     });
 
     if (window.runtime && window.runtime.EventsOn) {
+      window.runtime.EventsOn('theme', function (theme) {
+        document.documentElement.dataset.theme = theme === 'light' ? 'light' : 'dark';
+      });
       window.runtime.EventsOn('bar', function (msg) {
         if (!msg || !msg.event) return;
         const p = msg.payload;

@@ -21,6 +21,7 @@ import (
 	"time"
 	"unsafe"
 
+	"steno/config"
 	"steno/notify"
 	"steno/panel/bar"
 	"steno/paste"
@@ -139,7 +140,10 @@ func (u *gtkUI) NotifyError(msg string) {
 	}()
 }
 func (u *gtkUI) ResetBarPosition() { C.barui_reset_position() }
-func (u *gtkUI) Exit()             { C.barui_exit() }
+func (u *gtkUI) SetTheme(theme string) {
+	postString(func(p *C.char) { C.barui_post_theme(p) }, theme)
+}
+func (u *gtkUI) Exit() { C.barui_exit() }
 
 func main() {
 	modeName := flag.String("mode", "auto", "auto, layer or plain")
@@ -165,9 +169,16 @@ func main() {
 	if pos, ok := bar.LoadPosition(); ok {
 		posX, posY, hasPos = pos.X, pos.Y, 1
 	}
-	if code := int(C.barui_init(C.int(mode), C.int(posX), C.int(posY), C.int(hasPos))); code != 0 {
+	theme := config.ThemeSystem
+	if cfg, err := config.Load(""); err == nil && cfg.UI.Theme != "" {
+		theme = cfg.UI.Theme
+	}
+	ctheme := C.CString(theme)
+	if code := int(C.barui_init(C.int(mode), C.int(posX), C.int(posY), C.int(hasPos), ctheme)); code != 0 {
+		C.free(unsafe.Pointer(ctheme))
 		os.Exit(code)
 	}
+	C.free(unsafe.Pointer(ctheme))
 
 	ui := &gtkUI{}
 	ctl := bar.New(bar.Options{

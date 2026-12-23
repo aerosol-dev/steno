@@ -10,6 +10,7 @@
   let replay = false;
   let opener = null;
   let highlighted = null;
+  let modelProgressHandler = null;
 
   function reducedMotion() {
     return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -156,6 +157,7 @@
     if (next < 0 || next >= steps.length) return;
     const prev = index;
     index = next;
+    modelProgressHandler = null;
     const step = steps[index];
     clearHighlight();
     if (step.pane) {
@@ -174,6 +176,7 @@
   function close(returnHome) {
     if (!active) return;
     active = false;
+    modelProgressHandler = null;
     clearHighlight();
     const overlay = document.getElementById('tourOverlay');
     overlay.classList.add('hidden');
@@ -269,6 +272,22 @@
     }
   }
 
+  function formatModelSize(bytes) {
+    const n = Number(bytes) || 0;
+    if (n <= 0) return '';
+    const mb = n / (1024 * 1024);
+    return mb >= 1024 ? (mb / 1024).toFixed(1) + ' GB' : Math.round(mb) + ' MB';
+  }
+
+  function recommendedModel(ctx) {
+    const d = (ctx.settings && ctx.settings.dictation) || {};
+    const models = d.models || [];
+    const lang = String(d.language || 'en').toLowerCase();
+    const english = lang === 'en' || lang.startsWith('en-') || lang.startsWith('en_');
+    const id = english ? 'parakeet-unified-en-0.6b' : 'parakeet-tdt-0.6b-v3';
+    return models.find((m) => m.id === id) || models.find((m) => !m.installed) || models[0] || null;
+  }
+
   function keycaps(ctx, extraClass, tag) {
     const row = deps.el(tag || 'div', 'keys tour-keys' + (extraClass ? ' ' + extraClass : ''));
     const keys = String(ctx.hotkey || 'SUPER + SHIFT + D').split('+').map((s) => s.trim()).filter(Boolean);
@@ -305,6 +324,68 @@
       title: 'Welcome to steno',
       body: 'steno turns speech into text and records meetings, all on this device.',
       points: ['A hotkey controls dictation anywhere.', 'This tour takes about a minute.'],
+    },
+    {
+      id: 'model',
+      when: (ctx) => !!(ctx.home && ctx.home.modelReady === false),
+      page: 'home',
+      target: '.readiness-panel',
+      align: 'left',
+      title: 'Download a model',
+      render: (body, ctx) => {
+        const entry = recommendedModel(ctx);
+        body.appendChild(deps.el('p', 'tour-copy', 'Dictation needs a speech model. Download this one:'));
+        if (!entry) {
+          body.appendChild(deps.el('p', 'tour-note', 'Open Settings > Dictation to choose a model.'));
+          return;
+        }
+        const card = deps.el('div', 'tour-model');
+        card.appendChild(deps.el('strong', '', entry.name));
+        if (entry.description) card.appendChild(deps.el('span', 'tour-model-desc', entry.description));
+        const meta = [
+          formatModelSize(entry.sizeBytes),
+          (entry.languages || []).join(', '),
+          entry.streaming ? 'streaming' : '',
+        ].filter(Boolean).join(', ');
+        if (meta) card.appendChild(deps.el('span', 'tour-model-meta', meta));
+        body.appendChild(card);
+        const row = deps.el('div', 'tour-model-actions');
+        const btn = deps.el('button', 'primary', 'Download');
+        btn.type = 'button';
+        const status = deps.el('span', 'tour-model-status');
+        row.appendChild(btn);
+        row.appendChild(status);
+        body.appendChild(row);
+        const language = (ctx.settings && ctx.settings.dictation && ctx.settings.dictation.language) || 'en';
+        btn.addEventListener('click', async () => {
+          btn.disabled = true;
+          status.textContent = 'starting...';
+          modelProgressHandler = (p) => {
+            if (!p || p.modelId !== entry.id) return;
+            status.textContent = p.percent >= 0
+              ? p.percent + '%'
+              : formatModelSize(p.done) + ' / ' + formatModelSize(p.total);
+          };
+          try {
+            const err = await window.go.main.App.DownloadModel(entry.id, language);
+            if (err) {
+              status.textContent = err;
+              btn.disabled = false;
+            } else {
+              status.textContent = 'Downloaded';
+              btn.textContent = 'Downloaded';
+              if (ctx.home) {
+                ctx.home.modelReady = true;
+                ctx.home.modelName = entry.name;
+              }
+            }
+          } catch (e) {
+            status.textContent = String(e);
+            btn.disabled = false;
+          }
+          modelProgressHandler = null;
+        });
+      },
     },
     {
       id: 'dictation',
@@ -371,6 +452,11 @@
       if (event.target === overlay) pause();
     });
     window.addEventListener('resize', () => placeCard(highlighted));
+    if (window.runtime && window.runtime.EventsOn) {
+      window.runtime.EventsOn('model-progress', (p) => {
+        if (modelProgressHandler) modelProgressHandler(p);
+      });
+    }
   }
 
   window.Tour = {

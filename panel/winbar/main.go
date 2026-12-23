@@ -19,6 +19,7 @@ import (
 	winoptions "github.com/wailsapp/wails/v2/pkg/options/windows"
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 
+	"steno/config"
 	"steno/internal/clipboard"
 	"steno/notify"
 	"steno/panel/bar"
@@ -97,6 +98,11 @@ func main() {
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
 	a.ui.prepareWindow()
+	theme := config.ThemeSystem
+	if cfg, err := config.Load(""); err == nil && cfg.UI.Theme != "" {
+		theme = cfg.UI.Theme
+	}
+	a.ui.SetTheme(theme)
 	a.ctl.Start()
 	if a.preview {
 		go func() {

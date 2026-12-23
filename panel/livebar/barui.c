@@ -48,6 +48,7 @@ enum {
     POST_FINAL,
     POST_LEVEL,
     POST_ELAPSED,
+    POST_THEME,
 };
 
 typedef struct {
@@ -105,11 +106,18 @@ static char **g_old_words = NULL;
 static int g_old_word_count = 0;
 static guint g_tick_id = 0;
 static gint64 g_phase_started = 0;
+static int g_theme = 0; /* 0 system, 1 dark, 2 light */
+static int g_light = 0;
+static GtkCssProvider *g_css = NULL;
 
 static const char *PHASE_LABELS[] = {
     "Ready", "Loading", "Listening", "Processing", "Processing", "Saved", "Error",
 };
 
+static int parse_theme(const char *theme);
+static int resolve_light_theme(void);
+static void apply_css(void);
+static void update_text_tag_colors(void);
 static void update_placeholder(void);
 static void update_height(void);
 static void apply_bar_position(void);
@@ -647,6 +655,22 @@ static gboolean post_idle(gpointer data) {
             gtk_label_set_text(GTK_LABEL(g_timer), buf);
         }
         break;
+    case POST_THEME: {
+        int next = parse_theme(p->text);
+        if (next != g_theme) {
+            g_theme = next;
+            int light = resolve_light_theme();
+            if (light != g_light) {
+                g_light = light;
+                apply_css();
+                update_text_tag_colors();
+                if (g_dot) gtk_widget_queue_draw(g_dot);
+                if (g_wave) gtk_widget_queue_draw(g_wave);
+                if (g_drag_handle) gtk_widget_queue_draw(g_drag_handle);
+            }
+        }
+        break;
+    }
     }
     g_free(p->text);
     g_free(p->err);
@@ -691,6 +715,25 @@ static gboolean dot_draw_cb(GtkWidget *widget, cairo_t *cr, gpointer data) {
         alpha = 0.72;
         break;
     }
+    if (g_light) {
+        switch (g_phase) {
+        case PHASE_LOADING:
+        case PHASE_FINISHING:
+        case PHASE_CLEANING:
+            color[0] = 0.604; color[1] = 0.357; color[2] = 0.0; alpha = 0.9;
+            break;
+        case PHASE_RECORDING:
+        case PHASE_DONE:
+            color[0] = 0.031; color[1] = 0.361; color[2] = 0.243; alpha = 1.0;
+            break;
+        case PHASE_ERROR:
+            color[0] = 0.702; color[1] = 0.149; color[2] = 0.118; alpha = 1.0;
+            break;
+        default:
+            color[0] = 0.35; color[1] = 0.38; color[2] = 0.42; alpha = 0.55;
+            break;
+        }
+    }
     cairo_set_source_rgba(cr, color[0], color[1], color[2], alpha);
     cairo_arc(cr, cx, cy, r, 0, 2 * G_PI);
     cairo_fill(cr);
@@ -707,12 +750,17 @@ static gboolean wave_draw_cb(GtkWidget *widget, cairo_t *cr, gpointer data) {
     double wr = speaking ? 0.306 : 0.46;
     double wg = speaking ? 0.871 : 0.49;
     double wb = speaking ? 0.639 : 0.54;
+    if (g_light) {
+        if (speaking) { wr = 0.031; wg = 0.361; wb = 0.243; }
+        else { wr = 0.39; wg = 0.40; wb = 0.43; }
+    }
     for (int i = 0; i < 8; i++) {
         double bh = g_bars[i] * (h - 4.0);
         if (bh < 3.0) bh = 3.0;
         double x = i * (bw + gap);
         double y = (h - bh) / 2.0;
         double alpha = speaking ? (0.35 + g_bars[i] * 0.65) : 0.32;
+        if (g_light && !speaking) alpha = 0.45;
         cairo_set_source_rgba(cr, wr, wg, wb, alpha);
         cairo_rectangle(cr, x, y, bw, bh);
         cairo_fill(cr);
@@ -842,7 +890,12 @@ static gboolean drag_handle_draw_cb(GtkWidget *widget, cairo_t *cr, gpointer dat
     double cx = w / 2.0;
     double cy = h / 2.0;
     double alpha = (g_dragging || (g_native_drag && !g_native_saved)) ? 0.75 : 0.38;
-    cairo_set_source_rgba(cr, 0.745, 0.780, 0.824, alpha);
+    double r = 0.745, g = 0.780, b = 0.824;
+    if (g_light) {
+        r = 0.35; g = 0.38; b = 0.42;
+        alpha = (g_dragging || (g_native_drag && !g_native_saved)) ? 0.9 : 0.55;
+    }
+    cairo_set_source_rgba(cr, r, g, b, alpha);
     for (int col = -1; col <= 1; col += 2) {
         for (int row = -1; row <= 1; row++) {
             cairo_arc(cr, cx + col * 2.2, cy + row * 5.0, 1.25, 0, 2 * G_PI);
@@ -1104,40 +1157,148 @@ static gboolean reset_position_idle(gpointer data) {
     return G_SOURCE_REMOVE;
 }
 
-static void add_css(void) {
-    GtkCssProvider *css = gtk_css_provider_new();
-    const char *style =
-        "* { outline-style: none; outline-width: 0; outline-color: transparent; }\n"
-        "window { background-color: #0d0f13; color: #e8e9ee; font-family: Inter, system-ui, sans-serif; }\n"
-        ".bar { background-color: #0d0f13; border: 1px solid rgba(255,255,255,0.09); border-radius: 8px; }\n"
-        ".bar.recording { background-color: #101412; border-color: rgba(78,222,163,0.34); }\n"
-        ".bar.processing { background-color: #101112; border-color: rgba(226,180,95,0.28); }\n"
-        ".bar.saved { background-color: #0e1211; border-color: rgba(78,222,163,0.28); }\n"
-        ".bar.error { background-color: #161113; border-color: rgba(229,72,77,0.30); }\n"
-        ".toprow { min-height: 52px; padding: 0 10px 0 14px; }\n"
-        ".phase { font-family: ui-monospace, 'JetBrains Mono', 'Cascadia Mono', Consolas, monospace; font-size: 10.5px; font-weight: 600; color: rgba(190,199,210,0.62); background-color: rgba(255,255,255,0.045); padding: 2px 6px; border-radius: 4px; }\n"
-        ".phase.rec { color: #7ce8b5; background-color: rgba(78,222,163,0.12); }\n"
-        ".phase.proc { color: #e2c184; background-color: rgba(226,180,95,0.11); }\n"
-        ".phase.saved { color: #4edea3; background-color: rgba(78,222,163,0.12); }\n"
-        ".phase.err { color: #ff8b8f; background-color: rgba(229,72,77,0.13); }\n"
-        ".timer { font-family: ui-monospace, 'JetBrains Mono', 'Cascadia Mono', Consolas, monospace; font-size: 11px; color: rgba(190,199,210,0.58); }\n"
-        "button.quit, button.quit:hover, button.quit:active, button.quit:checked, button.quit:focus { background-color: transparent; background-image: none; border: none; box-shadow: none; text-shadow: none; padding: 0; margin: 0; min-width: 26px; min-height: 26px; border-radius: 7px; font-size: 11px; }\n"
-        "button.quit { color: rgba(190,199,210,0.55); }\n"
-        "button.quit:hover { color: #e8e9ee; background-color: rgba(255,255,255,0.08); }\n"
-        "button.quit:active { color: #e8e9ee; background-color: rgba(255,255,255,0.14); }\n"
-        "button.quit label { color: inherit; background: none; background-image: none; }\n"
-        "textview, textview text { background-color: transparent; color: #e8e9ee; font-size: 12.5px; min-height: 0; }\n"
-        "scrolledwindow { min-height: 0; }\n"
-        ".placeholder { color: rgba(190,199,210,0.55); font-style: italic; font-size: 12.5px; }\n"
-        "scrollbar { background-color: transparent; }\n"
-        "scrolledwindow undershoot, scrolledwindow overshoot, scrolledwindow junction { background: none; background-image: none; border: none; box-shadow: none; padding: 0; }\n";
-    gtk_css_provider_load_from_data(css, style, -1, NULL);
-    gtk_style_context_add_provider_for_screen(gdk_screen_get_default(),
-        GTK_STYLE_PROVIDER(css), GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
-    g_object_unref(css);
+static int parse_theme(const char *theme) {
+    if (!theme) return 0;
+    if (strcmp(theme, "dark") == 0) return 1;
+    if (strcmp(theme, "light") == 0) return 2;
+    return 0;
 }
 
-int barui_init(int mode, int initial_x, int initial_y, int has_position) {
+static int resolve_light_theme(void) {
+    if (g_theme == 1) return 0;
+    if (g_theme == 2) return 1;
+    GtkSettings *settings = gtk_settings_get_default();
+    if (!settings) return 0;
+    gboolean prefer_dark = FALSE;
+    char *name = NULL;
+    g_object_get(settings,
+        "gtk-application-prefer-dark-theme", &prefer_dark,
+        "gtk-theme-name", &name, NULL);
+    int light = 1;
+    if (prefer_dark) light = 0;
+    else if (name && (strstr(name, "dark") || strstr(name, "Dark"))) light = 0;
+    if (name) g_free(name);
+    return light;
+}
+
+static const char *DARK_COLORS =
+    "@define-color canvas #0d0f13;\n"
+    "@define-color text #e8e9ee;\n"
+    "@define-color bar_bg #0d0f13;\n"
+    "@define-color bar_line rgba(255,255,255,0.09);\n"
+    "@define-color rec_bg #101412;\n"
+    "@define-color rec_line rgba(78,222,163,0.34);\n"
+    "@define-color proc_bg #101112;\n"
+    "@define-color proc_line rgba(226,180,95,0.28);\n"
+    "@define-color saved_bg #0e1211;\n"
+    "@define-color saved_line rgba(78,222,163,0.28);\n"
+    "@define-color err_bg #161113;\n"
+    "@define-color err_line rgba(229,72,77,0.30);\n"
+    "@define-color phase_text rgba(190,199,210,0.62);\n"
+    "@define-color phase_bg rgba(255,255,255,0.045);\n"
+    "@define-color rec_text #7ce8b5;\n"
+    "@define-color rec_chip rgba(78,222,163,0.12);\n"
+    "@define-color proc_text #e2c184;\n"
+    "@define-color proc_chip rgba(226,180,95,0.11);\n"
+    "@define-color saved_text #4edea3;\n"
+    "@define-color err_text #ff8b8f;\n"
+    "@define-color err_chip rgba(229,72,77,0.13);\n"
+    "@define-color timer rgba(190,199,210,0.58);\n"
+    "@define-color quit_text rgba(190,199,210,0.55);\n"
+    "@define-color quit_hover_bg rgba(255,255,255,0.08);\n"
+    "@define-color quit_active_bg rgba(255,255,255,0.14);\n"
+    "@define-color placeholder rgba(190,199,210,0.55);\n";
+
+static const char *LIGHT_COLORS =
+    "@define-color canvas #faf9f5;\n"
+    "@define-color text #16181a;\n"
+    "@define-color bar_bg #eeede8;\n"
+    "@define-color bar_line rgba(22,24,26,0.12);\n"
+    "@define-color rec_bg #eef7f1;\n"
+    "@define-color rec_line rgba(8,92,62,0.34);\n"
+    "@define-color proc_bg #faf3e6;\n"
+    "@define-color proc_line rgba(154,91,0,0.28);\n"
+    "@define-color saved_bg #eef7f1;\n"
+    "@define-color saved_line rgba(8,92,62,0.28);\n"
+    "@define-color err_bg #fdf0ef;\n"
+    "@define-color err_line rgba(179,38,30,0.30);\n"
+    "@define-color phase_text #4a4d55;\n"
+    "@define-color phase_bg rgba(22,24,26,0.05);\n"
+    "@define-color rec_text #085c3e;\n"
+    "@define-color rec_chip rgba(8,92,62,0.10);\n"
+    "@define-color proc_text #9a5b00;\n"
+    "@define-color proc_chip rgba(154,91,0,0.10);\n"
+    "@define-color saved_text #085c3e;\n"
+    "@define-color err_text #b3261e;\n"
+    "@define-color err_chip rgba(179,38,30,0.10);\n"
+    "@define-color timer #63666d;\n"
+    "@define-color quit_text #63666d;\n"
+    "@define-color quit_hover_bg rgba(22,24,26,0.06);\n"
+    "@define-color quit_active_bg rgba(22,24,26,0.12);\n"
+    "@define-color placeholder #63666d;\n";
+
+static const char *BAR_RULES =
+    "* { outline-style: none; outline-width: 0; outline-color: transparent; }\n"
+    "window { background-color: @canvas; color: @text; font-family: Inter, system-ui, sans-serif; }\n"
+    ".bar { background-color: @bar_bg; border: 1px solid @bar_line; border-radius: 8px; }\n"
+    ".bar.recording { background-color: @rec_bg; border-color: @rec_line; }\n"
+    ".bar.processing { background-color: @proc_bg; border-color: @proc_line; }\n"
+    ".bar.saved { background-color: @saved_bg; border-color: @saved_line; }\n"
+    ".bar.error { background-color: @err_bg; border-color: @err_line; }\n"
+    ".toprow { min-height: 52px; padding: 0 10px 0 14px; }\n"
+    ".phase { font-family: ui-monospace, 'JetBrains Mono', 'Cascadia Mono', Consolas, monospace; font-size: 10.5px; font-weight: 600; color: @phase_text; background-color: @phase_bg; padding: 2px 6px; border-radius: 4px; }\n"
+    ".phase.rec { color: @rec_text; background-color: @rec_chip; }\n"
+    ".phase.proc { color: @proc_text; background-color: @proc_chip; }\n"
+    ".phase.saved { color: @saved_text; background-color: @rec_chip; }\n"
+    ".phase.err { color: @err_text; background-color: @err_chip; }\n"
+    ".timer { font-family: ui-monospace, 'JetBrains Mono', 'Cascadia Mono', Consolas, monospace; font-size: 11px; color: @timer; }\n"
+    "button.quit, button.quit:hover, button.quit:active, button.quit:checked, button.quit:focus { background-color: transparent; background-image: none; border: none; box-shadow: none; text-shadow: none; padding: 0; margin: 0; min-width: 26px; min-height: 26px; border-radius: 7px; font-size: 11px; }\n"
+    "button.quit { color: @quit_text; }\n"
+    "button.quit:hover { color: @text; background-color: @quit_hover_bg; }\n"
+    "button.quit:active { color: @text; background-color: @quit_active_bg; }\n"
+    "button.quit label { color: inherit; background: none; background-image: none; }\n"
+    "textview, textview text { background-color: transparent; color: @text; font-size: 12.5px; min-height: 0; }\n"
+    "scrolledwindow { min-height: 0; }\n"
+    ".placeholder { color: @placeholder; font-style: italic; font-size: 12.5px; }\n"
+    "scrollbar { background-color: transparent; }\n"
+    "scrolledwindow undershoot, scrolledwindow overshoot, scrolledwindow junction { background: none; background-image: none; border: none; box-shadow: none; padding: 0; }\n";
+
+static void set_tag_color(GtkTextTag *tag, const char *hex) {
+    if (!tag) return;
+    GdkRGBA color;
+    if (!gdk_rgba_parse(&color, hex)) return;
+    g_object_set(tag, "foreground-rgba", &color, NULL);
+}
+
+static void update_text_tag_colors(void) {
+    if (g_light) {
+        set_tag_color(g_tag_confirmed, "#16181a");
+        set_tag_color(g_tag_tail, "#63666d");
+        set_tag_color(g_tag_new, "#085c3e");
+        set_tag_color(g_tag_error, "#b3261e");
+    } else {
+        set_tag_color(g_tag_confirmed, "#e8e9ee");
+        set_tag_color(g_tag_tail, "#9ba3b0");
+        set_tag_color(g_tag_new, "#4edea3");
+        set_tag_color(g_tag_error, "#e5484d");
+    }
+}
+
+static void apply_css(void) {
+    if (!g_css) {
+        g_css = gtk_css_provider_new();
+        gtk_style_context_add_provider_for_screen(gdk_screen_get_default(),
+            GTK_STYLE_PROVIDER(g_css), GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
+    }
+    const char *colors = g_light ? LIGHT_COLORS : DARK_COLORS;
+    char *style = g_strdup_printf("%s\n%s", colors, BAR_RULES);
+    gtk_css_provider_load_from_data(g_css, style, -1, NULL);
+    g_free(style);
+}
+
+int barui_init(int mode, int initial_x, int initial_y, int has_position, const char *theme) {
+    g_theme = parse_theme(theme);
+    g_light = resolve_light_theme();
     if (!gtk_init_check(NULL, NULL)) {
         fprintf(stderr, "barui: gtk_init_check failed (no display?)\n");
         return 2;
@@ -1167,7 +1328,7 @@ int barui_init(int mode, int initial_x, int initial_y, int has_position) {
     fflush(stdout);
 
     init_bar_position(has_position, initial_x, initial_y);
-    add_css();
+    apply_css();
     g_window = gtk_window_new(GTK_WINDOW_TOPLEVEL);
     gtk_window_set_title(GTK_WINDOW(g_window), "steno-live");
     G_GNUC_BEGIN_IGNORE_DEPRECATIONS
@@ -1286,7 +1447,7 @@ int barui_init(int mode, int initial_x, int initial_y, int has_position) {
     g_tag_tail = gtk_text_buffer_create_tag(g_buffer, "tail", "foreground", "#9ba3b0", "style", PANGO_STYLE_ITALIC, NULL);
     g_tag_new = gtk_text_buffer_create_tag(g_buffer, "new", "foreground", "#4edea3", NULL);
     g_tag_error = gtk_text_buffer_create_tag(g_buffer, "error", "foreground", "#e5484d", NULL);
-    (void)g_tag_confirmed; (void)g_tag_tail; (void)g_tag_new; (void)g_tag_error;
+    update_text_tag_colors();
 
     g_placeholder = gtk_label_new("listening…");
     css_add_class(g_placeholder, "placeholder", TRUE);
@@ -1326,6 +1487,7 @@ void barui_post_done(const char *text, const char *err) { post_new(POST_DONE, te
 void barui_post_final(const char *text) { post_new(POST_FINAL, text, NULL, 0, 0); }
 void barui_post_level(double level) { post_new(POST_LEVEL, NULL, NULL, level, 0); }
 void barui_post_elapsed(int seconds) { post_new(POST_ELAPSED, NULL, NULL, 0, seconds); }
+void barui_post_theme(const char *theme) { post_new(POST_THEME, theme, NULL, 0, 0); }
 
 typedef struct {
     GMutex mu;

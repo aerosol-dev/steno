@@ -13,6 +13,7 @@ const $ = (id) => document.getElementById(id);
 // ---------------- appearance ----------------
 const themeMedia = window.matchMedia ? window.matchMedia('(prefers-color-scheme: light)') : null;
 let themeSetting = 'system';
+let lastBarTheme = '';
 
 function resolvedTheme() {
   if (themeSetting === 'dark' || themeSetting === 'light') return themeSetting;
@@ -42,6 +43,15 @@ function applyTheme() {
   if (window.runtime && window.runtime.WindowSetBackgroundColour) {
     if (theme === 'light') window.runtime.WindowSetBackgroundColour(250, 249, 245, 255);
     else window.runtime.WindowSetBackgroundColour(13, 15, 19, 255);
+  }
+  if (theme !== lastBarTheme) {
+    lastBarTheme = theme;
+    try {
+      const api = window.go && window.go.main && window.go.main.App;
+      if (api && api.SetBarTheme) Promise.resolve(api.SetBarTheme(theme)).catch(() => {});
+    } catch (e) {
+      // The bar may not be running yet. It resolves the theme on start.
+    }
   }
 }
 

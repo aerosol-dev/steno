@@ -1027,6 +1027,22 @@ func (a *App) SaveAppearance(theme string) string {
 	return ""
 }
 
+// SetBarTheme pushes a resolved theme to the resident dictation bar so it
+// changes without a restart. No resident means nothing to do.
+func (a *App) SetBarTheme(theme string) string {
+	if !residentRunning() {
+		return ""
+	}
+	theme = strings.ToLower(strings.TrimSpace(theme))
+	if theme != "dark" && theme != "light" {
+		return "theme must be dark or light"
+	}
+	if err := livecontrol.SendTheme(theme); err != nil {
+		return err.Error()
+	}
+	return ""
+}
+
 func (a *App) SaveDanger(in DangerInput) string {
 	cfg, err := config.Load("")
 	if err != nil {
