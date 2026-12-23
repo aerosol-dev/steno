@@ -30,13 +30,38 @@
     highlighted = null;
   }
 
+  // placeCard keeps the card in the right rail and moves it vertically to
+  // the target's center. Steps without a target sit top, and the last step
+  // sits bottom, so the card visibly travels through the tour.
+  function placeCard(target) {
+    const card = document.getElementById('tourCard');
+    if (!card) return;
+    if (window.innerWidth <= 1100) {
+      card.style.top = '';
+      return;
+    }
+    const pad = 24;
+    const height = card.offsetHeight;
+    const maxTop = Math.max(pad, window.innerHeight - height - pad);
+    let top = pad;
+    if (target) {
+      const r = target.getBoundingClientRect();
+      top = Math.round(r.top + r.height / 2 - height / 2);
+    } else if (index === steps.length - 1) {
+      top = maxTop;
+    }
+    card.style.top = Math.max(pad, Math.min(maxTop, top)) + 'px';
+  }
+
   function highlight(selector) {
     clearHighlight();
-    if (!selector) return;
-    const target = document.querySelector(selector);
+    const target = selector ? document.querySelector(selector) : null;
+    if (target) {
+      target.classList.add('tour-target');
+      highlighted = target;
+    }
+    placeCard(target);
     if (!target) return;
-    target.classList.add('tour-target');
-    highlighted = target;
     // The ring is immediate. Scrolling waits one frame so the page or pane
     // switch has been laid out.
     requestAnimationFrame(() => {
@@ -250,7 +275,7 @@
   const STEPS = [
     {
       id: 'welcome',
-      kicker: 'Welcome',
+      kicker: 'Getting started',
       title: 'Welcome to steno',
       body: 'steno turns speech into text and records meetings, all on this device.',
       points: ['A hotkey controls dictation anywhere.', 'This tour takes about a minute.'],
@@ -260,7 +285,7 @@
       kicker: 'Dictation',
       page: 'home',
       target: '.readiness-panel',
-      title: 'Dictate with a hotkey',
+      title: 'Speak, then press again',
       body: 'Press {hotkey} to start, and again to stop and paste.',
       points: (ctx) => {
         const out = ['The bar shows what it hears.'];
@@ -272,10 +297,10 @@
     },
     {
       id: 'cleanup',
-      kicker: 'AI cleanup',
+      kicker: 'Optional',
       pane: 'cleanup',
       target: '#sec-cleanup .panel',
-      title: 'Optional AI cleanup',
+      title: 'AI cleanup',
       body: 'Polish filler words and punctuation with your own AI provider.',
       points: ['Text only, never audio.', 'Keys stay in the system keyring.', 'Optional. Skip it if you do not use it.'],
     },
@@ -284,7 +309,7 @@
       kicker: 'Meetings',
       page: 'meetings',
       target: '#meetingCard',
-      title: 'Record meetings',
+      title: 'Mic and system audio',
       body: 'Capture your microphone and system audio, then transcribe locally.',
       points: ['Both channels are captured separately.', 'Detection can offer to start when a call begins, when available.'],
     },
@@ -301,7 +326,7 @@
       id: 'try',
       kicker: 'Try it',
       page: 'home',
-      title: 'Try it',
+      title: 'The dictation bar',
       render: (body, ctx) => {
         body.appendChild(keycaps(ctx));
         body.appendChild(barPreview());
@@ -320,6 +345,7 @@
     overlay.addEventListener('mousedown', (event) => {
       if (event.target === overlay) pause();
     });
+    window.addEventListener('resize', () => placeCard(highlighted));
   }
 
   window.Tour = {

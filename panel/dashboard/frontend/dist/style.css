@@ -1086,7 +1086,6 @@ button.stop-btn:hover { filter: brightness(1.07); }
   inset: 0;
   z-index: 90;
   display: flex;
-  align-items: flex-start;
   justify-content: flex-end;
   padding: 24px;
 }
@@ -1097,9 +1096,13 @@ body.tour-open main {
 }
 
 .tour-card {
-  width: min(360px, 100%);
+  position: absolute;
+  top: 24px;
+  right: 24px;
+  width: min(360px, calc(100vw - 48px));
   max-height: calc(100vh - 48px);
   overflow-y: auto;
+  transition: top 220ms ease;
   background: var(--panel);
   border: 1px solid var(--line-strong);
   border-radius: var(--r-lg);
@@ -1261,7 +1264,7 @@ body.tour-open main {
   .readiness-item + .readiness-item { padding-left: 0; border-left: 0; border-top: 1px solid var(--line-soft); }
   body.tour-open main { margin-right: 0; }
   .tour-overlay { align-items: flex-end; justify-content: center; }
-  .tour-card { width: min(520px, 100%); }
+  .tour-card { position: static; width: min(520px, 100%); transition: none; }
 }
 
 @media (max-width: 720px) {

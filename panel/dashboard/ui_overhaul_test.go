@@ -247,7 +247,7 @@ func TestUIOverhaulStaticContracts(t *testing.T) {
 	for _, want := range []string{
 		"const STEPS =", "tour-target", "prefers-reduced-motion", "event.key === 'Escape'",
 		"SaveOnboarding", "tour-bar-mock", "showSettingsPane", "tourProgressFill",
-		"tourKicker", "tour-points", "tour-inline-keys", "tour-step-next", "tour-step-back", "tour-open",
+		"tourKicker", "tour-points", "tour-inline-keys", "tour-step-next", "tour-step-back", "tour-open", "placeCard",
 	} {
 		if !strings.Contains(tour, want) {
 			t.Fatalf("tour.js missing %q", want)
