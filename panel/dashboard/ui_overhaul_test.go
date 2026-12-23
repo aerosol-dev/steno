@@ -258,7 +258,7 @@ func TestUIOverhaulStaticContracts(t *testing.T) {
 	}
 	for _, want := range []string{
 		".tour-overlay", ".tour-card", ".tour-target", ".tour-bar-mock", "@media (max-width: 720px)",
-		".tour-progress-fill", ".tour-kicker", ".tour-points", ".tour-step-next", ".tour-step-back", "tour-drop", "body.tour-open main",
+		".tour-progress-fill", ".tour-kicker", ".tour-points", ".tour-step-next", ".tour-step-back", "tour-drop", "transition: top 220ms ease, left 220ms ease",
 	} {
 		if !strings.Contains(css, want) {
 			t.Fatalf("style.css missing tour style %q", want)

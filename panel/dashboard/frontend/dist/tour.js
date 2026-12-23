@@ -30,27 +30,60 @@
     highlighted = null;
   }
 
-  // placeCard keeps the card in the right rail and moves it vertically to
-  // the target's center. Steps without a target sit top, and the last step
-  // sits bottom, so the card visibly travels through the tour.
+  // ensureTargetVisible puts the target near the top of the scrolling page
+  // so the card can sit below it without covering it.
+  function ensureTargetVisible(target) {
+    const main = document.getElementById('main');
+    const card = document.getElementById('tourCard');
+    if (!main || !target) return;
+    const pad = 24;
+    const gap = 14;
+    const cardHeight = card ? card.offsetHeight : 240;
+    const r = target.getBoundingClientRect();
+    // Leave room below the target for the card, not just the target itself.
+    if (r.top < pad || r.bottom + gap + cardHeight > window.innerHeight - pad) {
+      main.scrollTop += Math.round(r.top - pad);
+    }
+  }
+
+  // placeCard floats the card around the target. It sits below the target and
+  // zigzags left, right or center per step, so it moves both vertically and
+  // laterally. No target steps sit top center or bottom right.
   function placeCard(target) {
     const card = document.getElementById('tourCard');
     if (!card) return;
     if (window.innerWidth <= 1100) {
       card.style.top = '';
+      card.style.left = '';
       return;
     }
     const pad = 24;
-    const height = card.offsetHeight;
-    const maxTop = Math.max(pad, window.innerHeight - height - pad);
-    let top = pad;
+    const gap = 14;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const cw = card.offsetWidth;
+    const ch = card.offsetHeight;
+    let x = (vw - cw) / 2;
+    let y = pad;
     if (target) {
       const r = target.getBoundingClientRect();
-      top = Math.round(r.top + r.height / 2 - height / 2);
+      const align = (steps[index] && steps[index].align) || 'center';
+      if (align === 'left') x = r.left;
+      else if (align === 'right') x = r.right - cw;
+      else x = r.left + r.width / 2 - cw / 2;
+      y = r.bottom + gap;
+      if (y + ch > vh - pad) {
+        const above = r.top - ch - gap;
+        y = above >= pad ? above : vh - ch - pad;
+      }
     } else if (index === steps.length - 1) {
-      top = maxTop;
+      x = vw - cw - pad;
+      y = vh - ch - pad;
     }
-    card.style.top = Math.max(pad, Math.min(maxTop, top)) + 'px';
+    x = Math.max(pad, Math.min(vw - cw - pad, x));
+    y = Math.max(pad, Math.min(vh - ch - pad, y));
+    card.style.left = Math.round(x) + 'px';
+    card.style.top = Math.round(y) + 'px';
   }
 
   function highlight(selector) {
@@ -59,19 +92,9 @@
     if (target) {
       target.classList.add('tour-target');
       highlighted = target;
+      ensureTargetVisible(target);
     }
     placeCard(target);
-    if (!target) return;
-    // The ring is immediate. Scrolling waits one frame so the page or pane
-    // switch has been laid out.
-    requestAnimationFrame(() => {
-      if (highlighted !== target) return;
-      try {
-        target.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' });
-      } catch (e) {
-        target.scrollIntoView();
-      }
-    });
   }
 
   function save(action, step) {
@@ -285,6 +308,7 @@
       kicker: 'Dictation',
       page: 'home',
       target: '.readiness-panel',
+      align: 'left',
       title: 'Speak, then press again',
       body: 'Press {hotkey} to start, and again to stop and paste.',
       points: (ctx) => {
@@ -300,6 +324,7 @@
       kicker: 'Optional',
       pane: 'cleanup',
       target: '#sec-cleanup .panel',
+      align: 'right',
       title: 'AI cleanup',
       body: 'Polish filler words and punctuation with your own AI provider.',
       points: ['Text only, never audio.', 'Keys stay in the system keyring.', 'Optional. Skip it if you do not use it.'],
@@ -309,6 +334,7 @@
       kicker: 'Meetings',
       page: 'meetings',
       target: '#meetingCard',
+      align: 'center',
       title: 'Mic and system audio',
       body: 'Capture your microphone and system audio, then transcribe locally.',
       points: ['Both channels are captured separately.', 'Detection can offer to start when a call begins, when available.'],
@@ -318,6 +344,7 @@
       kicker: 'Privacy',
       page: 'history',
       target: '#page-history .split-layout',
+      align: 'left',
       title: 'History stays local',
       body: 'Completed dictations and meetings are saved in local SQLite.',
       points: ['Change or turn off saving in Settings > History.', 'Raw text is kept when cleanup fails.'],

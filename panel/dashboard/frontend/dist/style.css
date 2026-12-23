@@ -1090,19 +1090,14 @@ button.stop-btn:hover { filter: brightness(1.07); }
   padding: 24px;
 }
 
-body.tour-open main {
-  margin-right: 384px;
-  transition: margin-right 180ms ease;
-}
-
 .tour-card {
   position: absolute;
   top: 24px;
-  right: 24px;
+  left: 24px;
   width: min(360px, calc(100vw - 48px));
   max-height: calc(100vh - 48px);
   overflow-y: auto;
-  transition: top 220ms ease;
+  transition: top 220ms ease, left 220ms ease;
   background: var(--panel);
   border: 1px solid var(--line-strong);
   border-radius: var(--r-lg);
@@ -1262,8 +1257,7 @@ body.tour-open main {
   .readiness-grid { grid-template-columns: 1fr; }
   .readiness-item { padding: 8px 0; }
   .readiness-item + .readiness-item { padding-left: 0; border-left: 0; border-top: 1px solid var(--line-soft); }
-  body.tour-open main { margin-right: 0; }
-  .tour-overlay { align-items: flex-end; justify-content: center; }
+  .tour-overlay { align-items: flex-end; justify-content: center; padding: 24px; }
   .tour-card { position: static; width: min(520px, 100%); transition: none; }
 }
 
