@@ -136,9 +136,7 @@
   function renderStep(step, ctx) {
     const title = document.getElementById('tourTitle');
     const body = document.getElementById('tourBody');
-    const kicker = document.getElementById('tourKicker');
     title.textContent = step.title;
-    if (kicker) kicker.textContent = step.kicker || '';
     body.innerHTML = '';
     if (step.render) {
       step.render(body, ctx);
@@ -304,14 +302,12 @@
   const STEPS = [
     {
       id: 'welcome',
-      kicker: 'Getting started',
       title: 'Welcome to steno',
       body: 'steno turns speech into text and records meetings, all on this device.',
       points: ['A hotkey controls dictation anywhere.', 'This tour takes about a minute.'],
     },
     {
       id: 'dictation',
-      kicker: 'Dictation',
       page: 'home',
       target: '.readiness-panel',
       align: 'left',
@@ -327,7 +323,6 @@
     },
     {
       id: 'cleanup',
-      kicker: 'Optional',
       pane: 'cleanup',
       target: '#sec-cleanup .panel',
       align: 'right',
@@ -337,17 +332,15 @@
     },
     {
       id: 'meetings',
-      kicker: 'Meetings',
       page: 'meetings',
       target: '#meetingCard',
       align: 'center',
-      title: 'Mic and system audio',
+      title: 'Meetings - Mic and system audio',
       body: 'Capture your microphone and system audio, then transcribe locally.',
       points: ['Both channels are captured separately.', 'Detection can offer to start when a call begins, when available.'],
     },
     {
       id: 'history',
-      kicker: 'Privacy',
       page: 'history',
       target: '#page-history .split-layout',
       align: 'left',
@@ -357,7 +350,6 @@
     },
     {
       id: 'try',
-      kicker: 'Try it',
       page: 'home',
       title: 'The dictation bar',
       render: (body, ctx) => {

@@ -1128,16 +1128,6 @@ button.stop-btn:hover { filter: brightness(1.07); }
   color: var(--faint);
   letter-spacing: 0.04em;
 }
-.tour-kicker {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  color: var(--accent);
-  letter-spacing: 0.03em;
-}
-.tour-kicker:empty { display: none; }
 .tour-card h2 { font-size: 15px; font-weight: 640; margin-top: -2px; }
 .tour-body {
   display: flex;

@@ -232,7 +232,7 @@ func TestUIOverhaulStaticContracts(t *testing.T) {
 	for _, want := range []string{
 		`id="tourOverlay"`, `role="dialog"`, `aria-modal="true"`,
 		`aria-labelledby="tourTitle"`, `aria-live="polite"`, `id="tourReplay"`, `src="tour.js"`,
-		`id="tourProgressFill"`, `id="tourKicker"`,
+		`id="tourProgressFill"`,
 		`readiness-panel`, `id="sec-cleanup"`, `id="meetingCard"`, `id="page-history"`,
 	} {
 		if !strings.Contains(html, want) {
@@ -247,7 +247,7 @@ func TestUIOverhaulStaticContracts(t *testing.T) {
 	for _, want := range []string{
 		"const STEPS =", "tour-target", "prefers-reduced-motion", "event.key === 'Escape'",
 		"SaveOnboarding", "tour-bar-mock", "tour-bar-grip", "tour-bar-placeholder", "showSettingsPane", "tourProgressFill",
-		"tourKicker", "tour-points", "tour-inline-keys", "tour-step-next", "tour-step-back", "tour-open", "placeCard",
+		"tour-points", "tour-inline-keys", "tour-step-next", "tour-step-back", "tour-open", "placeCard",
 	} {
 		if !strings.Contains(tour, want) {
 			t.Fatalf("tour.js missing %q", want)
@@ -258,7 +258,7 @@ func TestUIOverhaulStaticContracts(t *testing.T) {
 	}
 	for _, want := range []string{
 		".tour-overlay", ".tour-card", ".tour-target", ".tour-bar-mock", "@media (max-width: 720px)",
-		".tour-progress-fill", ".tour-kicker", ".tour-points", ".tour-step-next", ".tour-step-back", "tour-drop", "transition: top 220ms ease, left 220ms ease",
+		".tour-progress-fill", ".tour-points", ".tour-step-next", ".tour-step-back", "tour-drop", "transition: top 220ms ease, left 220ms ease",
 	} {
 		if !strings.Contains(css, want) {
 			t.Fatalf("style.css missing tour style %q", want)
