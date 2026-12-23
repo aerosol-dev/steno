@@ -1270,7 +1270,55 @@ function fmtCalendarTime(iso) {
   return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
 }
 
+function hideCalendarPopover() {
+  const pop = $('calendarPopover');
+  if (!pop || pop.classList.contains('hidden')) return;
+  pop.classList.add('hidden');
+  pop.innerHTML = '';
+}
+
+function showCalendarEventPopover(ev, anchor) {
+  const pop = $('calendarPopover');
+  if (!pop || !anchor) return;
+  pop.innerHTML = '';
+  pop.appendChild(el('div', 'calendar-pop-title', ev.title || 'Event'));
+  const start = new Date(ev.start);
+  const day = start.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+  pop.appendChild(el('div', 'calendar-pop-when',
+    ev.allDay ? day + ', all day' : day + ', ' + fmtCalendarTime(ev.start) + ' - ' + fmtCalendarTime(ev.end)));
+  const meta = [ev.sourceLabel, ev.location].filter(Boolean).join(', ');
+  if (meta) pop.appendChild(el('div', 'calendar-pop-meta', meta));
+  if (ev.description) pop.appendChild(el('div', 'calendar-pop-desc', ev.description));
+  const actions = el('div', 'calendar-pop-actions');
+  if (ev.joinUrl) {
+    const join = el('button', 'ghost small', 'Join meeting');
+    join.type = 'button';
+    join.addEventListener('click', () => {
+      if (window.runtime && window.runtime.BrowserOpenURL) window.runtime.BrowserOpenURL(ev.joinUrl);
+    });
+    actions.appendChild(join);
+  }
+  const close = el('button', 'ghost small', 'Close');
+  close.type = 'button';
+  close.addEventListener('click', hideCalendarPopover);
+  actions.appendChild(close);
+  pop.appendChild(actions);
+
+  pop.classList.remove('hidden');
+  const r = anchor.getBoundingClientRect();
+  const pw = pop.offsetWidth;
+  const ph = pop.offsetHeight;
+  let x = r.left;
+  let y = r.bottom + 6;
+  if (x + pw > window.innerWidth - 12) x = window.innerWidth - pw - 12;
+  if (y + ph > window.innerHeight - 12) y = r.top - ph - 6;
+  pop.style.left = Math.max(12, x) + 'px';
+  pop.style.top = Math.max(12, y) + 'px';
+  pop.focus();
+}
+
 function renderCalendarGrid() {
+  hideCalendarPopover();
   const grid = $('calendarGrid');
   grid.innerHTML = '';
   $('calendarMonth').textContent = calendarMonth.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
@@ -1288,8 +1336,13 @@ function renderCalendarGrid() {
     cell.appendChild(el('span', 'calendar-day-num', String(day.getDate())));
     const dayEvents = eventsForDay(day);
     dayEvents.slice(0, 3).forEach((ev) => {
-      const chip = el('span', 'calendar-chip', ev.title || 'Event');
+      const chip = el('button', 'calendar-chip', ev.title || 'Event');
+      chip.type = 'button';
       chip.title = (ev.title || 'Event') + (ev.allDay ? ' (all day)' : ' ' + fmtCalendarTime(ev.start));
+      chip.addEventListener('click', (e) => {
+        e.stopPropagation();
+        showCalendarEventPopover(ev, chip);
+      });
       cell.appendChild(chip);
     });
     if (dayEvents.length > 3) cell.appendChild(el('span', 'calendar-more', '+' + (dayEvents.length - 3)));
@@ -1303,6 +1356,7 @@ function renderCalendarGrid() {
 }
 
 function renderCalendarDay() {
+  hideCalendarPopover();
   const dayEvents = eventsForDay(calendarSelected);
   $('calendarDayTitle').textContent = calendarSelected.toLocaleDateString(undefined, {
     weekday: 'long', month: 'long', day: 'numeric',
@@ -1324,10 +1378,12 @@ function renderCalendarDay() {
       link.rel = 'noreferrer';
       link.addEventListener('click', (e) => {
         e.preventDefault();
+        e.stopPropagation();
         if (window.runtime && window.runtime.BrowserOpenURL) window.runtime.BrowserOpenURL(ev.joinUrl);
       });
       main.appendChild(link);
     }
+    row.addEventListener('click', () => showCalendarEventPopover(ev, row));
     row.appendChild(main);
     list.appendChild(row);
   });
@@ -1388,11 +1444,28 @@ function renderCalendarSources() {
     row.appendChild(sw);
 
     const main = el('div', 'calendar-source-main');
+    const labelRow = el('div', 'calendar-source-label-row');
     const label = el('input', 'calendar-source-label');
     label.value = src.label || 'Calendar';
     label.setAttribute('aria-label', 'Calendar name');
     label.addEventListener('change', () => updateCalendarSource(src, { label: label.value }));
-    main.appendChild(label);
+    label.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        label.blur();
+      }
+    });
+    labelRow.appendChild(label);
+    const rename = el('button', 'calendar-source-edit', '✎');
+    rename.type = 'button';
+    rename.title = 'Rename calendar';
+    rename.setAttribute('aria-label', 'Rename calendar');
+    rename.addEventListener('click', () => {
+      label.focus();
+      label.select();
+    });
+    labelRow.appendChild(rename);
+    main.appendChild(labelRow);
     const st = src.status || {};
     let meta = src.kind === 'ics_url' ? 'ICS URL' : 'Local file';
     if (!src.hasLocation) meta += ', no saved location';
@@ -1466,6 +1539,17 @@ $('calendarKind').addEventListener('change', () => {
     ? '/home/you/calendar.ics'
     : 'https://example.com/calendar.ics';
 });
+document.addEventListener('mousedown', (e) => {
+  const pop = $('calendarPopover');
+  if (!pop || pop.classList.contains('hidden')) return;
+  if (pop.contains(e.target) || e.target.closest('.calendar-chip') || e.target.closest('.calendar-event')) return;
+  hideCalendarPopover();
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') hideCalendarPopover();
+});
+window.addEventListener('resize', hideCalendarPopover);
+$('main').addEventListener('scroll', hideCalendarPopover, true);
 
 // ---------------- settings: save handlers ----------------
 async function saveCleanup(clearKey) {
