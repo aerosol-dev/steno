@@ -53,7 +53,7 @@ Work tracking rules:
 | [docs/research/overlay-dictation-architecture.md](docs/research/overlay-dictation-architecture.md) | Survey of hyprwhspr / whisper-overlay / OpenHyprWhisper / SwayOSD: resident daemon + resident overlay, layer-shell overlays, delivery ladder, FIFO/socket IPC, hotkey patterns. Recommended architecture for steno. |
 | [docs/research/cf-ai-gateway-notes.md](docs/research/cf-ai-gateway-notes.md) | Cloudflare AI Gateway endpoints/auth/caching. When it wins (managed flow) vs direct provider (latency-sensitive dictation). Read before touching AI routing. |
 | [docs/ai-providers.md](docs/ai-providers.md) | Cleanup provider presets, Cloudflare model search and gateway header, provider matrix and native protocol gaps. |
-| [docs/dictionary.md](docs/dictionary.md) | Personal dictionary config, cleanup prompt terms, deterministic whole-word replacement, History raw vs cleaned behavior and remaining auto-suggest gap. |
+| [docs/dictionary.md](docs/dictionary.md) | Personal dictionary config, cleanup prompt terms, deterministic whole-word replacement, History raw vs cleaned behavior and the history-based suggestion scan. |
 | [docs/research/go-speech-standards-cheatsheet.md](docs/research/go-speech-standards-cheatsheet.md) | Layout/config/logging/cgo/testing conventions from peer Go speech projects. |
 | [docs/plan-hyprland-ipc.md](docs/plan-hyprland-ipc.md) | Ordered plan and status: Hyprland IPC client design (verified 0.57.2 socket protocol, package API, dialect handling, migration map), Phase 1 packaging prep and Flatpak implementation notes, Windows phases. |
 | [packaging/flatpak/README.md](packaging/flatpak/README.md) | Flatpak build, run and Hyprland setup steps for `dev.aerosol.Steno`. |
@@ -289,7 +289,9 @@ position settles.
   environment with Apply on Hyprland, language, catalog model picker with
   Auto default, per-model Download/Delete and installed state),
   Dictionary (add/edit/remove terms
-  and comma-separated misheard variants, saved via SaveDictionary),
+  and comma-separated misheard variants, saved via SaveDictionary, plus a
+  history scan that suggests entries from raw versus cleaned corrections
+  without saving them),
   History (save mode: Off, On this
   device, Cloud stub with pending local fallback), Advanced (engine command, whisper
   model path, debug, ASR mode disabled stub "Cloud (coming soon)",

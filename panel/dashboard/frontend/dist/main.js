@@ -66,6 +66,14 @@ if (themeMedia) {
 let view = null; // last LoadSettings() result
 let cleanupProviders = []; // configured LLM provider profiles
 let dictionaryEntries = [];
+let dictionarySuggestions = [];
+let dictionarySuggestionsLoaded = false;
+let dismissedSuggestions = new Set();
+try {
+  dismissedSuggestions = new Set(JSON.parse(localStorage.getItem('steno-dict-dismissed') || '[]'));
+} catch (e) {
+  dismissedSuggestions = new Set();
+}
 let editingDictionaryIndex = -1;
 let modelCatalog = [];
 let modelCatalogById = {};
@@ -101,6 +109,9 @@ function showSettingsPane(name) {
     b.classList.toggle('active', b.dataset.settingsPage === name);
   });
   $('settingsTitle').textContent = SETTINGS_PANE_TITLES[name];
+  if (name === 'dictionary' && !dictionarySuggestionsLoaded && typeof scanDictionarySuggestions === 'function') {
+    scanDictionarySuggestions();
+  }
 }
 
 function showPage(name) {
@@ -1018,6 +1029,16 @@ async function persistDictionary(next, okMsg) {
     }
     dictionaryEntries = (res && res.entries) || [];
     renderDictionary();
+    const known = new Set();
+    dictionaryEntries.forEach((entry) => {
+      known.add(String(entry.term || '').toLowerCase());
+      (entry.variants || []).forEach((v) => known.add(String(v).toLowerCase()));
+    });
+    dictionarySuggestions = dictionarySuggestions.filter((s) => {
+      if (known.has(String(s.term || '').toLowerCase())) return false;
+      return !(s.variants || []).some((v) => known.has(String(v).toLowerCase()));
+    });
+    renderDictionarySuggestions();
     setStatus($('dictionaryStatus'), okMsg, 'ok');
     return true;
   } catch (e) {
@@ -1062,6 +1083,81 @@ async function removeDictionaryEntry(i) {
 
 $('saveDictionaryEntry').addEventListener('click', saveDictionaryEntry);
 $('cancelDictionaryEdit').addEventListener('click', resetDictionaryForm);
+
+function suggestionKey(s) {
+  return (String(s.term || '') + '|' + (s.variants || []).join(',')).toLowerCase();
+}
+
+function renderDictionarySuggestions() {
+  const box = $('dictionarySuggestions');
+  if (!box) return;
+  box.innerHTML = '';
+  const visible = dictionarySuggestions.filter((s) => !dismissedSuggestions.has(suggestionKey(s)));
+  const empty = $('dictionarySuggestionsEmpty');
+  if (empty) empty.classList.toggle('hidden', !dictionarySuggestionsLoaded || visible.length > 0);
+  visible.forEach((s) => {
+    const row = el('div', 'suggest-row');
+    const main = el('div', 'suggest-main');
+    main.appendChild(el('strong', '', s.term || ''));
+    if (s.variants && s.variants.length) {
+      main.appendChild(el('span', 'suggest-variants', 'sounds like: ' + s.variants.join(', ')));
+    }
+    row.appendChild(main);
+    row.appendChild(el('span', 'suggest-count', String(s.count || 0)));
+    const add = el('button', 'ghost small', 'Add');
+    add.type = 'button';
+    add.addEventListener('click', () => addDictionarySuggestion(s));
+    const dismiss = el('button', 'ghost small', 'Dismiss');
+    dismiss.type = 'button';
+    dismiss.addEventListener('click', () => dismissDictionarySuggestion(s));
+    row.appendChild(add);
+    row.appendChild(dismiss);
+    box.appendChild(row);
+  });
+}
+
+async function scanDictionarySuggestions() {
+  const btn = $('scanDictionarySuggestions');
+  if (btn) btn.disabled = true;
+  setStatus($('dictionarySuggestionsStatus'), 'scanning...');
+  try {
+    const res = await window.go.main.App.SuggestDictionaryTerms(50);
+    if (res && res.error) {
+      setStatus($('dictionarySuggestionsStatus'), res.error, 'err');
+      return;
+    }
+    dictionarySuggestions = (res && res.suggestions) || [];
+    dictionarySuggestionsLoaded = true;
+    const scanned = (res && res.scanned) || 0;
+    setStatus($('dictionarySuggestionsStatus'), scanned ? 'Scanned ' + scanned + ' dictations' : 'No corrected dictations yet', 'ok');
+    renderDictionarySuggestions();
+  } catch (e) {
+    setStatus($('dictionarySuggestionsStatus'), 'scan failed: ' + e, 'err');
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function addDictionarySuggestion(s) {
+  const next = dictionaryEntries.map((e) => ({ term: e.term, variants: (e.variants || []).slice() }));
+  next.push({ term: s.term, variants: (s.variants || []).slice() });
+  if (await persistDictionary(next, 'added')) {
+    dictionarySuggestions = dictionarySuggestions.filter((x) => suggestionKey(x) !== suggestionKey(s));
+    renderDictionarySuggestions();
+  }
+}
+
+function dismissDictionarySuggestion(s) {
+  dismissedSuggestions.add(suggestionKey(s));
+  try {
+    localStorage.setItem('steno-dict-dismissed', JSON.stringify(Array.from(dismissedSuggestions)));
+  } catch (e) {
+    // Dismissal is a convenience, not required state.
+  }
+  renderDictionarySuggestions();
+}
+
+$('scanDictionarySuggestions').addEventListener('click', scanDictionarySuggestions);
 
 // ---------------- settings: save handlers ----------------
 async function saveCleanup(clearKey) {

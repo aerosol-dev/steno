@@ -1,13 +1,16 @@
 package main
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"steno/config"
 	"steno/dictionary"
+	"steno/store"
 )
 
 func TestSaveDictionaryNormalizesAndRejectsDuplicates(t *testing.T) {
@@ -41,7 +44,7 @@ func TestDictionaryUIStatic(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{`id="sec-dictionary"`, `id="dictionaryList"`, `id="dictTerm"`, `id="dictVariants"`, `id="saveDictionaryEntry"`, `id="dictionaryStatus"`} {
+	for _, want := range []string{`id="sec-dictionary"`, `id="dictionaryList"`, `id="dictTerm"`, `id="dictVariants"`, `id="saveDictionaryEntry"`, `id="dictionaryStatus"`, `id="dictionarySuggestions"`, `id="scanDictionarySuggestions"`, `id="dictionarySuggestionsStatus"`} {
 		if !strings.Contains(string(html), want) {
 			t.Fatalf("dictionary UI missing %q", want)
 		}
@@ -50,7 +53,7 @@ func TestDictionaryUIStatic(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"SaveDictionary", "renderDictionary", "editDictionaryEntry", "removeDictionaryEntry"} {
+	for _, want := range []string{"SaveDictionary", "renderDictionary", "editDictionaryEntry", "removeDictionaryEntry", "SuggestDictionaryTerms", "renderDictionarySuggestions", "scanDictionarySuggestions", "addDictionarySuggestion"} {
 		if !strings.Contains(string(js), want) {
 			t.Fatalf("dictionary script missing %q", want)
 		}
@@ -128,5 +131,46 @@ func TestLoadSettingsListsCatalog(t *testing.T) {
 	}
 	if !ids["parakeet-unified-en-0.6b"] || !ids["parakeet-tdt-0.6b-v3"] {
 		t.Fatalf("catalog ids = %+v", ids)
+	}
+}
+
+func TestSuggestDictionaryTermsFromHistory(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	a := &App{}
+	st, err := a.openStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	for i, pair := range []struct{ raw, cleaned string }{
+		{"i use staying out", "I use Steno"},
+		{"staying out is great", "Steno is great"},
+	} {
+		if _, err := st.SaveDictation(context.Background(), store.DictationInput{
+			StartedAt:  start.Add(time.Duration(i) * time.Minute),
+			DurationMS: 1000,
+			Text:       pair.cleaned,
+			RawText:    pair.raw,
+			Model:      "test",
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	res := a.SuggestDictionaryTerms(10)
+	if res.Error != "" {
+		t.Fatal(res.Error)
+	}
+	if res.Scanned != 2 || len(res.Suggestions) != 1 {
+		t.Fatalf("result = %+v", res)
+	}
+	if got := res.Suggestions[0]; got.Term != "Steno" || got.Count != 2 {
+		t.Fatalf("suggestion = %+v", got)
+	}
+	if saved := a.SaveDictionary(DictionaryInput{Entries: []dictionary.Entry{{Term: "Steno"}}}); saved.Error != "" {
+		t.Fatal(saved.Error)
+	}
+	if res := a.SuggestDictionaryTerms(10); len(res.Suggestions) != 0 {
+		t.Fatalf("known term suggested again: %+v", res.Suggestions)
 	}
 }

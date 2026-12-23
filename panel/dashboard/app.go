@@ -849,6 +849,50 @@ func (a *App) SaveDictionary(in DictionaryInput) DictionaryResult {
 	return DictionaryResult{Entries: append([]dictionary.Entry(nil), cfg.Dictionary...)}
 }
 
+// DictionarySuggestionsResult is the history scan for proposed entries.
+type DictionarySuggestionsResult struct {
+	Suggestions []dictionary.Suggestion `json:"suggestions"`
+	Scanned     int                     `json:"scanned"`
+	Error       string                  `json:"error,omitempty"`
+}
+
+// SuggestDictionaryTerms compares the raw and cleaned text of recent
+// dictations and proposes entries. It never writes the dictionary.
+func (a *App) SuggestDictionaryTerms(limit int) DictionarySuggestionsResult {
+	if limit <= 0 {
+		limit = 50
+	}
+	if limit > 200 {
+		limit = 200
+	}
+	st, err := a.openStore()
+	if err != nil {
+		return DictionarySuggestionsResult{Error: err.Error()}
+	}
+	items, err := st.ListDictations(context.Background(), "", limit)
+	if err != nil {
+		return DictionarySuggestionsResult{Error: err.Error()}
+	}
+	cfg, err := config.Load("")
+	if err != nil {
+		return DictionarySuggestionsResult{Error: err.Error()}
+	}
+	pairs := make([]dictionary.Pair, 0, len(items))
+	for _, item := range items {
+		if strings.TrimSpace(item.RawText) == "" || strings.TrimSpace(item.Text) == "" {
+			continue
+		}
+		if item.RawText == item.Text {
+			continue
+		}
+		pairs = append(pairs, dictionary.Pair{Raw: item.RawText, Cleaned: item.Text})
+	}
+	return DictionarySuggestionsResult{
+		Suggestions: dictionary.Suggest(pairs, cfg.Dictionary),
+		Scanned:     len(pairs),
+	}
+}
+
 // DictationInput is the dictation card save payload (hotkey is applied
 // separately via ApplyHotkey).
 type DictationInput struct {

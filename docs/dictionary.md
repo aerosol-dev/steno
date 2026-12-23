@@ -32,7 +32,15 @@ mishearings.
   limited to the cleanup layer and any engine that exposes a text prompt
   (whisper.cpp). A future ASR hotword path can reuse the same entries.
 
-## Not yet implemented
+## Suggestions
 
-- Automatic suggestion of entries from user corrections without silently
-  saving them.
+- Settings > Dictionary scans recent dictations for places where AI cleanup
+  changed a word or short phrase, and proposes them as entries.
+- A suggestion groups one term with the misheard variants that produced it
+  and shows how often it appeared.
+- Existing terms and variants are excluded, and ordinary grammar or filler
+  changes are filtered out.
+- Nothing is saved until Add is pressed. Dismiss hides a suggestion in this
+  install.
+- Only dictations that stored both raw and cleaned text can produce
+  suggestions.
