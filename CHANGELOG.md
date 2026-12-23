@@ -9,7 +9,7 @@ Versioning uses `0.MINOR.PATCH-beta.N`. Feature milestones bump `MINOR`, bug fix
 - Added a six-step first-run walkthrough covering dictation, AI cleanup, meetings and history, with an accent ring on the relevant element, a small dictation bar preview, an accent progress line and direction-aware motion.
 - Back and Next both work. Escape saves the step and resumes there next launch, Skip stops auto-opening, and the `?` button in the sidebar footer replays it at any time.
 - Walkthrough state is stored in `onboarding.json` under the app data folder.
-- Added `ui.theme` with System, Dark and Light, defaulting to System. The dashboard applies it live and the Appearance control lives in Settings > Advanced.
+- Added `ui.theme` with System, Dark and Light, defaulting to System. The dashboard applies it live and the Appearance control sits in the top right.
 - Removed the walkthrough eyebrow labels, renamed the meetings step to `Meetings - Mic and system audio`, and rebuilt the dictation bar preview to match the real bar.
 
 ## v0.9.2-beta.1 - Cleanup failure handling and bar drag fixes (2026-12-22)

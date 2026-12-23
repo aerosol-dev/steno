@@ -19,10 +19,21 @@ function resolvedTheme() {
   return themeMedia && themeMedia.matches ? 'light' : 'dark';
 }
 
+const appearanceButtons = Array.from(document.querySelectorAll('.appearance-btn'));
+
+function renderAppearance() {
+  appearanceButtons.forEach((btn) => {
+    const active = btn.dataset.themeValue === themeSetting;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', String(active));
+  });
+}
+
 function applyTheme() {
   const theme = resolvedTheme();
   document.documentElement.dataset.theme = theme;
   document.documentElement.style.colorScheme = theme;
+  renderAppearance();
   try {
     localStorage.setItem('steno-theme', theme);
   } catch (e) {
@@ -528,7 +539,6 @@ const asrModeSelectRoot = $('asrModeSelect');
 const asrModeSelect = makeSelect(asrModeSelectRoot, (v) => {
   if (v !== 'local') asrModeSelect.setValue('local');
 });
-const themeSelect = makeSelect($('themeSelect'), (v) => saveTheme(v));
 
 // Cleanup model combobox: editable input + suggestions from the endpoint.
 let comboModels = [];
@@ -929,11 +939,6 @@ async function loadSettings() {
     $('asrDictation').textContent = v.advanced.asrDictation || '';
     $('asrMeetings').textContent = v.advanced.asrMeetings || '';
     themeSetting = v.theme || 'system';
-    themeSelect.setOptions([
-      { value: 'system', label: 'System' },
-      { value: 'dark', label: 'Dark' },
-      { value: 'light', label: 'Light' },
-    ], themeSetting);
     applyTheme();
 
     // bar visibility
@@ -1353,11 +1358,15 @@ async function saveTheme(value) {
   applyTheme();
   try {
     const err = await window.go.main.App.SaveAppearance(themeSetting);
-    setStatus($('advancedStatus'), err || 'saved', err ? 'err' : 'ok');
+    setStatus($('appearanceStatus'), err || '', err ? 'err' : '');
   } catch (e) {
-    setStatus($('advancedStatus'), 'save failed: ' + e, 'err');
+    setStatus($('appearanceStatus'), 'save failed', 'err');
   }
 }
+
+appearanceButtons.forEach((btn) => {
+  btn.addEventListener('click', () => saveTheme(btn.dataset.themeValue));
+});
 
 async function saveAdvanced() {
   setStatus($('advancedStatus'), 'saving...');

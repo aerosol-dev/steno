@@ -19,6 +19,17 @@
 <body>
   <aside class="sidebar">
     <div class="brand">
+      <svg class="brand-mark" viewBox="0 0 64 64" aria-hidden="true">
+        <rect x="2" y="10" width="60" height="44" rx="11" fill="var(--logo-bg)"/>
+        <rect x="2" y="10" width="60" height="44" rx="11" fill="none" stroke="var(--logo-line)" stroke-width="2"/>
+        <g fill="var(--logo-bars)">
+          <rect x="15" y="27" width="4" height="10" rx="2"/>
+          <rect x="22" y="21" width="4" height="22" rx="2"/>
+          <rect x="29" y="17" width="4" height="30" rx="2"/>
+          <rect x="36" y="23" width="4" height="18" rx="2"/>
+          <rect x="43" y="28" width="4" height="8" rx="2"/>
+        </g>
+      </svg>
       <span class="brand-name">steno</span>
     </div>
 
@@ -61,6 +72,20 @@
   </aside>
 
   <main id="main">
+    <div class="topbar">
+      <span id="appearanceStatus" class="appearance-status" role="status" aria-live="polite"></span>
+      <div class="appearance" id="appearance" role="group" aria-label="Appearance">
+        <button type="button" class="appearance-btn" data-theme-value="system" aria-label="Follow system appearance" title="System">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="3" width="12" height="8" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M6 13.5h4M8 11v2.5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+        </button>
+        <button type="button" class="appearance-btn" data-theme-value="dark" aria-label="Dark appearance" title="Dark">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13.2 9.6A5.6 5.6 0 0 1 6.4 2.8a5.6 5.6 0 1 0 6.8 6.8z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>
+        </button>
+        <button type="button" class="appearance-btn" data-theme-value="light" aria-label="Light appearance" title="Light">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="3" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M8 1.5V3M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1 1M11.6 11.6l1 1M12.6 3.4l-1 1M4.4 11.6l-1 1" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+    </div>
     <div id="meetingPrompt" class="card meeting-prompt hidden" role="alert">
       <div class="row meeting-prompt-head">
         <strong id="meetingPromptHeading">Meeting detected</strong>
@@ -609,21 +634,6 @@
                   <svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
                 </button>
                 <ul class="listbox" id="asrModeList" role="listbox" hidden></ul>
-              </div>
-            </div>
-          </div>
-          <div class="setting-row">
-            <div class="setting-copy">
-              <label for="themeTrigger">Appearance</label>
-              <p class="hint">System follows the desktop. Dark and Light apply to every steno window.</p>
-            </div>
-            <div class="setting-control">
-              <div class="select" id="themeSelect">
-                <button type="button" class="select-trigger" id="themeTrigger" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="themeList">
-                  <span class="select-value" id="themeValue">System</span>
-                  <svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                </button>
-                <ul class="listbox" id="themeList" role="listbox" hidden></ul>
               </div>
             </div>
           </div>

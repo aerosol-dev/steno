@@ -94,8 +94,8 @@ and tertiary cyan are not part of steno's identity and should not be added.
   `system`.
 - Config is the shared source because the dashboard, meeting bar, Linux GTK
   bar and Windows bar run as separate processes.
-- Settings > Advanced gets an `Appearance` row with a three-way select.
-  The sidebar footer stays uncluttered.
+- The dashboard top right gets a compact three-button `Appearance` control
+  with system, dark and light icons.
 - `System` resolves from the desktop:
   - Dashboard: `matchMedia('(prefers-color-scheme: light)')`, with a live
     listener for OS changes.
@@ -146,7 +146,7 @@ accent, not translucent panels.
 
 ### Phase 2: setting and system resolution
 
-- Add `ui.theme`, the Advanced control and the system resolver.
+- Add `ui.theme`, the top-right appearance control and the system resolver.
 - Apply the theme before paint and react to OS changes.
 - Acceptance: System follows a live desktop change, Dark and Light override
   it, and the choice survives a restart.

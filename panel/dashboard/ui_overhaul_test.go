@@ -145,7 +145,7 @@ func TestUIOverhaulStaticContracts(t *testing.T) {
 			t.Fatalf("index.html missing %q", want)
 		}
 	}
-	for _, gone := range []string{`data-page="agents"`, `Coming soon`, `grid-soon`} {
+	for _, gone := range []string{`data-page="agents"`, `Coming soon`, `grid-soon`, `themeSelect`} {
 		if strings.Contains(html, gone) {
 			t.Fatalf("index.html still has placeholder %q", gone)
 		}
@@ -158,6 +158,7 @@ func TestUIOverhaulStaticContracts(t *testing.T) {
 	for _, want := range []string{
 		"showSettingsPane", "refreshHome", "SetCleanupOptions", "SetCleanupProvider", "SetKeepBarVisibleWhenIdle",
 		"queueDictationSave", "saveMeetings", "saveAdvanced", "saveDanger", "historyDetailEmpty", "meetingDetailEmpty",
+		"appearanceButtons", "SaveAppearance",
 	} {
 		if !strings.Contains(js, want) {
 			t.Fatalf("main.js missing %q", want)
@@ -173,7 +174,7 @@ func TestUIOverhaulStaticContracts(t *testing.T) {
 	css := string(cssBytes)
 	for _, want := range []string{
 		":focus-visible", "prefers-reduced-motion", "--font-mono", "tabular-nums", "--r-md", "--accent",
-		".split-detail .page-actions, .split-detail .detail-actions", "margin-left: auto",
+		".split-detail .page-actions, .split-detail .detail-actions", "margin-left: auto", "--logo-bg", ".brand-mark", ".appearance-btn",
 	} {
 		if !strings.Contains(css, want) {
 			t.Fatalf("style.css missing %q", want)
@@ -232,7 +233,8 @@ func TestUIOverhaulStaticContracts(t *testing.T) {
 	for _, want := range []string{
 		`id="tourOverlay"`, `role="dialog"`, `aria-modal="true"`,
 		`aria-labelledby="tourTitle"`, `aria-live="polite"`, `id="tourReplay"`, `src="tour.js"`,
-		`id="tourProgressFill"`,
+		`id="tourProgressFill"`, `class="brand-mark"`, `id="appearance"`,
+		`data-theme-value="system"`, `data-theme-value="dark"`, `data-theme-value="light"`,
 		`readiness-panel`, `id="sec-cleanup"`, `id="meetingCard"`, `id="page-history"`,
 	} {
 		if !strings.Contains(html, want) {
