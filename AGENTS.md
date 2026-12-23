@@ -59,6 +59,7 @@ Work tracking rules:
 | [packaging/flatpak/README.md](packaging/flatpak/README.md) | Flatpak build, run and Hyprland setup steps for `dev.aerosol.Steno`. |
 | [docs/meetings.md](docs/meetings.md) | Phase 2 meetings: local-first SQLite store schema, dual capture + system audio selection, final-pass chunked Parakeet ASR, auto-school auth/Ingest v2 seam (later), next steps. |
 | [docs/plan-onboarding.md](docs/plan-onboarding.md) | First-run walkthrough scope: six step card tour, target ring, replay from the sidebar `?`, state file and acceptance phases. |
+| [docs/plan-theme.md](docs/plan-theme.md) | System default and light mode scope: token roles, auto-school-inspired light palette, theme setting, affected windows and acceptance phases. |
 | [docs/history.md](docs/history.md) | Dictation History: save timing, raw versus cleaned text, off/local/cloud modes with pending fallback, store schema/queries, History UI, dashboard bindings and tests. |
 | [docs/research/flatpak-packaging.md](docs/research/flatpak-packaging.md) | Flatpak packaging research: what to bundle (engines, wl-clipboard, libsecret, model), sandbox facts (`/dev/uinput`, `xdg-run/hypr`, network, autostart), proposed manifest/finish-args, three integration decisions. |
 | [docs/research/windows-port.md](docs/research/windows-port.md) | Windows port research: current stub audit, Win32 facades (WASAPI, RegisterHotKey, clipboard/SendInput, Credential Manager, Run key, named pipe), engine DLL builds, Wails packaging and phasing. |
