@@ -711,77 +711,63 @@
 
     <!-- ============ CALENDAR ============ -->
     <section class="page" id="page-calendar">
-      <header class="page-head row head">
-        <div>
-          <h1>Calendar</h1>
-          <p>Upcoming meetings from your calendars. Read and saved locally.</p>
-        </div>
-        <div class="row page-actions">
-          <button id="calendarRefresh" class="ghost" type="button">Refresh</button>
-        </div>
+      <header class="page-head">
+        <h1>Calendar</h1>
+        <p>Upcoming meetings from your calendars. Read and saved locally.</p>
       </header>
       <span id="calendarStatus" class="status"></span>
 
-      <div class="calendar-layout">
-        <div class="panel calendar-panel">
-          <div class="calendar-toolbar">
-            <button id="calendarPrev" class="ghost small" type="button" aria-label="Previous month">‹</button>
-            <h2 id="calendarMonth"></h2>
-            <button id="calendarNext" class="ghost small" type="button" aria-label="Next month">›</button>
-            <span class="spacer"></span>
-            <button id="calendarToday" class="ghost small" type="button">Today</button>
-          </div>
-          <div class="calendar-weekdays" aria-hidden="true">
-            <span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span>
-          </div>
-          <div id="calendarGrid" class="calendar-grid" role="grid" aria-label="Month"></div>
+      <div class="panel calendar-panel">
+        <div class="calendar-toolbar">
+          <button id="calendarPrev" class="ghost small" type="button" aria-label="Previous month">‹</button>
+          <h2 id="calendarMonth"></h2>
+          <button id="calendarNext" class="ghost small" type="button" aria-label="Next month">›</button>
+          <span class="spacer"></span>
+          <button id="calendarRefresh" class="ghost small" type="button">Refresh</button>
+          <button id="calendarToday" class="ghost small" type="button">Today</button>
         </div>
+        <div class="calendar-weekdays" aria-hidden="true">
+          <span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span>
+        </div>
+        <div id="calendarGrid" class="calendar-grid" role="grid" aria-label="Month"></div>
+      </div>
 
-        <div class="calendar-side">
-          <div class="panel">
-            <div class="panel-head">
-              <div>
-                <h2 id="calendarDayTitle">Today</h2>
-                <p class="hint" id="calendarDayMeta"></p>
-              </div>
-            </div>
-            <div id="calendarDayList" class="calendar-event-list"></div>
-            <p id="calendarDayEmpty" class="hint">No events.</p>
+      <div class="panel">
+        <div class="panel-head">
+          <div>
+            <h2>Calendars</h2>
+            <p class="hint">ICS subscriptions or local files. URLs are stored in the system keyring.</p>
           </div>
+          <div class="row calendar-source-actions">
+            <button id="calendarAddToggle" class="ghost small" type="button">Add calendar</button>
+            <button id="calendarEditToggle" class="ghost small" type="button">Edit calendars</button>
+          </div>
+        </div>
+        <div id="calendarSourceList" class="calendar-source-list"></div>
+        <p id="calendarSourceEmpty" class="hint">No calendars yet.</p>
+        <span id="calendarSourceStatus" class="status"></span>
 
-          <div class="panel">
-            <div class="panel-head">
-              <div>
-                <h2>Calendars</h2>
-                <p class="hint">ICS subscriptions or local files. URLs are stored in the system keyring.</p>
-              </div>
+        <div id="calendarAddForm" class="calendar-add hidden">
+          <div class="setting-row">
+            <div class="setting-copy"><label for="calendarLabel">Name</label></div>
+            <div class="setting-control"><input id="calendarLabel" placeholder="e.g. Work" spellcheck="false" autocomplete="off"></div>
+          </div>
+          <div class="setting-row">
+            <div class="setting-copy"><label for="calendarKind">Type</label></div>
+            <div class="setting-control">
+              <select id="calendarKind">
+                <option value="ics_url">ICS URL</option>
+                <option value="ics_file">Local file</option>
+              </select>
             </div>
-            <div id="calendarSourceList" class="calendar-source-list"></div>
-            <p id="calendarSourceEmpty" class="hint">No calendars yet.</p>
-
-            <div class="calendar-add">
-              <div class="setting-row">
-                <div class="setting-copy"><label for="calendarLabel">Name</label></div>
-                <div class="setting-control"><input id="calendarLabel" placeholder="e.g. Work" spellcheck="false" autocomplete="off"></div>
-              </div>
-              <div class="setting-row">
-                <div class="setting-copy"><label for="calendarKind">Type</label></div>
-                <div class="setting-control">
-                  <select id="calendarKind">
-                    <option value="ics_url">ICS URL</option>
-                    <option value="ics_file">Local file</option>
-                  </select>
-                </div>
-              </div>
-              <div class="setting-row">
-                <div class="setting-copy"><label for="calendarLocation">Location</label></div>
-                <div class="setting-control"><input id="calendarLocation" placeholder="https://example.com/calendar.ics" spellcheck="false" autocomplete="off"></div>
-              </div>
-              <div class="panel-actions">
-                <button id="addCalendarSource" class="primary" type="button">Add calendar</button>
-                <span id="calendarSourceStatus" class="status"></span>
-              </div>
-            </div>
+          </div>
+          <div class="setting-row">
+            <div class="setting-copy"><label for="calendarLocation">Location</label></div>
+            <div class="setting-control"><input id="calendarLocation" placeholder="https://example.com/calendar.ics" spellcheck="false" autocomplete="off"></div>
+          </div>
+          <div class="panel-actions">
+            <button id="addCalendarSource" class="primary" type="button">Add calendar</button>
+            <button id="cancelCalendarSource" class="ghost" type="button">Cancel</button>
           </div>
         </div>
       </div>
