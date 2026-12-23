@@ -541,7 +541,7 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   private session bus, actions `start`/`dismiss`, NotificationClosed
   reason 2 calls OnDismiss; other OS returns `ErrUnsupported`. Gated tests
   via `dbus-run-session -- env STENO_NOTIFY_TEST=1 go test ./notify`.
-- `meetbar/` - compact meeting bar socket and state tracker: `State`,
+- `meetbar/` - compact meeting bar socket and state tracker, with a themed Wails frontend that reads `ui.theme`: `State`,
   `Tracker` (`Start`, `SetMuted`, `SetLevel`, `Stage`, `Complete`),
   `Listen`/`Call`, commands `status`, `set-mic-muted`, `stop`,
   `show-dashboard`; pure state/socket tests.

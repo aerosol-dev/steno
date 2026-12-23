@@ -3,6 +3,9 @@ package main
 import (
 	"context"
 
+	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
+
+	"steno/config"
 	"steno/meetbar"
 )
 
@@ -21,6 +24,29 @@ func (a *App) Startup(ctx context.Context) {
 
 func (a *App) Shutdown(context.Context) {
 	// Closing the bar never stops capture. The dashboard owns the meeting.
+}
+
+// Theme returns the saved appearance setting so the bar can resolve system,
+// dark or light in its own frontend.
+func (a *App) Theme() string {
+	cfg, err := config.Load("")
+	if err != nil || cfg.UI.Theme == "" {
+		return config.ThemeSystem
+	}
+	return cfg.UI.Theme
+}
+
+// SetWindowBackground matches the native window behind the rounded card to
+// the resolved theme. The frontend calls it after resolving system.
+func (a *App) SetWindowBackground(light bool) {
+	if a.ctx == nil {
+		return
+	}
+	if light {
+		wailsruntime.WindowSetBackgroundColour(a.ctx, 250, 249, 245, 255)
+	} else {
+		wailsruntime.WindowSetBackgroundColour(a.ctx, 13, 15, 19, 255)
+	}
 }
 
 // State returns the current dashboard meeting bar snapshot. Errors are

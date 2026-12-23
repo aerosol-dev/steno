@@ -14,8 +14,39 @@ let polling = false;
 let closing = false;
 let errorCount = 0;
 
+const themeMedia = window.matchMedia ? window.matchMedia('(prefers-color-scheme: light)') : null;
+let themeSetting = 'system';
+
 function api() {
   return window.go.main.App;
+}
+
+function applyTheme() {
+  const light = themeSetting === 'light' || (themeSetting === 'system' && themeMedia && themeMedia.matches);
+  document.documentElement.dataset.theme = light ? 'light' : 'dark';
+  try {
+    const app = api();
+    if (app && app.SetWindowBackground) Promise.resolve(app.SetWindowBackground(light)).catch(() => {});
+  } catch (e) {
+    // The window background is cosmetic.
+  }
+}
+
+async function loadTheme() {
+  try {
+    themeSetting = (await api().Theme()) || 'system';
+  } catch (e) {
+    themeSetting = 'system';
+  }
+  applyTheme();
+}
+
+if (themeMedia) {
+  const onScheme = () => {
+    if (themeSetting === 'system') applyTheme();
+  };
+  if (themeMedia.addEventListener) themeMedia.addEventListener('change', onScheme);
+  else if (themeMedia.addListener) themeMedia.addListener(onScheme);
 }
 
 function fmtElapsed(ms) {
@@ -137,4 +168,5 @@ setInterval(() => {
   if (current.active) updateTimer(current);
 }, 200);
 setInterval(poll, 150);
+loadTheme();
 poll();

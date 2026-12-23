@@ -10,7 +10,7 @@ Versioning uses `0.MINOR.PATCH-beta.N`. Feature milestones bump `MINOR`, bug fix
 - Back and Next both work. Escape saves the step and resumes there next launch, Skip stops auto-opening, and the `?` button in the sidebar footer replays it at any time.
 - Walkthrough state is stored in `onboarding.json` under the app data folder.
 - Added `ui.theme` with System, Dark and Light, defaulting to System. The dashboard applies it live and the Appearance control sits in the top right.
-- Added a light palette for the dashboard and both dictation bars. Theme changes are pushed to the resident bar without a restart.
+- Added a light palette for the dashboard, the compact meeting bar and both dictation bars. Theme changes are pushed to the resident dictation bar without a restart.
 - Added the steno mark beside the sidebar wordmark, with light and dark variants.
 - The walkthrough now offers a model download with a recommended model when dictation has none installed.
 - Removed the walkthrough eyebrow labels, renamed the meetings step to `Meetings - Mic and system audio`, and rebuilt the dictation bar preview to match the real bar.

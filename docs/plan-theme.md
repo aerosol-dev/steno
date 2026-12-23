@@ -1,9 +1,9 @@
 # Plan: system default and light mode
 
-Status: scoping done. Phase 1 and Phase 2 are implemented for the dashboard
-(`ui.theme`, system resolution, the light token block and the top-right
-control). The Linux and Windows dictation bars also read the theme and accept
-live changes. The compact meeting bar still needs its pass.
+Status: implemented across the dashboard, walkthrough, compact meeting bar,
+Linux GTK dictation bar and Windows dictation bar. `ui.theme` defaults to
+system. The dictation bars also accept live theme changes over the control
+socket.
 
 ## Goal
 
