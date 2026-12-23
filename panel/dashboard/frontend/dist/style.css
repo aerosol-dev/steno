@@ -299,12 +299,15 @@ nav { display: flex; flex-direction: column; gap: 2px; flex: 1; }
   align-items: center;
   gap: 7px;
 }
-.side-foot #configPath {
+.side-link {
   flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+  color: var(--faint);
+  text-decoration: none;
 }
+.side-link:hover { color: var(--text); text-decoration: underline; text-underline-offset: 2px; }
 .side-help {
   flex: none;
   width: 18px;

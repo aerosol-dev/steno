@@ -837,7 +837,6 @@ async function loadSettings() {
   try {
     const v = await window.go.main.App.LoadSettings();
     view = v;
-    $('configPath').textContent = v.configPath || '';
     if (v.error) {
       setStatus($('cleanupStatus'), 'config: ' + v.error, 'err');
     }
@@ -2525,6 +2524,12 @@ if (window.Tour) {
     }),
   });
   $('tourReplay').addEventListener('click', () => window.Tour.start({ replay: true }));
+$('docsLink').addEventListener('click', (e) => {
+  e.preventDefault();
+  if (window.runtime && window.runtime.BrowserOpenURL) {
+    window.runtime.BrowserOpenURL(e.currentTarget.href);
+  }
+});
 }
 
 async function boot() {

@@ -145,7 +145,7 @@ func TestUIOverhaulStaticContracts(t *testing.T) {
 			t.Fatalf("index.html missing %q", want)
 		}
 	}
-	for _, gone := range []string{`data-page="agents"`, `Coming soon`, `grid-soon`, `themeSelect`} {
+	for _, gone := range []string{`data-page="agents"`, `Coming soon`, `grid-soon`, `themeSelect`, `id="configPath"`} {
 		if strings.Contains(html, gone) {
 			t.Fatalf("index.html still has placeholder %q", gone)
 		}
@@ -231,7 +231,7 @@ func TestUIOverhaulStaticContracts(t *testing.T) {
 	for _, want := range []string{
 		`id="tourOverlay"`, `role="dialog"`, `aria-modal="true"`,
 		`aria-labelledby="tourTitle"`, `aria-live="polite"`, `id="tourReplay"`, `src="tour.js"`,
-		`id="tourProgressFill"`, `class="brand-mark"`, `id="appearance"`,
+		`id="tourProgressFill"`, `class="brand-mark"`, `id="appearance"`, `id="docsLink"`,
 		`data-theme-value="system"`, `data-theme-value="dark"`, `data-theme-value="light"`,
 		`readiness-panel`, `id="sec-cleanup"`, `id="meetingCard"`, `id="page-history"`,
 	} {
