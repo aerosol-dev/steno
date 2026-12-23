@@ -10,6 +10,38 @@
 
 const $ = (id) => document.getElementById(id);
 
+// ---------------- appearance ----------------
+const themeMedia = window.matchMedia ? window.matchMedia('(prefers-color-scheme: light)') : null;
+let themeSetting = 'system';
+
+function resolvedTheme() {
+  if (themeSetting === 'dark' || themeSetting === 'light') return themeSetting;
+  return themeMedia && themeMedia.matches ? 'light' : 'dark';
+}
+
+function applyTheme() {
+  const theme = resolvedTheme();
+  document.documentElement.dataset.theme = theme;
+  document.documentElement.style.colorScheme = theme;
+  try {
+    localStorage.setItem('steno-theme', theme);
+  } catch (e) {
+    // Cache is best effort, the config remains the source of truth.
+  }
+  if (window.runtime && window.runtime.WindowSetBackgroundColour) {
+    if (theme === 'light') window.runtime.WindowSetBackgroundColour(250, 249, 245, 255);
+    else window.runtime.WindowSetBackgroundColour(13, 15, 19, 255);
+  }
+}
+
+if (themeMedia) {
+  const onSchemeChange = () => {
+    if (themeSetting === 'system') applyTheme();
+  };
+  if (themeMedia.addEventListener) themeMedia.addEventListener('change', onSchemeChange);
+  else if (themeMedia.addListener) themeMedia.addListener(onSchemeChange);
+}
+
 let view = null; // last LoadSettings() result
 let cleanupProviders = []; // configured LLM provider profiles
 let dictionaryEntries = [];
@@ -496,6 +528,7 @@ const asrModeSelectRoot = $('asrModeSelect');
 const asrModeSelect = makeSelect(asrModeSelectRoot, (v) => {
   if (v !== 'local') asrModeSelect.setValue('local');
 });
+const themeSelect = makeSelect($('themeSelect'), (v) => saveTheme(v));
 
 // Cleanup model combobox: editable input + suggestions from the endpoint.
 let comboModels = [];
@@ -895,6 +928,13 @@ async function loadSettings() {
     ], v.advanced.asrMode === 'cloud' ? 'cloud' : 'local');
     $('asrDictation').textContent = v.advanced.asrDictation || '';
     $('asrMeetings').textContent = v.advanced.asrMeetings || '';
+    themeSetting = v.theme || 'system';
+    themeSelect.setOptions([
+      { value: 'system', label: 'System' },
+      { value: 'dark', label: 'Dark' },
+      { value: 'light', label: 'Light' },
+    ], themeSetting);
+    applyTheme();
 
     // bar visibility
     $('barKeepVisibleWhenIdle').checked = !!v.dictation.keepBarVisibleWhenIdle;
@@ -1306,6 +1346,17 @@ function queueAdvancedSave() {
   if (!view) return;
   if (advancedSaveTimer) clearTimeout(advancedSaveTimer);
   advancedSaveTimer = setTimeout(saveAdvanced, 220);
+}
+
+async function saveTheme(value) {
+  themeSetting = value || 'system';
+  applyTheme();
+  try {
+    const err = await window.go.main.App.SaveAppearance(themeSetting);
+    setStatus($('advancedStatus'), err || 'saved', err ? 'err' : 'ok');
+  } catch (e) {
+    setStatus($('advancedStatus'), 'save failed: ' + e, 'err');
+  }
 }
 
 async function saveAdvanced() {

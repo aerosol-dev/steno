@@ -638,7 +638,7 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   normal `StartMeeting` and shows the compact bar if the dashboard is
   hidden. Hidden dashboard sends a `steno/notify` notification with Start
   meeting/Dismiss actions; `dashboardHidden` tracks tray hiding, restore
-  closes the notification and re-emits the prompt. `SaveAdvanced`, `SaveDanger`, `ApplyHotkey`
+  closes the notification and re-emits the prompt. `SaveAdvanced`, `SaveDanger`, `SaveAppearance`, `ApplyHotkey`
   (saves config, rebinds runtime backend and returns
   `HotkeyApplyResult{error, backend, detail}`), `DownloadModel` /
   `DeleteModel`, `FetchModels` (llm.ListModels with current form key),

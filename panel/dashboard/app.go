@@ -446,6 +446,7 @@ type SettingsView struct {
 	Meetings   MeetingsView       `json:"meetings"`
 	Advanced   AdvancedView       `json:"advanced"`
 	Danger     DangerView         `json:"danger"`
+	Theme      string             `json:"theme"`
 	Env        platform.Info      `json:"env"`
 	Error      string             `json:"error,omitempty"`
 }
@@ -598,6 +599,7 @@ func (a *App) LoadSettings() SettingsView {
 	v.Danger.DefaultGraceMS = def.Delivery.GraceMS
 	v.Danger.DefaultVadSensitivity = def.Asr.VadSensitivity
 	v.Danger.DefaultLivePreviewMS = def.Meetings.LivePreviewMS
+	v.Theme = cfg.UI.Theme
 	return v
 }
 
@@ -1012,6 +1014,19 @@ type DangerInput struct {
 
 // SaveDanger persists grace and VAD sensitivity. Values are re-read by
 // the resident per delivery / per session, no restart needed.
+// SaveAppearance stores the theme shared by the dashboard and both bars.
+func (a *App) SaveAppearance(theme string) string {
+	cfg, err := config.Load("")
+	if err != nil {
+		return err.Error()
+	}
+	cfg.UI.Theme = strings.TrimSpace(theme)
+	if err := config.Save("", cfg); err != nil {
+		return err.Error()
+	}
+	return ""
+}
+
 func (a *App) SaveDanger(in DangerInput) string {
 	cfg, err := config.Load("")
 	if err != nil {

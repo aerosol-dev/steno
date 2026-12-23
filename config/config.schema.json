@@ -47,7 +47,8 @@
     "asr": { "$ref": "#/$defs/AsrConfig" },
     "meetings": { "$ref": "#/$defs/MeetingsConfig" },
     "history": { "$ref": "#/$defs/HistoryConfig" },
-    "delivery": { "$ref": "#/$defs/DeliveryConfig" }
+    "delivery": { "$ref": "#/$defs/DeliveryConfig" },
+    "ui": { "$ref": "#/$defs/UIConfig" }
   },
   "$defs": {
     "DictionaryEntry": {
@@ -138,6 +139,18 @@
       "additionalProperties": false,
       "properties": {
         "mode": { "type": "string", "enum": ["off", "local", "cloud"], "default": "local" }
+      }
+    },
+    "UIConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "theme": {
+          "type": "string",
+          "enum": ["system", "dark", "light"],
+          "default": "system",
+          "description": "Appearance for every steno window. system follows the desktop."
+        }
       }
     },
     "DeliveryConfig": {

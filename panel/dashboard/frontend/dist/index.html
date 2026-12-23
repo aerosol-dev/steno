@@ -3,6 +3,17 @@
 <head>
   <meta charset="UTF-8">
   <title>steno</title>
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('steno-theme');
+        var light = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches;
+        var theme = saved === 'light' || saved === 'dark' ? saved : (light ? 'light' : 'dark');
+        document.documentElement.dataset.theme = theme;
+        document.documentElement.style.colorScheme = theme;
+      } catch (e) {}
+    })();
+  </script>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -598,6 +609,21 @@
                   <svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
                 </button>
                 <ul class="listbox" id="asrModeList" role="listbox" hidden></ul>
+              </div>
+            </div>
+          </div>
+          <div class="setting-row">
+            <div class="setting-copy">
+              <label for="themeTrigger">Appearance</label>
+              <p class="hint">System follows the desktop. Dark and Light apply to every steno window.</p>
+            </div>
+            <div class="setting-control">
+              <div class="select" id="themeSelect">
+                <button type="button" class="select-trigger" id="themeTrigger" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="themeList">
+                  <span class="select-value" id="themeValue">System</span>
+                  <svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </button>
+                <ul class="listbox" id="themeList" role="listbox" hidden></ul>
               </div>
             </div>
           </div>

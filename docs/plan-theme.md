@@ -1,7 +1,8 @@
 # Plan: system default and light mode
 
-Status: scoping only, not implemented. This covers the colour direction, the
-token model and the surfaces that need a theme before any code is written.
+Status: scoping done. Phase 1 and Phase 2 are implemented for the dashboard
+(`ui.theme`, system resolution and the light token block). The bars still
+need their theme pass.
 
 ## Goal
 
@@ -170,15 +171,14 @@ accent, not translucent panels.
   and 150% scaling, and a check with reduced motion.
 - Docs, changelog and the Windows test guide.
 
-## Open questions
+## Decisions
 
-1. Should the dictation and meeting bars follow light mode, or stay dark
-   overlays for legibility over any desktop? Following the theme is more
-   consistent, staying dark is less intrusive. Recommend following the
-   theme but keeping the opaque card.
-2. Should the dark theme be re-based on auto-school's `#12131a` ramp, or keep
-   steno's current `#0d0f13`? Recommend keeping steno's dark and only taking
-   the light ramp from auto-school.
-3. Is `ui.theme` in `config.json` acceptable, or should appearance live in a
-   small UI state file like the walkthrough? Config is recommended because
-   every window process needs to read it.
+- `ui.theme` in `config.json` is accepted.
+- Every surface follows the theme: dashboard, tour card, meeting bar, Linux dictation bar and Windows dictation bar.
+- `System` is the default and follows the desktop.
+- The bars keep their opaque cards, only their colours change.
+
+Still open during implementation:
+
+1. Keep steno's current dark `#0d0f13` canvas or re-base it on auto-school's `#12131a` ramp? Keep steno's dark unless a side-by-side says otherwise.
+2. Whether the bars should also follow a live OS theme change or apply it on their next show. The dashboard updates live, the bars can apply on next session for v1.

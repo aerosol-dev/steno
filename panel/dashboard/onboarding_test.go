@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"testing"
+
+	"steno/config"
 )
 
 func onboardingTestPath(t *testing.T) string {
@@ -145,5 +147,23 @@ func TestSaveOnboardingBinding(t *testing.T) {
 	}
 	if err := a.SaveOnboarding("nope", 0); err == "" {
 		t.Fatal("invalid action succeeded")
+	}
+}
+
+func TestSaveAppearance(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	a := &App{}
+	if err := a.SaveAppearance("light"); err != "" {
+		t.Fatalf("SaveAppearance(light) = %q", err)
+	}
+	cfg, err := config.Load("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.UI.Theme != config.ThemeLight {
+		t.Fatalf("ui.theme = %q, want light", cfg.UI.Theme)
+	}
+	if err := a.SaveAppearance("sepia"); err == "" {
+		t.Fatal("invalid theme accepted")
 	}
 }

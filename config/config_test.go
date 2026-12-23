@@ -473,3 +473,21 @@ func TestDictationKeepBarVisibleWhenIdleRoundtrip(t *testing.T) {
 		t.Fatal("keep_bar_visible_when_idle did not roundtrip")
 	}
 }
+
+func TestUIThemeDefaultAndValidation(t *testing.T) {
+	cfg := Defaults()
+	if cfg.UI.Theme != ThemeSystem {
+		t.Fatalf("default ui.theme = %q, want %q", cfg.UI.Theme, ThemeSystem)
+	}
+	cfg.UI.Theme = " Light "
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("valid theme rejected: %v", err)
+	}
+	if cfg.UI.Theme != ThemeLight {
+		t.Fatalf("normalized ui.theme = %q, want %q", cfg.UI.Theme, ThemeLight)
+	}
+	cfg.UI.Theme = "sepia"
+	if err := cfg.Validate(); err == nil {
+		t.Fatal("want error for unknown ui.theme")
+	}
+}

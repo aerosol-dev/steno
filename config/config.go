@@ -67,6 +67,20 @@ type HistoryConfig struct {
 	Mode string `json:"mode"` // "off" | "local" | "cloud"
 }
 
+// UIConfig holds shared appearance preferences. Every steno window reads
+// it, including the separate dictation and meeting bar processes.
+type UIConfig struct {
+	// Theme is "system", "dark" or "light". System follows the desktop.
+	Theme string `json:"theme"`
+}
+
+// Theme values accepted by UIConfig.Theme.
+const (
+	ThemeSystem = "system"
+	ThemeDark   = "dark"
+	ThemeLight  = "light"
+)
+
 // DeliveryConfig tunes transcript delivery.
 type DeliveryConfig struct {
 	// GraceMS is the pause between the finish signal and the paste chord.
@@ -110,6 +124,7 @@ type Config struct {
 	Meetings   MeetingsConfig     `json:"meetings"`
 	History    HistoryConfig      `json:"history"`
 	Delivery   DeliveryConfig     `json:"delivery"`
+	UI         UIConfig           `json:"ui"`
 }
 
 // Live preview interval defaults. The config value 0 means auto: use the
@@ -303,6 +318,7 @@ func Defaults() *Config {
 		History:    HistoryConfig{Mode: "local"},
 		Cleanup:    CleanupConfig{Enabled: false, Style: CleanupStyleProfessional},
 		Delivery:   DeliveryConfig{GraceMS: 200},
+		UI:         UIConfig{Theme: ThemeSystem},
 	}
 }
 
@@ -531,6 +547,15 @@ func (c *Config) Validate() error {
 	c.History.Mode = strings.ToLower(strings.TrimSpace(c.History.Mode))
 	if c.History.Mode == "" {
 		c.History.Mode = "local"
+	}
+	c.UI.Theme = strings.ToLower(strings.TrimSpace(c.UI.Theme))
+	if c.UI.Theme == "" {
+		c.UI.Theme = ThemeSystem
+	}
+	switch c.UI.Theme {
+	case ThemeSystem, ThemeDark, ThemeLight:
+	default:
+		return fmt.Errorf("ui.theme must be system, dark or light, got %q", c.UI.Theme)
 	}
 	switch c.History.Mode {
 	case "off", "local", "cloud":
