@@ -919,7 +919,7 @@ button.stop-btn:hover { filter: brightness(1.07); }
 .subfold-body textarea { min-height: 52px; margin-top: 2px; }
 .subfold-body .row.actions { margin-top: 10px; }
 
-.dictionary-list { display: flex; flex-direction: column; margin-top: 8px; }
+.dictionary-list { display: flex; flex-direction: column; margin-top: 8px; max-height: 300px; overflow-y: auto; padding-right: 4px; }
 .dict-row {
   display: flex;
   align-items: center;
@@ -931,7 +931,7 @@ button.stop-btn:hover { filter: brightness(1.07); }
 .dict-main { flex: 1; min-width: 0; }
 .dict-term { font-weight: 570; color: var(--text); overflow-wrap: anywhere; font-size: 13px; }
 .dict-variants { font-size: 11.5px; color: var(--dim); overflow-wrap: anywhere; margin-top: 1px; }
-.dictionary-suggestions { display: flex; flex-direction: column; margin-top: 8px; }
+.dictionary-suggestions { display: flex; flex-direction: column; margin-top: 8px; max-height: 260px; overflow-y: auto; padding-right: 4px; }
 .suggest-row {
   display: flex;
   align-items: center;

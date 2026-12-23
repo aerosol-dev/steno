@@ -63,6 +63,7 @@ static GtkWidget *g_window = NULL;
 static GtkWidget *g_root = NULL;
 static GtkWidget *g_toprow = NULL;
 static GtkWidget *g_drag_handle = NULL;
+static GtkWidget *g_mark = NULL;
 static GtkWidget *g_dot = NULL;
 static GtkWidget *g_phase_label = NULL;
 static GtkWidget *g_wave = NULL;
@@ -667,6 +668,7 @@ static gboolean post_idle(gpointer data) {
                 if (g_dot) gtk_widget_queue_draw(g_dot);
                 if (g_wave) gtk_widget_queue_draw(g_wave);
                 if (g_drag_handle) gtk_widget_queue_draw(g_drag_handle);
+                if (g_mark) gtk_widget_queue_draw(g_mark);
             }
         }
         break;
@@ -686,6 +688,51 @@ static void post_new(int kind, const char *text, const char *err, double value, 
     p->value = value;
     p->ivalue = ivalue;
     g_idle_add(post_idle, p);
+}
+
+static void rounded_rect_path(cairo_t *cr, double x, double y, double w, double h, double r) {
+    cairo_new_sub_path(cr);
+    cairo_arc(cr, x + w - r, y + r, r, -G_PI / 2, 0);
+    cairo_arc(cr, x + w - r, y + h - r, r, 0, G_PI / 2);
+    cairo_arc(cr, x + r, y + h - r, r, G_PI / 2, G_PI);
+    cairo_arc(cr, x + r, y + r, r, G_PI, 3 * G_PI / 2);
+    cairo_close_path(cr);
+}
+
+static gboolean mark_draw_cb(GtkWidget *widget, cairo_t *cr, gpointer data) {
+    (void)data;
+    int w = gtk_widget_get_allocated_width(widget);
+    int h = gtk_widget_get_allocated_height(widget);
+    double scale = (w < h ? w : h) / 64.0;
+    cairo_save(cr);
+    cairo_translate(cr, (w - 64 * scale) / 2.0, (h - 64 * scale) / 2.0);
+    cairo_scale(cr, scale, scale);
+
+    double bg[3] = {1.0, 1.0, 1.0};
+    double line[3] = {0.835, 0.851, 0.824};
+    double bars[3] = {0.031, 0.361, 0.243};
+    if (!g_light) {
+        bg[0] = 0.078; bg[1] = 0.09; bg[2] = 0.11;
+        line[0] = 0.165; line[1] = 0.2; line[2] = 0.19;
+        bars[0] = 0.306; bars[1] = 0.871; bars[2] = 0.639;
+    }
+    rounded_rect_path(cr, 2, 10, 60, 44, 11);
+    cairo_set_source_rgba(cr, bg[0], bg[1], bg[2], 0.9);
+    cairo_fill_preserve(cr);
+    cairo_set_source_rgba(cr, line[0], line[1], line[2], 0.9);
+    cairo_set_line_width(cr, 2);
+    cairo_stroke(cr);
+
+    const double bx[5] = {15, 22, 29, 36, 43};
+    const double by[5] = {27, 21, 17, 23, 28};
+    const double bh[5] = {10, 22, 30, 18, 8};
+    cairo_set_source_rgba(cr, bars[0], bars[1], bars[2], 1.0);
+    for (int i = 0; i < 5; i++) {
+        rounded_rect_path(cr, bx[i], by[i], 4, bh[i], 2);
+        cairo_fill(cr);
+    }
+    cairo_restore(cr);
+    return TRUE;
 }
 
 static gboolean dot_draw_cb(GtkWidget *widget, cairo_t *cr, gpointer data) {
@@ -1386,6 +1433,12 @@ int barui_init(int mode, int initial_x, int initial_y, int has_position, const c
     g_signal_connect(g_window, "button-release-event", G_CALLBACK(drag_button_release_cb), NULL);
     g_signal_connect(g_window, "grab-broken-event", G_CALLBACK(drag_grab_broken_cb), NULL);
     gtk_box_pack_start(GTK_BOX(g_toprow), g_drag_handle, FALSE, FALSE, 0);
+
+    g_mark = gtk_drawing_area_new();
+    gtk_widget_set_size_request(g_mark, 18, 18);
+    gtk_widget_set_valign(g_mark, GTK_ALIGN_CENTER);
+    g_signal_connect(g_mark, "draw", G_CALLBACK(mark_draw_cb), NULL);
+    gtk_box_pack_start(GTK_BOX(g_toprow), g_mark, FALSE, FALSE, 0);
 
     g_dot = gtk_drawing_area_new();
     gtk_widget_set_size_request(g_dot, 10, 10);

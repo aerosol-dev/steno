@@ -44,6 +44,11 @@
     }
     .grip:active { cursor: grabbing; }
     .grip:active i { background: rgba(190, 199, 210, 0.75); }
+    .mark { width: 16px; height: 16px; flex: none; }
+    .mark-bg { fill: rgba(255, 255, 255, 0.04); stroke: rgba(255, 255, 255, 0.14); stroke-width: 3; }
+    .mark-bars { fill: #4edea3; }
+    html[data-theme="light"] .mark-bg { fill: #ffffff; stroke: rgba(22, 24, 26, 0.16); }
+    html[data-theme="light"] .mark-bars { fill: #085c3e; }
     .dot {
       position: relative; width: 10px; height: 10px; flex: none;
     }
@@ -155,6 +160,16 @@
   <div id="bar" class="bar idle">
     <div class="toprow">
       <div class="grip" id="grip" title="Drag"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      <svg class="mark" viewBox="0 0 64 64" aria-hidden="true">
+        <rect class="mark-bg" x="2" y="10" width="60" height="44" rx="11"/>
+        <g class="mark-bars">
+          <rect x="15" y="27" width="4" height="10" rx="2"/>
+          <rect x="22" y="21" width="4" height="22" rx="2"/>
+          <rect x="29" y="17" width="4" height="30" rx="2"/>
+          <rect x="36" y="23" width="4" height="18" rx="2"/>
+          <rect x="43" y="28" width="4" height="8" rx="2"/>
+        </g>
+      </svg>
       <span class="dot"></span>
       <span class="phase" id="phase">Ready</span>
       <span class="spacer"></span>

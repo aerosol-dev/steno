@@ -14,6 +14,8 @@ Versioning uses `0.MINOR.PATCH-beta.N`. Feature milestones bump `MINOR`, bug fix
 - Added the steno mark beside the sidebar wordmark, with light and dark variants.
 - The walkthrough now offers a model download with a recommended model when dictation has none installed.
 - Dictionary settings now suggest entries from recent raw versus cleaned dictations. Suggestions are grouped by term, show their variants and count, and are never saved until added.
+- Dictionary terms and suggestions scroll when the lists get long.
+- Added the steno mark to the dictation bar, the compact meeting bar and the Windows dictation bar.
 - Removed the walkthrough eyebrow labels, renamed the meetings step to `Meetings - Mic and system audio`, and rebuilt the dictation bar preview to match the real bar.
 
 ## v0.9.2-beta.1 - Cleanup failure handling and bar drag fixes (2026-12-22)

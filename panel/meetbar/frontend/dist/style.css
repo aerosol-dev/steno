@@ -48,6 +48,9 @@ body {
   flex: none;
   --wails-draggable: drag;
 }
+.mark { width: 15px; height: 15px; flex: none; }
+.mark-bg { fill: var(--line-soft); stroke: var(--line); stroke-width: 3; }
+.mark-bars { fill: var(--accent); }
 #dot {
   width: 8px;
   height: 8px;
