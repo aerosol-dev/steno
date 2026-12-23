@@ -115,7 +115,6 @@ function showSettingsPane(name) {
 }
 
 function showPage(name) {
-  if (typeof hideCalendarPopover === 'function') hideCalendarPopover();
   document.querySelectorAll('.page').forEach((p) => {
     p.classList.toggle('active', p.id === 'page-' + name);
   });
@@ -1267,114 +1266,114 @@ function fmtCalendarTime(iso) {
   return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
 }
 
-function hideCalendarPopover() {
-  const pop = $('calendarPopover');
-  if (!pop || pop.classList.contains('hidden')) return;
-  pop.classList.add('hidden');
-  pop.innerHTML = '';
-}
+let calendarSelectedDay = null;
+let calendarExpandedEvent = '';
 
-function positionCalendarPopover(pop, rect) {
-  if (!rect) return;
-  const pw = pop.offsetWidth;
-  const ph = pop.offsetHeight;
-  let x = rect.left;
-  let y = rect.bottom + 6;
-  if (x + pw > window.innerWidth - 12) x = window.innerWidth - pw - 12;
-  if (y + ph > window.innerHeight - 12) y = rect.top - ph - 6;
-  pop.style.left = Math.max(12, x) + 'px';
-  pop.style.top = Math.max(12, y) + 'px';
-}
-
-function showCalendarPopover(build, anchor) {
-  const pop = $('calendarPopover');
-  if (!pop) return;
-  const rect = anchor ? anchor.getBoundingClientRect() : null;
-  pop.innerHTML = '';
-  build(pop);
-  pop.classList.remove('hidden');
-  positionCalendarPopover(pop, rect);
-  pop.focus();
-}
-
-function popoverHead(pop, title, sub) {
-  const head = el('div', 'calendar-pop-head');
-  const copy = el('div', 'calendar-pop-copy');
-  copy.appendChild(el('div', 'calendar-pop-title', title));
-  if (sub) copy.appendChild(el('div', 'calendar-pop-when', sub));
-  head.appendChild(copy);
-  const close = el('button', 'calendar-pop-close', '✕');
-  close.type = 'button';
-  close.setAttribute('aria-label', 'Close');
-  close.addEventListener('click', hideCalendarPopover);
-  head.appendChild(close);
-  pop.appendChild(head);
-}
-
-function showCalendarEventPopover(ev, anchor) {
-  showCalendarPopover((pop) => {
-    const start = new Date(ev.start);
-    const day = start.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
-    popoverHead(pop, ev.title || 'Event',
-      ev.allDay ? day + ', all day' : day + ', ' + fmtCalendarTime(ev.start) + ' - ' + fmtCalendarTime(ev.end));
-    const meta = [ev.sourceLabel, ev.location].filter(Boolean).join(', ');
-    if (meta) pop.appendChild(el('div', 'calendar-pop-meta', meta));
-    if (ev.description) pop.appendChild(el('div', 'calendar-pop-desc', ev.description));
-    if (ev.joinUrl) {
-      const join = el('a', 'calendar-pop-link', 'Join meeting');
-      join.href = ev.joinUrl;
-      join.rel = 'noreferrer';
-      join.addEventListener('click', (e) => {
-        e.preventDefault();
-        if (window.runtime && window.runtime.BrowserOpenURL) window.runtime.BrowserOpenURL(ev.joinUrl);
-      });
-      pop.appendChild(join);
+function appendLinkified(container, text) {
+  const re = /(https?:\/\/[^\s<>"']+)/g;
+  let last = 0;
+  let match;
+  while ((match = re.exec(text))) {
+    if (match.index > last) container.appendChild(document.createTextNode(text.slice(last, match.index)));
+    let url = match[0];
+    let trail = '';
+    while (/[),.;!?]$/.test(url)) {
+      trail = url.slice(-1) + trail;
+      url = url.slice(0, -1);
     }
-  }, anchor);
-}
-
-function showCalendarDayPopover(day, events, anchor) {
-  showCalendarPopover((pop) => {
-    popoverHead(pop, day.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }),
-      events.length === 1 ? '1 event' : events.length + ' events');
-    if (!events.length) {
-      pop.appendChild(el('div', 'calendar-pop-meta', 'No events.'));
-      return;
-    }
-    if (window.innerWidth > 1100) {
-      const timeline = el('div', 'calendar-timeline');
-      events.forEach((ev) => {
-        const row = el('div', 'calendar-timeline-row');
-        row.appendChild(el('span', 'calendar-timeline-time', ev.allDay ? 'All day' : fmtCalendarTime(ev.start)));
-        const block = el('button', 'calendar-timeline-event');
-        block.type = 'button';
-        block.appendChild(el('span', 'calendar-timeline-title', ev.title || 'Event'));
-        if (ev.sourceLabel) block.appendChild(el('span', 'calendar-timeline-meta', ev.sourceLabel));
-        block.addEventListener('click', () => showCalendarEventPopover(ev, block));
-        row.appendChild(block);
-        timeline.appendChild(row);
-      });
-      pop.appendChild(timeline);
-      return;
-    }
-    const list = el('div', 'calendar-pop-list');
-    events.forEach((ev) => {
-      const row = el('button', 'calendar-pop-event');
-      row.type = 'button';
-      row.appendChild(el('span', 'calendar-pop-event-time', ev.allDay ? 'All day' : fmtCalendarTime(ev.start)));
-      const main = el('span', 'calendar-pop-event-main');
-      main.appendChild(el('span', 'calendar-pop-event-title', ev.title || 'Event'));
-      if (ev.sourceLabel) main.appendChild(el('span', 'calendar-pop-event-meta', ev.sourceLabel));
-      row.appendChild(main);
-      row.addEventListener('click', () => showCalendarEventPopover(ev, row));
-      list.appendChild(row);
+    const a = el('a', 'calendar-inline-link', url);
+    a.href = url;
+    a.rel = 'noreferrer';
+    a.addEventListener('click', (e) => {
+      e.preventDefault();
+      if (window.runtime && window.runtime.BrowserOpenURL) window.runtime.BrowserOpenURL(url);
     });
-    pop.appendChild(list);
-  }, anchor);
+    container.appendChild(a);
+    if (trail) container.appendChild(document.createTextNode(trail));
+    last = match.index + match[0].length;
+  }
+  if (last < text.length) container.appendChild(document.createTextNode(text.slice(last)));
+}
+
+function calendarJoinLink(url) {
+  const a = el('a', 'calendar-join-link', 'Join meeting');
+  a.href = url;
+  a.rel = 'noreferrer';
+  a.addEventListener('click', (e) => {
+    e.preventDefault();
+    if (window.runtime && window.runtime.BrowserOpenURL) window.runtime.BrowserOpenURL(url);
+  });
+  return a;
+}
+
+function renderCalendarDayPanel() {
+  const panel = $('calendarDayPanel');
+  if (!panel) return;
+  if (!calendarSelectedDay) {
+    panel.classList.add('hidden');
+    return;
+  }
+  panel.classList.remove('hidden');
+  $('calendarDayTitle').textContent = calendarSelectedDay.toLocaleDateString(undefined, {
+    weekday: 'long', month: 'long', day: 'numeric',
+  });
+  const events = eventsForDay(calendarSelectedDay);
+  $('calendarDayMeta').textContent = events.length === 1 ? '1 event' : events.length + ' events';
+  const list = $('calendarDayList');
+  list.innerHTML = '';
+  if (!events.length) {
+    list.appendChild(el('p', 'hint', 'No events.'));
+    return;
+  }
+  events.forEach((ev) => {
+    const details = el('details', 'calendar-day-event');
+    details.open = calendarExpandedEvent === ev.id;
+    details.addEventListener('toggle', () => {
+      if (details.open) calendarExpandedEvent = ev.id;
+      else if (calendarExpandedEvent === ev.id) calendarExpandedEvent = '';
+    });
+    const summary = el('summary', 'calendar-day-summary');
+    summary.appendChild(el('span', 'calendar-day-time', ev.allDay ? 'All day' : fmtCalendarTime(ev.start)));
+    summary.appendChild(el('span', 'calendar-day-title', ev.title || 'Event'));
+    if (ev.sourceLabel) summary.appendChild(el('span', 'calendar-day-source', ev.sourceLabel));
+    details.appendChild(summary);
+
+    const body = el('div', 'calendar-day-detail');
+    body.appendChild(el('div', 'calendar-day-when',
+      ev.allDay ? 'All day' : fmtCalendarTime(ev.start) + ' - ' + fmtCalendarTime(ev.end)));
+    if (ev.location) {
+      const row = el('div', 'calendar-day-meta');
+      appendLinkified(row, ev.location);
+      body.appendChild(row);
+    }
+    if (ev.description) {
+      const desc = el('div', 'calendar-day-desc');
+      appendLinkified(desc, ev.description);
+      body.appendChild(desc);
+    }
+    if (ev.joinUrl) {
+      const actions = el('div', 'calendar-day-actions');
+      actions.appendChild(calendarJoinLink(ev.joinUrl));
+      body.appendChild(actions);
+    }
+    details.appendChild(body);
+    list.appendChild(details);
+  });
+}
+
+function selectCalendarDay(day, expandedID) {
+  const panel = $('calendarDayPanel');
+  const wasHidden = !panel || panel.classList.contains('hidden');
+  calendarSelectedDay = day;
+  calendarExpandedEvent = expandedID || '';
+  renderCalendarDayPanel();
+  if (wasHidden && panel) {
+    const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    requestAnimationFrame(() => panel.scrollIntoView({ block: 'nearest', behavior: reduce ? 'auto' : 'smooth' }));
+  }
 }
 
 function renderCalendarGrid() {
-  hideCalendarPopover();
   const grid = $('calendarGrid');
   grid.innerHTML = '';
   $('calendarMonth').textContent = calendarMonth.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
@@ -1398,12 +1397,12 @@ function renderCalendarGrid() {
       chip.title = (ev.title || 'Event') + (ev.allDay ? ' (all day)' : ' ' + fmtCalendarTime(ev.start));
       chip.addEventListener('click', (e) => {
         e.stopPropagation();
-        showCalendarEventPopover(ev, chip);
+        selectCalendarDay(day, ev.id);
       });
       cell.appendChild(chip);
     });
     if (dayEvents.length > 3) cell.appendChild(el('span', 'calendar-more', '+' + (dayEvents.length - 3)));
-    cell.addEventListener('click', () => showCalendarDayPopover(day, dayEvents, cell));
+    cell.addEventListener('click', () => selectCalendarDay(day));
     grid.appendChild(cell);
   }
 }
@@ -1509,6 +1508,7 @@ function renderCalendarSources() {
 
 function renderCalendar() {
   renderCalendarGrid();
+  renderCalendarDayPanel();
   renderCalendarSources();
 }
 
@@ -1574,16 +1574,11 @@ $('calendarKind').addEventListener('change', () => {
     ? '/home/you/calendar.ics'
     : 'https://example.com/calendar.ics';
 });
-document.addEventListener('mousedown', (e) => {
-  const pop = $('calendarPopover');
-  if (!pop || pop.classList.contains('hidden')) return;
-  if (pop.contains(e.target) || e.target.closest('.calendar-chip') || e.target.closest('.calendar-day')) return;
-  hideCalendarPopover();
+$('calendarDayClose').addEventListener('click', () => {
+  calendarSelectedDay = null;
+  calendarExpandedEvent = '';
+  renderCalendarDayPanel();
 });
-document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') hideCalendarPopover();
-});
-window.addEventListener('resize', hideCalendarPopover);
 
 // ---------------- settings: save handlers ----------------
 async function saveCleanup(clearKey) {

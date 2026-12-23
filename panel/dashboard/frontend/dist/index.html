@@ -732,6 +732,17 @@
         <div id="calendarGrid" class="calendar-grid" role="grid" aria-label="Month"></div>
       </div>
 
+      <div class="panel calendar-day-panel hidden" id="calendarDayPanel">
+        <div class="panel-head">
+          <div>
+            <h2 id="calendarDayTitle"></h2>
+            <p class="hint" id="calendarDayMeta"></p>
+          </div>
+          <button id="calendarDayClose" class="ghost small" type="button">Close</button>
+        </div>
+        <div id="calendarDayList" class="calendar-day-list"></div>
+      </div>
+
       <div class="panel">
         <div class="panel-head">
           <div>
@@ -771,7 +782,6 @@
           </div>
         </div>
       </div>
-      <div id="calendarPopover" class="calendar-popover hidden" role="dialog" aria-label="Event details" tabindex="-1"></div>
     </section>
 
     <!-- ============ HISTORY ============ -->

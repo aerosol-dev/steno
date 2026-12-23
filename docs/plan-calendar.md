@@ -96,12 +96,14 @@ Home, Meetings, Calendar, History, Settings.
 - Calendar page:
   - A month grid with event markers, today highlighted, and previous / next
     month navigation.
-  - An upcoming list for the selected day or the next few events.
-  - Source management in the same page: add by ICS URL or file, rename,
-    enable or disable, remove, and see last sync plus per-source errors.
-  - Event detail on click: title, time, source, join link and an action to
-    start a meeting with the title and link prefilled. The meeting action can
-    arrive after the first read-only slice.
+  - A day panel under the calendar when a day is clicked, with the events in
+    time order. Each event expands inline for its time range, source,
+    location, description and clickable links.
+  - Source management in the same page: a compact list, Add calendar and
+    Edit calendars buttons, rename, enable or disable, remove, and last sync
+    plus per-source errors.
+  - A meeting action from an event can arrive after the first read-only
+    slice.
 - Home: next meeting, or the current one.
 - Meeting prompt: calendar title and join link, editable before recording.
 - In-app help: one short note about provider lag and local storage. Later.
