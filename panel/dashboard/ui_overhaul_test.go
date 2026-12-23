@@ -189,7 +189,7 @@ func TestUIOverhaulStaticContracts(t *testing.T) {
 		"gtk_grab_add(GTK_WIDGET(g_window))", "gtk_grab_remove(GTK_WIDGET(g_window))",
 		"drag_tick_cb", "g_drag_tick_id",
 		"gtk_window_begin_move_drag", "stop_native_drag", "native_poll_cb", "goBarUIPlainPosition",
-		"goBarUINativeDragStart", "goBarUINativeDragUnlock", "LIGHT_COLORS", "@define-color", "gtk_window_set_icon_name",
+		"goBarUINativeDragStart", "goBarUINativeDragUnlock", "LIGHT_COLORS", "@define-color", "gtk_window_set_icon_name", "pie_draw_cb", "g_pie", "gtk_window_set_skip_taskbar_hint", "Transcribing", "Cleaning",
 		`g_signal_connect(g_window, "motion-notify-event", G_CALLBACK(drag_motion_cb), NULL)`,
 		`g_signal_connect(g_window, "grab-broken-event", G_CALLBACK(drag_grab_broken_cb), NULL)`,
 		"@define-color bar_bg", ".bar { background-color: @bar_bg;",
@@ -212,7 +212,7 @@ func TestUIOverhaulStaticContracts(t *testing.T) {
 		"#bar.error { background: #161113; border-color: rgba(229, 72, 77, 0.30); }",
 		"grid-template-columns: repeat(2, 2.5px);",
 		"font-family: ui-monospace, 'JetBrains Mono', 'Cascadia Mono', Consolas, monospace;",
-		"const rootState =", "listening…", "html[data-theme=\"light\"] #bar",
+		"const rootState =", "listening…", "html[data-theme=\"light\"] #bar", `id="pie"`, "Transcribing", "Cleaning",
 	} {
 		if !strings.Contains(winBar, want) {
 			t.Fatalf("winbar index.html missing %q", want)

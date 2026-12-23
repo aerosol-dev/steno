@@ -63,6 +63,7 @@ static GtkWidget *g_window = NULL;
 static GtkWidget *g_root = NULL;
 static GtkWidget *g_toprow = NULL;
 static GtkWidget *g_drag_handle = NULL;
+static GtkWidget *g_pie = NULL;
 static GtkWidget *g_dot = NULL;
 static GtkWidget *g_phase_label = NULL;
 static GtkWidget *g_wave = NULL;
@@ -106,12 +107,14 @@ static char **g_old_words = NULL;
 static int g_old_word_count = 0;
 static guint g_tick_id = 0;
 static gint64 g_phase_started = 0;
+static double g_pie_angle = 0;
+static int g_phase_shown_sec = -1;
 static int g_theme = 0; /* 0 system, 1 dark, 2 light */
 static int g_light = 0;
 static GtkCssProvider *g_css = NULL;
 
 static const char *PHASE_LABELS[] = {
-    "Ready", "Loading", "Listening", "Processing", "Processing", "Saved", "Error",
+    "Ready", "Loading", "Listening", "Transcribing", "Cleaning", "Saved", "Error",
 };
 
 static int parse_theme(const char *theme);
@@ -398,6 +401,11 @@ static void css_add_class(GtkWidget *w, const char *cls, gboolean on) {
 static void set_phase_state(int ph) {
     g_phase = ph;
     g_phase_started = g_get_monotonic_time();
+    g_phase_shown_sec = -1;
+    int processing = (ph == PHASE_LOADING || ph == PHASE_FINISHING || ph == PHASE_CLEANING);
+    if (g_pie) {
+        gtk_widget_set_visible(g_pie, processing);
+    }
     if (g_phase_label) gtk_label_set_text(GTK_LABEL(g_phase_label), PHASE_LABELS[ph]);
     if (g_phase_label) {
         css_add_class(g_phase_label, "rec", ph == PHASE_RECORDING);
@@ -688,6 +696,29 @@ static void post_new(int kind, const char *text, const char *err, double value, 
     g_idle_add(post_idle, p);
 }
 
+static gboolean pie_draw_cb(GtkWidget *widget, cairo_t *cr, gpointer data) {
+    (void)data;
+    int w = gtk_widget_get_allocated_width(widget);
+    int h = gtk_widget_get_allocated_height(widget);
+    double cx = w / 2.0, cy = h / 2.0, r = (w < h ? w : h) / 2.0 - 1.0;
+    if (r < 2) r = 2;
+    double bg[3] = {0.46, 0.49, 0.54};
+    double fg[3] = {0.306, 0.871, 0.639};
+    if (g_light) {
+        bg[0] = 0.39; bg[1] = 0.40; bg[2] = 0.43;
+        fg[0] = 0.031; fg[1] = 0.361; fg[2] = 0.243;
+    }
+    cairo_arc(cr, cx, cy, r, 0, 2 * G_PI);
+    cairo_set_source_rgba(cr, bg[0], bg[1], bg[2], 0.22);
+    cairo_fill(cr);
+    cairo_move_to(cr, cx, cy);
+    cairo_arc(cr, cx, cy, r, g_pie_angle, g_pie_angle + G_PI / 2);
+    cairo_close_path(cr);
+    cairo_set_source_rgba(cr, fg[0], fg[1], fg[2], 0.95);
+    cairo_fill(cr);
+    return TRUE;
+}
+
 static gboolean dot_draw_cb(GtkWidget *widget, cairo_t *cr, gpointer data) {
     (void)data;
     int w = gtk_widget_get_allocated_width(widget);
@@ -772,6 +803,20 @@ static gboolean tick_cb(gpointer data) {
     (void)data;
     gint64 now = g_get_monotonic_time();
     double t = now / 90000.0;
+    if (g_phase == PHASE_LOADING || g_phase == PHASE_FINISHING || g_phase == PHASE_CLEANING) {
+        g_pie_angle += 0.16;
+        if (g_pie_angle > 2 * G_PI) g_pie_angle -= 2 * G_PI;
+        if (g_pie) gtk_widget_queue_draw(g_pie);
+        int sec = (int)((now - g_phase_started) / 1000000);
+        if (g_phase_label && sec != g_phase_shown_sec) {
+            char buf[64];
+            snprintf(buf, sizeof(buf), "%s %ds", PHASE_LABELS[g_phase], sec);
+            gtk_label_set_text(GTK_LABEL(g_phase_label), buf);
+            g_phase_shown_sec = sec;
+        }
+    } else {
+        g_pie_angle = 0;
+    }
     for (int i = 0; i < 8; i++) {
         if (g_phase == PHASE_RECORDING) {
             double wiggle = 0.75 + 0.25 * sin(t + i * 1.7);
@@ -1333,6 +1378,9 @@ int barui_init(int mode, int initial_x, int initial_y, int has_position, const c
     gtk_window_set_title(GTK_WINDOW(g_window), "steno-live");
     gtk_window_set_default_icon_name("dev.aerosol.Steno");
     gtk_window_set_icon_name(GTK_WINDOW(g_window), "dev.aerosol.Steno");
+    gtk_window_set_type_hint(GTK_WINDOW(g_window), GDK_WINDOW_TYPE_HINT_UTILITY);
+    gtk_window_set_skip_taskbar_hint(GTK_WINDOW(g_window), TRUE);
+    gtk_window_set_skip_pager_hint(GTK_WINDOW(g_window), TRUE);
     G_GNUC_BEGIN_IGNORE_DEPRECATIONS
     gtk_window_set_wmclass(GTK_WINDOW(g_window), "steno-live", "steno-live");
     G_GNUC_END_IGNORE_DEPRECATIONS
@@ -1393,6 +1441,14 @@ int barui_init(int mode, int initial_x, int initial_y, int has_position, const c
     gtk_widget_set_size_request(g_dot, 10, 10);
     g_signal_connect(g_dot, "draw", G_CALLBACK(dot_draw_cb), NULL);
     gtk_box_pack_start(GTK_BOX(g_toprow), g_dot, FALSE, FALSE, 0);
+
+    g_pie = gtk_drawing_area_new();
+    gtk_widget_set_size_request(g_pie, 12, 12);
+    gtk_widget_set_valign(g_pie, GTK_ALIGN_CENTER);
+    gtk_widget_set_no_show_all(g_pie, TRUE);
+    gtk_widget_hide(g_pie);
+    g_signal_connect(g_pie, "draw", G_CALLBACK(pie_draw_cb), NULL);
+    gtk_box_pack_start(GTK_BOX(g_toprow), g_pie, FALSE, FALSE, 0);
 
     g_phase_label = gtk_label_new("Ready");
     css_add_class(g_phase_label, "phase", TRUE);

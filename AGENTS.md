@@ -552,7 +552,9 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   (themed card, dot, phase, waveform, timer, square X, transcript tags with
   word reveal, compact-to-capped expansion and auto-scroll, six-dot drag
   handle), layer-shell on Hyprland/wlroots with plain GTK fallback, GTK
-  clipboard helper and `-preview` mode. Drag clamps to monitors and saves
+  clipboard helper and `-preview` mode. The window is a utility surface
+  with skip-taskbar hints, and the phase row shows a rotating pie plus
+  elapsed seconds while transcribing or cleaning. Drag clamps to monitors and saves
   `bar-position.ini` via Go exports in `export.go` (`goBarUISavePosition`,
   `goBarUIDragStart/End`, `goBarUICursorPos`, `goBarUIPlainPosition`,
   `goBarUIMovePlain`, `goBarUINativeDragLog`). `barui_post_theme` switches
@@ -660,7 +662,8 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   Lua/classic dispatch dialect cached; `Eval`/`Bind`/`Unbind`
   use Lua `hl.bind`/`hl.unbind` long-bracket strings and only exact `ok`
   succeeds. Runtime binds are session-scoped (a config reload clears
-  them). `client_linux.go` + `client_other.go` stub + fake-socket tests.
+  them), and the dashboard watcher restores the dictation bind within
+  about 5s. `client_linux.go` + `client_other.go` stub + fake-socket tests.
 - `model/` - model catalog and download: `Catalog` (Unified English 0.6B,
   Parakeet v3 0.6B with URL/SHA-256/size/languages/streaming), `ByID`,
   `EntryForSelection` (auto by language), `ResolveEntry`, `ResolveModel`

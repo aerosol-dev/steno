@@ -15,7 +15,9 @@ Versioning uses `0.MINOR.PATCH-beta.N`. Feature milestones bump `MINOR`, bug fix
 - The walkthrough now offers a model download with a recommended model when dictation has none installed.
 - Dictionary settings now suggest entries from recent raw versus cleaned dictations. Suggestions are grouped by term, show their variants and count, and are never saved until added.
 - Dictionary terms and suggestions scroll when the lists get long.
-- Set the StenoLive window icon so docks show the steno mark instead of a letter fallback.
+- Set the StenoLive window icon and utility window hints so it stays out of the dock where the desktop supports it.
+- The dictation phase chip now shows Transcribing or Cleaning with a small pie indicator and elapsed seconds.
+- The Hyprland runtime hotkey bind is restored automatically after a config reload, so the hotkey keeps working.
 - Removed the walkthrough eyebrow labels, renamed the meetings step to `Meetings - Mic and system audio`, and rebuilt the dictation bar preview to match the real bar.
 
 ## v0.9.2-beta.1 - Cleanup failure handling and bar drag fixes (2026-12-22)

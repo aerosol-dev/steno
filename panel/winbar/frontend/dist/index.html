@@ -55,6 +55,14 @@
     .recording .dot::after,
     .saved .dot::after { background: #4edea3; opacity: 1; }
     .error .dot::after { background: #e5484d; opacity: 1; }
+    .pie {
+      width: 12px; height: 12px; flex: none; border-radius: 50%;
+      background: conic-gradient(#4edea3 0 90deg, rgba(255, 255, 255, 0.12) 90deg 360deg);
+      animation: pie-spin 1.1s linear infinite;
+    }
+    @keyframes pie-spin { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) { .pie { animation: none; } }
+    html[data-theme="light"] .pie { background: conic-gradient(#085c3e 0 90deg, rgba(22, 24, 26, 0.12) 90deg 360deg); }
     .phase {
       font-family: ui-monospace, 'JetBrains Mono', 'Cascadia Mono', Consolas, monospace;
       font-size: 10.5px; font-weight: 600; letter-spacing: 0.01em;
@@ -157,6 +165,7 @@
       <div class="grip" id="grip" title="Drag"><i></i><i></i><i></i><i></i><i></i><i></i></div>
       <span class="dot"></span>
       <span class="phase" id="phase">Ready</span>
+      <span class="pie" id="pie" hidden></span>
       <span class="spacer"></span>
       <div class="wave" id="wave">
         <span></span><span></span><span></span><span></span>
@@ -186,7 +195,7 @@
 
     const labels = {
       idle: 'Ready', loading: 'Loading', recording: 'Listening',
-      finishing: 'Processing', cleaning: 'Processing',
+      finishing: 'Transcribing', cleaning: 'Cleaning',
       done: 'Saved', error: 'Error'
     };
 
@@ -253,6 +262,8 @@
         (state === 'loading' || state === 'finishing' || state === 'cleaning') ? 'processing' : state;
       bar.className = 'bar ' + rootState;
       phaseEl.textContent = labels[state] || state;
+      const pie = document.getElementById('pie');
+      if (pie) pie.hidden = !(state === 'loading' || state === 'finishing' || state === 'cleaning');
       phaseEl.className = 'phase' +
         ((state === 'recording') ? ' rec' :
           (state === 'loading' || state === 'finishing' || state === 'cleaning') ? ' proc' :
