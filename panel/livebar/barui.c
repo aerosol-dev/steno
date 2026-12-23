@@ -63,7 +63,6 @@ static GtkWidget *g_window = NULL;
 static GtkWidget *g_root = NULL;
 static GtkWidget *g_toprow = NULL;
 static GtkWidget *g_drag_handle = NULL;
-static GtkWidget *g_pie = NULL;
 static GtkWidget *g_dot = NULL;
 static GtkWidget *g_phase_label = NULL;
 static GtkWidget *g_wave = NULL;
@@ -402,10 +401,6 @@ static void set_phase_state(int ph) {
     g_phase = ph;
     g_phase_started = g_get_monotonic_time();
     g_phase_shown_sec = -1;
-    int processing = (ph == PHASE_LOADING || ph == PHASE_FINISHING || ph == PHASE_CLEANING);
-    if (g_pie) {
-        gtk_widget_set_visible(g_pie, processing);
-    }
     if (g_phase_label) gtk_label_set_text(GTK_LABEL(g_phase_label), PHASE_LABELS[ph]);
     if (g_phase_label) {
         css_add_class(g_phase_label, "rec", ph == PHASE_RECORDING);
@@ -696,34 +691,24 @@ static void post_new(int kind, const char *text, const char *err, double value, 
     g_idle_add(post_idle, p);
 }
 
-static gboolean pie_draw_cb(GtkWidget *widget, cairo_t *cr, gpointer data) {
-    (void)data;
-    int w = gtk_widget_get_allocated_width(widget);
-    int h = gtk_widget_get_allocated_height(widget);
-    double cx = w / 2.0, cy = h / 2.0, r = (w < h ? w : h) / 2.0 - 1.0;
-    if (r < 2) r = 2;
-    double bg[3] = {0.46, 0.49, 0.54};
-    double fg[3] = {0.306, 0.871, 0.639};
-    if (g_light) {
-        bg[0] = 0.39; bg[1] = 0.40; bg[2] = 0.43;
-        fg[0] = 0.031; fg[1] = 0.361; fg[2] = 0.243;
-    }
-    cairo_arc(cr, cx, cy, r, 0, 2 * G_PI);
-    cairo_set_source_rgba(cr, bg[0], bg[1], bg[2], 0.22);
-    cairo_fill(cr);
-    cairo_move_to(cr, cx, cy);
-    cairo_arc(cr, cx, cy, r, g_pie_angle, g_pie_angle + G_PI / 2);
-    cairo_close_path(cr);
-    cairo_set_source_rgba(cr, fg[0], fg[1], fg[2], 0.95);
-    cairo_fill(cr);
-    return TRUE;
-}
-
 static gboolean dot_draw_cb(GtkWidget *widget, cairo_t *cr, gpointer data) {
     (void)data;
     int w = gtk_widget_get_allocated_width(widget);
     int h = gtk_widget_get_allocated_height(widget);
     double cx = w / 2.0, cy = h / 2.0, r = 4.0;
+    if (g_phase == PHASE_CLEANING) {
+        double color[3] = {0.886, 0.706, 0.373};
+        if (g_light) { color[0] = 0.604; color[1] = 0.357; color[2] = 0.0; }
+        cairo_arc(cr, cx, cy, r, 0, 2 * G_PI);
+        cairo_set_source_rgba(cr, color[0], color[1], color[2], 0.22);
+        cairo_fill(cr);
+        cairo_move_to(cr, cx, cy);
+        cairo_arc(cr, cx, cy, r, g_pie_angle, g_pie_angle + G_PI / 2);
+        cairo_close_path(cr);
+        cairo_set_source_rgba(cr, color[0], color[1], color[2], 0.95);
+        cairo_fill(cr);
+        return TRUE;
+    }
     double alpha = 0.9;
     double color[3] = {0.65, 0.68, 0.72}; /* idle */
     switch (g_phase) {
@@ -804,9 +789,11 @@ static gboolean tick_cb(gpointer data) {
     gint64 now = g_get_monotonic_time();
     double t = now / 90000.0;
     if (g_phase == PHASE_LOADING || g_phase == PHASE_FINISHING || g_phase == PHASE_CLEANING) {
-        g_pie_angle += 0.16;
-        if (g_pie_angle > 2 * G_PI) g_pie_angle -= 2 * G_PI;
-        if (g_pie) gtk_widget_queue_draw(g_pie);
+        if (g_phase == PHASE_CLEANING) {
+            g_pie_angle += 0.16;
+            if (g_pie_angle > 2 * G_PI) g_pie_angle -= 2 * G_PI;
+            if (g_dot) gtk_widget_queue_draw(g_dot);
+        }
         int sec = (int)((now - g_phase_started) / 1000000);
         if (g_phase_label && sec != g_phase_shown_sec) {
             char buf[64];
@@ -1441,14 +1428,6 @@ int barui_init(int mode, int initial_x, int initial_y, int has_position, const c
     gtk_widget_set_size_request(g_dot, 10, 10);
     g_signal_connect(g_dot, "draw", G_CALLBACK(dot_draw_cb), NULL);
     gtk_box_pack_start(GTK_BOX(g_toprow), g_dot, FALSE, FALSE, 0);
-
-    g_pie = gtk_drawing_area_new();
-    gtk_widget_set_size_request(g_pie, 12, 12);
-    gtk_widget_set_valign(g_pie, GTK_ALIGN_CENTER);
-    gtk_widget_set_no_show_all(g_pie, TRUE);
-    gtk_widget_hide(g_pie);
-    g_signal_connect(g_pie, "draw", G_CALLBACK(pie_draw_cb), NULL);
-    gtk_box_pack_start(GTK_BOX(g_toprow), g_pie, FALSE, FALSE, 0);
 
     g_phase_label = gtk_label_new("Ready");
     css_add_class(g_phase_label, "phase", TRUE);
