@@ -10,6 +10,8 @@ name: Notify site
 on:
   release:
     types: [published]
+  # for testing the hook, or rebuilding the site by hand
+  workflow_dispatch:
 
 permissions: {}
 
