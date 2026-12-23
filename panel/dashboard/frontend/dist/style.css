@@ -1094,7 +1094,7 @@ button.stop-btn:hover { filter: brightness(1.07); }
   position: absolute;
   top: 24px;
   left: 24px;
-  width: min(360px, calc(100vw - 48px));
+  width: min(500px, calc(100vw - 48px));
   max-height: calc(100vh - 48px);
   overflow-y: auto;
   transition: top 220ms ease, left 220ms ease;
@@ -1202,47 +1202,47 @@ button.stop-btn:hover { filter: brightness(1.07); }
 }
 
 .tour-bar-mock {
-  background: #0d0f13;
-  border: 1px solid rgba(255, 255, 255, 0.09);
-  border-radius: var(--r-lg);
-  padding: 9px 11px 10px;
+  width: 460px;
+  max-width: 100%;
+  background: #101412;
+  border: 1px solid rgba(78, 222, 163, 0.34);
+  border-radius: 8px;
+  padding: 0 0 8px;
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  overflow: hidden;
 }
-.tour-bar-top { display: flex; align-items: center; gap: 8px; }
-.tour-bar-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); opacity: 0.8; }
-.tour-bar-phase { font-family: var(--font-mono); font-size: 10px; color: var(--accent); }
-.tour-bar-time { margin-left: auto; font-family: var(--font-mono); font-size: 10px; color: var(--faint); }
-.tour-bar-wave { display: flex; align-items: center; gap: 2px; height: 16px; }
-.tour-bar-wave i {
-  width: 2px;
-  height: 30%;
-  border-radius: 1px;
-  background: var(--accent);
-  opacity: 0.55;
-  transform-origin: center;
-  animation: tour-wave 900ms ease-in-out infinite alternate;
+.tour-bar-top {
+  min-height: 52px;
+  padding: 0 10px 0 14px;
+  display: flex;
+  align-items: center;
+  gap: 11px;
 }
-.tour-bar-wave i:nth-child(2) { animation-delay: -120ms; }
-.tour-bar-wave i:nth-child(3) { animation-delay: -240ms; }
-.tour-bar-wave i:nth-child(4) { animation-delay: -360ms; }
-.tour-bar-wave i:nth-child(5) { animation-delay: -480ms; }
-.tour-bar-wave i:nth-child(6) { animation-delay: -600ms; }
-.tour-bar-wave i:nth-child(7) { animation-delay: -720ms; }
-.tour-bar-wave i:nth-child(8) { animation-delay: -840ms; }
-@keyframes tour-wave {
-  from { transform: scaleY(0.55); }
-  to { transform: scaleY(1.15); }
+.tour-bar-grip {
+  display: grid;
+  grid-template-columns: repeat(2, 2.5px);
+  gap: 2.5px 1.9px;
+  flex: none;
 }
-.tour-bar-wave i:nth-child(2) { height: 60%; }
-.tour-bar-wave i:nth-child(3) { height: 42%; }
-.tour-bar-wave i:nth-child(4) { height: 84%; }
-.tour-bar-wave i:nth-child(5) { height: 52%; }
-.tour-bar-wave i:nth-child(6) { height: 72%; }
-.tour-bar-wave i:nth-child(7) { height: 38%; }
-.tour-bar-wave i:nth-child(8) { height: 24%; }
-.tour-bar-text { font-size: 12px; color: var(--dim); }
+.tour-bar-grip i { width: 2.5px; height: 2.5px; border-radius: 50%; background: rgba(190, 199, 210, 0.38); }
+.tour-bar-dot { width: 8px; height: 8px; border-radius: 50%; background: #4edea3; flex: none; }
+.tour-bar-phase {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #7ce8b5;
+  background: rgba(78, 222, 163, 0.12);
+  padding: 2px 6px;
+  border-radius: 4px;
+  flex: none;
+}
+.tour-bar-spacer { flex: 1; }
+.tour-bar-wave { display: flex; align-items: center; gap: 3px; height: 26px; flex: none; }
+.tour-bar-wave i { width: 4px; height: 3px; border-radius: 1px; background: rgba(117, 125, 138, 0.32); }
+.tour-bar-time { font-family: var(--font-mono); font-size: 11px; color: rgba(190, 199, 210, 0.58); }
+.tour-bar-close { width: 26px; text-align: center; font-size: 11px; color: rgba(190, 199, 210, 0.55); }
+.tour-bar-placeholder { margin: 2px 16px 0; font-style: italic; font-size: 12.5px; color: rgba(190, 199, 210, 0.55); }
 
 ::-webkit-scrollbar { width: 7px; height: 7px; }
 ::-webkit-scrollbar-track { background: transparent; }
@@ -1258,7 +1258,7 @@ button.stop-btn:hover { filter: brightness(1.07); }
   .readiness-item { padding: 8px 0; }
   .readiness-item + .readiness-item { padding-left: 0; border-left: 0; border-top: 1px solid var(--line-soft); }
   .tour-overlay { align-items: flex-end; justify-content: center; padding: 24px; }
-  .tour-card { position: static; width: min(520px, 100%); transition: none; }
+  .tour-card { position: static; width: min(500px, 100%); transition: none; }
 }
 
 @media (max-width: 720px) {

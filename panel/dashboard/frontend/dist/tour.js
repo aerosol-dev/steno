@@ -285,14 +285,19 @@
     const mock = deps.el('div', 'tour-bar-mock');
     mock.setAttribute('aria-hidden', 'true');
     const top = deps.el('div', 'tour-bar-top');
+    const grip = deps.el('span', 'tour-bar-grip');
+    for (let i = 0; i < 6; i++) grip.appendChild(deps.el('i'));
+    top.appendChild(grip);
     top.appendChild(deps.el('span', 'tour-bar-dot'));
     top.appendChild(deps.el('span', 'tour-bar-phase', 'Listening'));
+    top.appendChild(deps.el('span', 'tour-bar-spacer'));
     const wave = deps.el('span', 'tour-bar-wave');
     for (let i = 0; i < 8; i++) wave.appendChild(deps.el('i'));
     top.appendChild(wave);
-    top.appendChild(deps.el('span', 'tour-bar-time', '0:03'));
+    top.appendChild(deps.el('span', 'tour-bar-time', '0:02'));
+    top.appendChild(deps.el('span', 'tour-bar-close', '✕'));
     mock.appendChild(top);
-    mock.appendChild(deps.el('div', 'tour-bar-text', 'This is what the dictation bar looks like.'));
+    mock.appendChild(deps.el('div', 'tour-bar-placeholder', 'listening…'));
     return mock;
   }
 

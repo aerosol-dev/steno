@@ -246,7 +246,7 @@ func TestUIOverhaulStaticContracts(t *testing.T) {
 	tour := string(tourBytes)
 	for _, want := range []string{
 		"const STEPS =", "tour-target", "prefers-reduced-motion", "event.key === 'Escape'",
-		"SaveOnboarding", "tour-bar-mock", "showSettingsPane", "tourProgressFill",
+		"SaveOnboarding", "tour-bar-mock", "tour-bar-grip", "tour-bar-placeholder", "showSettingsPane", "tourProgressFill",
 		"tourKicker", "tour-points", "tour-inline-keys", "tour-step-next", "tour-step-back", "tour-open", "placeCard",
 	} {
 		if !strings.Contains(tour, want) {
