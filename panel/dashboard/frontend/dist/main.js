@@ -134,6 +134,9 @@ function showPage(name) {
   if (name === 'history' && typeof refreshHistory === 'function') {
     refreshHistory();
   }
+  if (name === 'calendar' && typeof loadCalendar === 'function') {
+    loadCalendar();
+  }
   $('main').scrollTop = 0;
 }
 
@@ -1191,6 +1194,278 @@ function restoreDictionarySuggestion(s) {
 }
 
 $('scanDictionarySuggestions').addEventListener('click', scanDictionarySuggestions);
+
+
+// ---------------- calendar ----------------
+let calendarState = { sources: [], events: [] };
+let calendarMonth = new Date();
+let calendarSelected = new Date();
+let calendarLoading = false;
+let calendarRemoveArmed = '';
+let calendarRemoveTimer = null;
+
+function startOfDay(d) {
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate());
+}
+
+function sameDay(a, b) {
+  return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+}
+
+function calendarGridRange() {
+  const first = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth(), 1);
+  const start = new Date(first);
+  start.setDate(1 - first.getDay());
+  const end = new Date(start);
+  end.setDate(start.getDate() + 42);
+  return [start.getTime(), end.getTime()];
+}
+
+function applyCalendarView(view) {
+  const data = view || {};
+  calendarState = { sources: data.sources || [], events: data.events || [] };
+  if (data.error) setStatus($('calendarStatus'), data.error, 'err');
+  renderCalendar();
+}
+
+async function loadCalendar() {
+  if (calendarLoading) return;
+  calendarLoading = true;
+  try {
+    const range = calendarGridRange();
+    applyCalendarView(await window.go.main.App.Calendar(range[0], range[1]));
+  } catch (e) {
+    setStatus($('calendarStatus'), 'calendar load failed: ' + e, 'err');
+  } finally {
+    calendarLoading = false;
+  }
+}
+
+async function refreshCalendar() {
+  const btn = $('calendarRefresh');
+  btn.disabled = true;
+  setStatus($('calendarStatus'), 'refreshing...');
+  try {
+    applyCalendarView(await window.go.main.App.RefreshCalendars());
+    setStatus($('calendarStatus'), '');
+  } catch (e) {
+    setStatus($('calendarStatus'), 'refresh failed: ' + e, 'err');
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function eventsForDay(day) {
+  const start = startOfDay(day).getTime();
+  const end = start + 24 * 60 * 60 * 1000;
+  return calendarState.events.filter((ev) => {
+    const s = new Date(ev.start).getTime();
+    const e = new Date(ev.end).getTime();
+    return e > start && s < end;
+  }).sort((a, b) => new Date(a.start) - new Date(b.start));
+}
+
+function fmtCalendarTime(iso) {
+  const d = new Date(iso);
+  return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+}
+
+function renderCalendarGrid() {
+  const grid = $('calendarGrid');
+  grid.innerHTML = '';
+  $('calendarMonth').textContent = calendarMonth.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+  const first = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth(), 1);
+  const start = new Date(first);
+  start.setDate(1 - first.getDay());
+  const today = new Date();
+  for (let i = 0; i < 42; i++) {
+    const day = new Date(start);
+    day.setDate(start.getDate() + i);
+    const cell = el('div', 'calendar-day');
+    if (day.getMonth() !== calendarMonth.getMonth()) cell.classList.add('outside');
+    if (sameDay(day, today)) cell.classList.add('today');
+    if (sameDay(day, calendarSelected)) cell.classList.add('selected');
+    cell.appendChild(el('span', 'calendar-day-num', String(day.getDate())));
+    const dayEvents = eventsForDay(day);
+    dayEvents.slice(0, 3).forEach((ev) => {
+      const chip = el('span', 'calendar-chip', ev.title || 'Event');
+      chip.title = (ev.title || 'Event') + (ev.allDay ? ' (all day)' : ' ' + fmtCalendarTime(ev.start));
+      cell.appendChild(chip);
+    });
+    if (dayEvents.length > 3) cell.appendChild(el('span', 'calendar-more', '+' + (dayEvents.length - 3)));
+    cell.addEventListener('click', () => {
+      calendarSelected = day;
+      renderCalendarGrid();
+      renderCalendarDay();
+    });
+    grid.appendChild(cell);
+  }
+}
+
+function renderCalendarDay() {
+  const dayEvents = eventsForDay(calendarSelected);
+  $('calendarDayTitle').textContent = calendarSelected.toLocaleDateString(undefined, {
+    weekday: 'long', month: 'long', day: 'numeric',
+  });
+  $('calendarDayMeta').textContent = dayEvents.length === 1 ? '1 event' : dayEvents.length + ' events';
+  const list = $('calendarDayList');
+  list.innerHTML = '';
+  $('calendarDayEmpty').classList.toggle('hidden', dayEvents.length > 0);
+  dayEvents.forEach((ev) => {
+    const row = el('div', 'calendar-event');
+    row.appendChild(el('span', 'calendar-event-time', ev.allDay ? 'All day' : fmtCalendarTime(ev.start)));
+    const main = el('div', 'calendar-event-main');
+    main.appendChild(el('div', 'calendar-event-title', ev.title || 'Event'));
+    const meta = [ev.sourceLabel, ev.location].filter(Boolean).join(', ');
+    if (meta) main.appendChild(el('div', 'calendar-event-meta', meta));
+    if (ev.joinUrl) {
+      const link = el('a', 'calendar-event-link', 'Join');
+      link.href = ev.joinUrl;
+      link.rel = 'noreferrer';
+      link.addEventListener('click', (e) => {
+        e.preventDefault();
+        if (window.runtime && window.runtime.BrowserOpenURL) window.runtime.BrowserOpenURL(ev.joinUrl);
+      });
+      main.appendChild(link);
+    }
+    row.appendChild(main);
+    list.appendChild(row);
+  });
+}
+
+async function updateCalendarSource(src, patch) {
+  try {
+    const label = patch.label !== undefined ? patch.label : src.label;
+    const enabled = patch.enabled !== undefined ? patch.enabled : src.enabled;
+    const view = await window.go.main.App.UpdateCalendarSource(src.id, label, enabled, src.color || '');
+    if (view && view.error) {
+      setStatus($('calendarSourceStatus'), view.error, 'err');
+      return;
+    }
+    applyCalendarView(view);
+  } catch (e) {
+    setStatus($('calendarSourceStatus'), 'update failed: ' + e, 'err');
+  }
+}
+
+async function removeCalendarSource(src) {
+  if (calendarRemoveArmed !== src.id) {
+    calendarRemoveArmed = src.id;
+    renderCalendarSources();
+    clearTimeout(calendarRemoveTimer);
+    calendarRemoveTimer = setTimeout(() => {
+      calendarRemoveArmed = '';
+      renderCalendarSources();
+    }, 3000);
+    return;
+  }
+  calendarRemoveArmed = '';
+  clearTimeout(calendarRemoveTimer);
+  try {
+    const view = await window.go.main.App.RemoveCalendarSource(src.id);
+    if (view && view.error) {
+      setStatus($('calendarSourceStatus'), view.error, 'err');
+    }
+    applyCalendarView(view);
+  } catch (e) {
+    setStatus($('calendarSourceStatus'), 'remove failed: ' + e, 'err');
+  }
+}
+
+function renderCalendarSources() {
+  const list = $('calendarSourceList');
+  list.innerHTML = '';
+  $('calendarSourceEmpty').classList.toggle('hidden', calendarState.sources.length > 0);
+  calendarState.sources.forEach((src) => {
+    const row = el('div', 'calendar-source');
+    const sw = el('label', 'switch');
+    const cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.checked = !!src.enabled;
+    cb.addEventListener('change', () => updateCalendarSource(src, { enabled: cb.checked }));
+    sw.appendChild(cb);
+    sw.appendChild(el('span', 'slider'));
+    row.appendChild(sw);
+
+    const main = el('div', 'calendar-source-main');
+    const label = el('input', 'calendar-source-label');
+    label.value = src.label || 'Calendar';
+    label.setAttribute('aria-label', 'Calendar name');
+    label.addEventListener('change', () => updateCalendarSource(src, { label: label.value }));
+    main.appendChild(label);
+    const st = src.status || {};
+    let meta = src.kind === 'ics_url' ? 'ICS URL' : 'Local file';
+    if (!src.hasLocation) meta += ', no saved location';
+    else if (st.error) meta += ', ' + st.error;
+    else if (st.lastSync) meta += ', synced ' + fmtCalendarTime(st.lastSync);
+    main.appendChild(el('span', 'calendar-source-meta' + (st.error ? ' err' : ''), meta));
+    row.appendChild(main);
+
+    const remove = el('button', 'ghost small', calendarRemoveArmed === src.id ? 'Click again' : 'Remove');
+    remove.type = 'button';
+    remove.addEventListener('click', () => removeCalendarSource(src));
+    row.appendChild(remove);
+    list.appendChild(row);
+  });
+}
+
+function renderCalendar() {
+  renderCalendarGrid();
+  renderCalendarDay();
+  renderCalendarSources();
+}
+
+function shiftCalendarMonth(delta) {
+  const day = calendarSelected.getDate();
+  calendarMonth = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() + delta, 1);
+  const last = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() + 1, 0).getDate();
+  calendarSelected = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth(), Math.min(day, last));
+  loadCalendar();
+}
+
+async function addCalendarSource() {
+  const label = $('calendarLabel').value.trim();
+  const kind = $('calendarKind').value;
+  const location = $('calendarLocation').value.trim();
+  if (!location) {
+    setStatus($('calendarSourceStatus'), 'Enter a URL or file path', 'err');
+    return;
+  }
+  const btn = $('addCalendarSource');
+  btn.disabled = true;
+  setStatus($('calendarSourceStatus'), 'adding...');
+  try {
+    const view = await window.go.main.App.AddCalendarSource({ label, kind, location });
+    if (view && view.error) {
+      setStatus($('calendarSourceStatus'), view.error, 'err');
+      return;
+    }
+    $('calendarLabel').value = '';
+    $('calendarLocation').value = '';
+    setStatus($('calendarSourceStatus'), 'added', 'ok');
+    applyCalendarView(view);
+    refreshCalendar();
+  } catch (e) {
+    setStatus($('calendarSourceStatus'), 'add failed: ' + e, 'err');
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+$('calendarRefresh').addEventListener('click', refreshCalendar);
+$('calendarPrev').addEventListener('click', () => shiftCalendarMonth(-1));
+$('calendarNext').addEventListener('click', () => shiftCalendarMonth(1));
+$('calendarToday').addEventListener('click', () => {
+  calendarMonth = new Date();
+  calendarSelected = new Date();
+  loadCalendar();
+});
+$('addCalendarSource').addEventListener('click', addCalendarSource);
+$('calendarKind').addEventListener('change', () => {
+  $('calendarLocation').placeholder = $('calendarKind').value === 'ics_file'
+    ? '/home/you/calendar.ics'
+    : 'https://example.com/calendar.ics';
+});
 
 // ---------------- settings: save handlers ----------------
 async function saveCleanup(clearKey) {
@@ -2680,3 +2955,6 @@ setInterval(refreshState, 2000);
 setInterval(() => {
   if ($('page-home').classList.contains('active')) refreshHome();
 }, 10000);
+setInterval(() => {
+  if ($('page-calendar').classList.contains('active')) loadCalendar();
+}, 60000);

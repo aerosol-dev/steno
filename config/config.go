@@ -24,6 +24,7 @@ import (
 	"strconv"
 	"strings"
 
+	"steno/calendar"
 	"steno/dictionary"
 )
 
@@ -65,6 +66,13 @@ type DictationConfig struct {
 // sink first and falls back to local when unavailable.
 type HistoryConfig struct {
 	Mode string `json:"mode"` // "off" | "local" | "cloud"
+}
+
+// CalendarConfig controls subscribed calendars. Source metadata lives here,
+// while ICS URLs and other secrets stay in the OS keyring.
+type CalendarConfig struct {
+	Sources     []calendar.Source `json:"sources,omitempty"`
+	PollMinutes int               `json:"poll_minutes,omitempty"`
 }
 
 // UIConfig holds shared appearance preferences. Every steno window reads
@@ -125,6 +133,7 @@ type Config struct {
 	History    HistoryConfig      `json:"history"`
 	Delivery   DeliveryConfig     `json:"delivery"`
 	UI         UIConfig           `json:"ui"`
+	Calendar   CalendarConfig     `json:"calendar"`
 }
 
 // Live preview interval defaults. The config value 0 means auto: use the
@@ -319,6 +328,7 @@ func Defaults() *Config {
 		Cleanup:    CleanupConfig{Enabled: false, Style: CleanupStyleProfessional},
 		Delivery:   DeliveryConfig{GraceMS: 200},
 		UI:         UIConfig{Theme: ThemeSystem},
+		Calendar:   CalendarConfig{PollMinutes: 5},
 	}
 }
 
@@ -556,6 +566,17 @@ func (c *Config) Validate() error {
 	case ThemeSystem, ThemeDark, ThemeLight:
 	default:
 		return fmt.Errorf("ui.theme must be system, dark or light, got %q", c.UI.Theme)
+	}
+	norm, err := calendar.NormalizeSources(c.Calendar.Sources)
+	if err != nil {
+		return err
+	}
+	c.Calendar.Sources = norm
+	if c.Calendar.PollMinutes == 0 {
+		c.Calendar.PollMinutes = 5
+	}
+	if c.Calendar.PollMinutes < 1 || c.Calendar.PollMinutes > 60 {
+		return fmt.Errorf("calendar.poll_minutes must be 1-60, got %d", c.Calendar.PollMinutes)
 	}
 	switch c.History.Mode {
 	case "off", "local", "cloud":

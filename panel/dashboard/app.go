@@ -18,6 +18,7 @@ import (
 
 	"steno"
 	"steno/audio"
+	"steno/calendar"
 	"steno/config"
 	"steno/dashboardinstance"
 	"steno/dictionary"
@@ -76,6 +77,11 @@ type App struct {
 	trayMu   sync.Mutex
 	trayStop func()
 
+	calMu   sync.Mutex
+	calMgr  *calendar.Manager
+	calStop chan struct{}
+	calOnce sync.Once
+
 	dbMu sync.Mutex
 	db   *store.Store
 }
@@ -85,6 +91,7 @@ func NewApp() *App {
 		barTracker:      meetbar.NewTracker(),
 		prompts:         meetingprompt.New(),
 		hotkeyWatchStop: make(chan struct{}),
+		calStop:         make(chan struct{}),
 	}
 }
 
@@ -98,6 +105,7 @@ func (a *App) Startup(ctx context.Context) {
 	a.startTray()
 	a.startMeetingBarServer()
 	a.watchDashboardInstance()
+	a.startCalendarWatcher()
 	// Start optional call detection once startup state is ready.
 	a.syncMeetingWatcher()
 	// Any meeting left in status=recording from a crash cannot still be
@@ -256,6 +264,7 @@ func (a *App) Shutdown(ctx context.Context) {
 		}
 		a.stopMeetingBar()
 		a.stopMeetingBarServer()
+		a.calOnce.Do(func() { close(a.calStop) })
 		// Remove the session hotkey bind the app added.
 		a.hotkeyWatchOnce.Do(func() { close(a.hotkeyWatchStop) })
 		a.hotkeyOpMu.Lock()

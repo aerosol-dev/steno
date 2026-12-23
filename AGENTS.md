@@ -595,7 +595,8 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   are 0, which otherwise caps move/resize/maximize/fullscreen on larger
   monitors: sidebar
   modules = Home (Dictation: resident toggle, hotkey keycaps, "Open
-  dictation bar") / History (completed dictations list/search/detail/raw
+  dictation bar") / Meetings / Calendar (month grid, upcoming list and ICS
+  source manager backed by `steno/calendar`) / History (completed dictations list/search/detail/raw
   toggle/copy/delete, Copy last) / Meetings (saved local meetings:
   streaming start/stop, live meters + timeline transcript, saved
   list/detail, retry, delete; temp WAVs removed after transcription) /
@@ -687,6 +688,12 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   `DefaultTitle` = `Dictation YYYY-MM-DD HH:MM`; tests cover modes, cloud
   fallback, list/detail/search/delete. `panel/bar/` saves after cleanup
   before delivery, failure logs only.
+- `calendar/` - local calendar sources: `Source` (`ics_url` or `ics_file`),
+  `Event`, `Status`, ICS parsing (folded lines, TZID, DURATION, cancelled and
+  recurring skips), and a `Manager` that fetches with ETag or
+  If-Modified-Since, caches bodies under `<data dir>/calendar`, merges and
+  dedupes events, and keeps the last good parse on failure. URL sources are
+  secrets resolved from the keyring by the caller.
 - `store/` - local SQLite session store (`modernc.org/sqlite`, pure Go):
   `Open` (creates parent dirs + schema), `CreateSession`,
   `EndSession`, `SetSessionStatus`, `SetSessionAudio`, `AppendSegment`,

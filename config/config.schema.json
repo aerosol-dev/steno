@@ -48,7 +48,8 @@
     "meetings": { "$ref": "#/$defs/MeetingsConfig" },
     "history": { "$ref": "#/$defs/HistoryConfig" },
     "delivery": { "$ref": "#/$defs/DeliveryConfig" },
-    "ui": { "$ref": "#/$defs/UIConfig" }
+    "ui": { "$ref": "#/$defs/UIConfig" },
+    "calendar": { "$ref": "#/$defs/CalendarConfig" }
   },
   "$defs": {
     "DictionaryEntry": {
@@ -139,6 +140,35 @@
       "additionalProperties": false,
       "properties": {
         "mode": { "type": "string", "enum": ["off", "local", "cloud"], "default": "local" }
+      }
+    },
+    "CalendarConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "sources": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/CalendarSource" }
+        },
+        "poll_minutes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 60,
+          "default": 5,
+          "description": "How often subscribed calendars are refreshed."
+        }
+      }
+    },
+    "CalendarSource": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string" },
+        "label": { "type": "string" },
+        "kind": { "type": "string", "enum": ["ics_url", "ics_file"] },
+        "path": { "type": "string" },
+        "enabled": { "type": "boolean" },
+        "color": { "type": "string" }
       }
     },
     "UIConfig": {
