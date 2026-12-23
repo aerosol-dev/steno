@@ -90,16 +90,28 @@ Storage options:
 
 ## UI
 
-- Settings > Calendar: source list with add, edit, enable, remove, last sync
-  and error per source.
+Calendar is its own sidebar module, not a Settings pane. Sidebar order:
+Home, Meetings, Calendar, History, Settings.
+
+- Calendar page:
+  - A month grid with event markers, today highlighted, and previous / next
+    month navigation.
+  - An upcoming list for the selected day or the next few events.
+  - Source management in the same page: add by ICS URL or file, rename,
+    enable or disable, remove, and see last sync plus per-source errors.
+  - Event detail on click: title, time, source, join link and an action to
+    start a meeting with the title and link prefilled. The meeting action can
+    arrive after the first read-only slice.
 - Home: next meeting, or the current one.
 - Meeting prompt: calendar title and join link, editable before recording.
 - In-app help: one short note about provider lag and local storage. Later.
 
 ## First slice acceptance
 
+- Calendar appears in the sidebar between Meetings and History.
+- The page shows a month grid and an upcoming list from merged sources.
 - Add several ICS sources by URL or local file.
-- Enable, disable, rename and remove each source.
+- Enable, disable, rename and remove each source from the Calendar page.
 - Show the next few merged events and mark the current one.
 - The meeting prompt uses the calendar title and join link.
 - Adaptive polling uses conditional requests and keeps the last good data.
@@ -113,4 +125,6 @@ Storage options:
 - Event window size.
 - Show attendees or only title, time and join link.
 - Whether calendar events should feed meeting notes.
+- Whether the meeting action lives in the first slice or the next one.
+- Month grid in the first slice, or only a grouped upcoming list.
 - OAuth provider support after the ICS slice proves useful.
