@@ -412,6 +412,19 @@ function renderHome(h) {
   cleanupState.textContent = cleanup ? 'Enabled' : 'Optional';
   cleanupState.className = 'readiness-state ' + (cleanup ? 'ok' : '');
 
+  const nextMeeting = h.nextMeeting;
+  $('homeMeetingPanel').classList.toggle('hidden', !nextMeeting);
+  if (nextMeeting) {
+    $('homeMeetingTitle').textContent = nextMeeting.title || 'Meeting';
+    const start = new Date(nextMeeting.start);
+    const day = start.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+    $('homeMeetingWhen').textContent = nextMeeting.allDay ? day + ', all day' : day + ', ' + fmtCalendarTime(nextMeeting.start);
+    $('homeMeetingSource').textContent = nextMeeting.sourceLabel || '';
+    const join = $('homeMeetingJoin');
+    join.dataset.url = nextMeeting.joinUrl || '';
+    join.classList.toggle('hidden', !nextMeeting.joinUrl);
+  }
+
   const steps = [];
   if (!modelReady) {
     steps.push({ title: 'Install a dictation model', hint: 'Choose or download ' + (h.modelName || 'a model') + ' in Dictation settings.', page: 'dictation', action: 'Open dictation settings' });
@@ -497,6 +510,12 @@ async function refreshHome() {
 
 $('homeHistoryOpen').addEventListener('click', () => showPage('history'));
 $('homeMeetingsOpen').addEventListener('click', () => showPage('meetings'));
+$('homeMeetingOpen').addEventListener('click', () => showPage('calendar'));
+$('homeMeetingJoin').addEventListener('click', (e) => {
+  e.preventDefault();
+  const url = e.currentTarget.dataset.url;
+  if (url && window.runtime && window.runtime.BrowserOpenURL) window.runtime.BrowserOpenURL(url);
+});
 
 async function refreshState() {
   try {
@@ -1351,11 +1370,17 @@ function renderCalendarDayPanel() {
       appendLinkified(desc, ev.description);
       body.appendChild(desc);
     }
-    if (ev.joinUrl) {
-      const actions = el('div', 'calendar-day-actions');
-      actions.appendChild(calendarJoinLink(ev.joinUrl));
-      body.appendChild(actions);
-    }
+    const actions = el('div', 'calendar-day-actions');
+    if (ev.joinUrl) actions.appendChild(calendarJoinLink(ev.joinUrl));
+    const startBtn = el('button', 'ghost small', 'Start meeting');
+    startBtn.type = 'button';
+    startBtn.addEventListener('click', () => {
+      $('meetingTitle').value = ev.title || '';
+      showPage('meetings');
+      startMeeting();
+    });
+    actions.appendChild(startBtn);
+    body.appendChild(actions);
     details.appendChild(body);
     list.appendChild(details);
   });

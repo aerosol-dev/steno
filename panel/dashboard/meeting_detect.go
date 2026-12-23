@@ -115,14 +115,29 @@ func (a *App) meetingBusy() bool {
 func (a *App) handlePromptUpdate(u meetingprompt.Update) {
 	switch u.Kind {
 	case meetingprompt.ShowPrompt:
-		a.emitMeetingPrompt(u.Prompt)
+		prompt := a.promptForUI(u.Prompt)
+		a.emitMeetingPrompt(prompt)
 		if a.dashboardHidden.Load() {
-			a.showPromptNotification(u.Prompt)
+			a.showPromptNotification(prompt)
 		}
 	case meetingprompt.HidePrompt:
 		a.emitMeetingPrompt(nil)
 		a.hidePromptNotification()
 	}
+}
+
+// promptForUI copies a prompt and fills the title from the calendar when a
+// timed meeting is current or about to start. The stored prompt keeps its
+// own default title.
+func (a *App) promptForUI(p *meetingprompt.Prompt) *meetingprompt.Prompt {
+	if p == nil {
+		return nil
+	}
+	copy := *p
+	if title := a.calendarPromptTitle(time.Now()); title != "" {
+		copy.Title = title
+	}
+	return &copy
 }
 
 func (a *App) emitMeetingPrompt(p *meetingprompt.Prompt) {
@@ -136,8 +151,9 @@ func (a *App) emitMeetingPrompt(p *meetingprompt.Prompt) {
 // dashboard frontend (also used after the window is restored from tray).
 func (a *App) MeetingPromptState() *meetingprompt.Prompt {
 	a.promptMu.Lock()
-	defer a.promptMu.Unlock()
-	return a.prompts.Current()
+	cur := a.prompts.Current()
+	a.promptMu.Unlock()
+	return a.promptForUI(cur)
 }
 
 // DismissMeetingPrompt hides the prompt and suppresses that call until the
@@ -164,6 +180,9 @@ func (a *App) AcceptMeetingPrompt(title string) MeetingPreviewState {
 	a.handlePromptUpdate(u)
 	if strings.TrimSpace(title) == "" && cur != nil {
 		title = cur.Title
+		if cal := a.calendarPromptTitle(time.Now()); cal != "" {
+			title = cal
+		}
 	}
 	st := a.StartMeeting(title)
 	a.emitMeetingState(st)

@@ -111,6 +111,32 @@ func (a *App) refreshCalendars(m *calendar.Manager, timeout time.Duration) {
 	_ = m.Refresh(ctx)
 }
 
+// nextCalendarEvent returns the current or next event in the next week.
+func (a *App) nextCalendarEvent(at time.Time) *calendar.Event {
+	m := a.calendarManager()
+	events := m.Events(at.Add(-12*time.Hour), at.AddDate(0, 0, 7))
+	for i := range events {
+		if events[i].End.After(at) {
+			ev := events[i]
+			return &ev
+		}
+	}
+	return nil
+}
+
+// calendarPromptTitle is the calendar title to prefill a detected call.
+// It only applies near a timed event so an unrelated call is not mislabeled.
+func (a *App) calendarPromptTitle(at time.Time) string {
+	ev := a.nextCalendarEvent(at)
+	if ev == nil || ev.AllDay {
+		return ""
+	}
+	if at.Before(ev.Start.Add(-15*time.Minute)) || at.After(ev.End.Add(15*time.Minute)) {
+		return ""
+	}
+	return ev.Title
+}
+
 func calendarRange(fromMS, toMS int64) (time.Time, time.Time) {
 	now := time.Now()
 	if fromMS == 0 && toMS == 0 {

@@ -1,11 +1,15 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"steno/calendar"
+	"steno/config"
 )
 
 func TestCalendarRange(t *testing.T) {
@@ -58,7 +62,7 @@ func TestCalendarUIStatic(t *testing.T) {
 	}
 	for _, want := range []string{
 		`data-page="calendar"`, `id="page-calendar"`, `id="calendarGrid"`,
-		`id="calendarSourceList"`, `id="addCalendarSource"`, `id="calendarRefresh"`, `id="calendarDayPanel"`, `id="calendarDayList"`, `id="calendarDayClose"`,
+		`id="calendarSourceList"`, `id="addCalendarSource"`, `id="calendarRefresh"`, `id="calendarDayPanel"`, `id="calendarDayList"`, `id="calendarDayClose"`, `id="homeMeetingPanel"`, `id="homeMeetingJoin"`,
 	} {
 		if !strings.Contains(string(html), want) {
 			t.Fatalf("calendar UI missing %q", want)
@@ -71,10 +75,47 @@ func TestCalendarUIStatic(t *testing.T) {
 	for _, want := range []string{
 		"loadCalendar", "renderCalendarGrid", "renderCalendarSources",
 		"AddCalendarSource", "UpdateCalendarSource", "RemoveCalendarSource",
-		"RefreshCalendars", "renderCalendarDayPanel", "selectCalendarDay", "appendLinkified",
+		"RefreshCalendars", "renderCalendarDayPanel", "selectCalendarDay", "appendLinkified", "nextMeeting", "homeMeetingOpen",
 	} {
 		if !strings.Contains(string(js), want) {
 			t.Fatalf("calendar script missing %q", want)
 		}
+	}
+}
+
+func TestNextCalendarEventAndPromptTitle(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	path := filepath.Join(t.TempDir(), "soon.ics")
+	start := time.Now().Add(10 * time.Minute).UTC()
+	body := fmt.Sprintf(`BEGIN:VCALENDAR
+BEGIN:VEVENT
+UID:soon
+SUMMARY:Module 14 final exam
+DTSTART:%s
+DTEND:%s
+END:VEVENT
+END:VCALENDAR`, start.Format("20060102T150405Z"), start.Add(time.Hour).Format("20060102T150405Z"))
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg := config.Defaults()
+	cfg.Calendar.Sources = []calendar.Source{{ID: "cal-1", Label: "Work", Kind: calendar.KindICSFile, Path: path, Enabled: true}}
+	if err := config.Save("", cfg); err != nil {
+		t.Fatal(err)
+	}
+	a := &App{}
+	if view := a.RefreshCalendars(); view.Error != "" {
+		t.Fatal(view.Error)
+	}
+	ev := a.nextCalendarEvent(time.Now())
+	if ev == nil || ev.Title != "Module 14 final exam" {
+		t.Fatalf("next event = %+v", ev)
+	}
+	if got := a.calendarPromptTitle(time.Now()); got != "Module 14 final exam" {
+		t.Fatalf("prompt title = %q", got)
+	}
+	if got := a.calendarPromptTitle(time.Now().Add(3 * time.Hour)); got != "" {
+		t.Fatalf("far prompt title = %q, want empty", got)
 	}
 }

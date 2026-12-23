@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"steno/audio"
+	"steno/calendar"
 	"steno/config"
 	"steno/history"
 	"steno/model"
@@ -23,6 +24,7 @@ type HomeView struct {
 	MicrophoneName  string                   `json:"microphoneName"`
 	CleanupEnabled  bool                     `json:"cleanupEnabled"`
 	Onboarding      OnboardingView           `json:"onboarding"`
+	NextMeeting     *calendar.Event          `json:"nextMeeting,omitempty"`
 	RecentDictation *store.DictationListItem `json:"recentDictation,omitempty"`
 	RecentMeeting   *store.Session           `json:"recentMeeting,omitempty"`
 	Error           string                   `json:"error,omitempty"`
@@ -82,6 +84,7 @@ func (a *App) Home() HomeView {
 	}
 
 	v.Onboarding = onboardingView(currentOnboarding())
+	v.NextMeeting = a.nextCalendarEvent(time.Now())
 
 	if st, serr := a.openStore(); serr == nil {
 		sctx := context.Background()

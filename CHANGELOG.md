@@ -16,6 +16,7 @@ Versioning uses `0.MINOR.PATCH-beta.N`. Feature milestones bump `MINOR`, bug fix
 - Dictionary settings now suggest entries from recent raw versus cleaned dictations. Suggestions are grouped by term, show their variants and count, and are never saved until added.
 - Dictionary terms and suggestions scroll when the lists get long.
 - Added the Calendar page with a month grid, a day timeline under the calendar, ICS source management and clickable event links.
+- Home shows the next calendar meeting, and a detected call prefills the calendar event title in the meeting prompt.
 - Set the StenoLive window icon and utility window hints so it stays out of the dock where the desktop supports it.
 - The dictation phase chip now shows Transcribing or Cleaning with a small pie indicator and elapsed seconds.
 - The Hyprland runtime hotkey bind is restored automatically after a config reload, so the hotkey keeps working.
