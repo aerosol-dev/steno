@@ -40,7 +40,8 @@ mishearings.
   and shows how often it appeared.
 - Existing terms and variants are excluded, and ordinary grammar or filler
   changes are filtered out.
-- Nothing is saved until Add is pressed. Dismiss hides a suggestion in this
-  install.
+- Nothing is saved until Add is pressed. Dismiss moves a suggestion into a
+  Previously dismissed accordion, where it can be restored or added later.
+  Scan refreshes both lists from history.
 - Only dictations that stored both raw and cleaned text can produce
   suggestions.

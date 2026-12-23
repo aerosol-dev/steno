@@ -1088,32 +1088,55 @@ function suggestionKey(s) {
   return (String(s.term || '') + '|' + (s.variants || []).join(',')).toLowerCase();
 }
 
+function appendSuggestionRow(box, s, dismissed) {
+  const row = el('div', 'suggest-row' + (dismissed ? ' dismissed' : ''));
+  const main = el('div', 'suggest-main');
+  main.appendChild(el('strong', '', s.term || ''));
+  if (s.variants && s.variants.length) {
+    main.appendChild(el('span', 'suggest-variants', 'sounds like: ' + s.variants.join(', ')));
+  }
+  row.appendChild(main);
+  row.appendChild(el('span', 'suggest-count', String(s.count || 0)));
+  const add = el('button', 'ghost small', 'Add');
+  add.type = 'button';
+  add.addEventListener('click', () => addDictionarySuggestion(s));
+  row.appendChild(add);
+  if (dismissed) {
+    const restore = el('button', 'ghost small', 'Restore');
+    restore.type = 'button';
+    restore.addEventListener('click', () => restoreDictionarySuggestion(s));
+    row.appendChild(restore);
+  } else {
+    const dismiss = el('button', 'ghost small', 'Dismiss');
+    dismiss.type = 'button';
+    dismiss.addEventListener('click', () => dismissDictionarySuggestion(s));
+    row.appendChild(dismiss);
+  }
+  box.appendChild(row);
+}
+
 function renderDictionarySuggestions() {
   const box = $('dictionarySuggestions');
   if (!box) return;
   box.innerHTML = '';
-  const visible = dictionarySuggestions.filter((s) => !dismissedSuggestions.has(suggestionKey(s)));
-  const empty = $('dictionarySuggestionsEmpty');
-  if (empty) empty.classList.toggle('hidden', !dictionarySuggestionsLoaded || visible.length > 0);
-  visible.forEach((s) => {
-    const row = el('div', 'suggest-row');
-    const main = el('div', 'suggest-main');
-    main.appendChild(el('strong', '', s.term || ''));
-    if (s.variants && s.variants.length) {
-      main.appendChild(el('span', 'suggest-variants', 'sounds like: ' + s.variants.join(', ')));
-    }
-    row.appendChild(main);
-    row.appendChild(el('span', 'suggest-count', String(s.count || 0)));
-    const add = el('button', 'ghost small', 'Add');
-    add.type = 'button';
-    add.addEventListener('click', () => addDictionarySuggestion(s));
-    const dismiss = el('button', 'ghost small', 'Dismiss');
-    dismiss.type = 'button';
-    dismiss.addEventListener('click', () => dismissDictionarySuggestion(s));
-    row.appendChild(add);
-    row.appendChild(dismiss);
-    box.appendChild(row);
+  const visible = [];
+  const dismissed = [];
+  dictionarySuggestions.forEach((s) => {
+    if (dismissedSuggestions.has(suggestionKey(s))) dismissed.push(s);
+    else visible.push(s);
   });
+  const empty = $('dictionarySuggestionsEmpty');
+  if (empty) empty.classList.toggle('hidden', !dictionarySuggestionsLoaded || visible.length > 0 || dismissed.length > 0);
+  visible.forEach((s) => appendSuggestionRow(box, s, false));
+  if (dismissed.length) {
+    const details = el('details', 'suggest-dismissed');
+    const summary = el('summary', '');
+    summary.appendChild(document.createTextNode('Previously dismissed'));
+    summary.appendChild(el('span', 'suggest-dismissed-count', String(dismissed.length)));
+    details.appendChild(summary);
+    dismissed.forEach((s) => appendSuggestionRow(details, s, true));
+    box.appendChild(details);
+  }
 }
 
 async function scanDictionarySuggestions() {
@@ -1147,13 +1170,23 @@ async function addDictionarySuggestion(s) {
   }
 }
 
-function dismissDictionarySuggestion(s) {
-  dismissedSuggestions.add(suggestionKey(s));
+function saveDismissedSuggestions() {
   try {
     localStorage.setItem('steno-dict-dismissed', JSON.stringify(Array.from(dismissedSuggestions)));
   } catch (e) {
     // Dismissal is a convenience, not required state.
   }
+}
+
+function dismissDictionarySuggestion(s) {
+  dismissedSuggestions.add(suggestionKey(s));
+  saveDismissedSuggestions();
+  renderDictionarySuggestions();
+}
+
+function restoreDictionarySuggestion(s) {
+  dismissedSuggestions.delete(suggestionKey(s));
+  saveDismissedSuggestions();
   renderDictionarySuggestions();
 }
 

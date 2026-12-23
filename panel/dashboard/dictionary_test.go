@@ -53,7 +53,7 @@ func TestDictionaryUIStatic(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"SaveDictionary", "renderDictionary", "editDictionaryEntry", "removeDictionaryEntry", "SuggestDictionaryTerms", "renderDictionarySuggestions", "scanDictionarySuggestions", "addDictionarySuggestion"} {
+	for _, want := range []string{"SaveDictionary", "renderDictionary", "editDictionaryEntry", "removeDictionaryEntry", "SuggestDictionaryTerms", "renderDictionarySuggestions", "scanDictionarySuggestions", "addDictionarySuggestion", "restoreDictionarySuggestion", "Previously dismissed"} {
 		if !strings.Contains(string(js), want) {
 			t.Fatalf("dictionary script missing %q", want)
 		}
