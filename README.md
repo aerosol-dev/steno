@@ -1,42 +1,36 @@
 # steno
 
-Local speech-to-text for Linux (Hyprland-first) with a Windows 11 beta:
-dictation and meetings. Go, MIT. Created to work in the auto-school
-ecosystem as **auto-school-recorder v2** (Ingest v2 comes later).
+Local speech-to-text for Linux (Hyprland first) with a Windows 11 beta:
+dictation and meetings. Press a hotkey, speak, and the text lands in the
+window you were typing into. The model runs on your machine, so it works
+offline and nothing you say is sent anywhere.
 
-Daily install is the **Flatpak** (`dev.aerosol.Steno`), built locally
-for now. ASR runs in a separate `steno-asr-worker` process with Vulkan GPU
-when available and automatic CPU fallback.
+Go, MIT. App id `dev.aerosol.Steno`. ASR runs in a separate
+`steno-asr-worker` process with Vulkan GPU when available and automatic CPU
+fallback.
 
-**Design decisions & contracts:** [DESIGN.md](DESIGN.md) ·
-**Agent/session handbook:** [AGENTS.md](AGENTS.md)
+[Site](https://aerosol.dev/steno) · [Docs](https://docs.aerosol.dev/steno/install/) · [Releases](https://github.com/aerosol-dev/steno/releases) · [Design](DESIGN.md) · [Agents](AGENTS.md)
 
-## Quickstart (this machine)
+## Install
 
-Daily use: build/install the Flatpak (see [Flatpak](#flatpak-beta-hyprland))
-and run `flatpak run dev.aerosol.Steno`.
-
-Dev source build:
+Daily install is the **Flatpak** on Linux, plus an `.msi` or portable `.zip`
+on Windows 11. Everything is attached to
+[GitHub releases](https://github.com/aerosol-dev/steno/releases).
 
 ```bash
-cd /mnt/dev/Repos/steno
-make build      # bin/steno + bin/steno-asr-worker
-make panel      # bin/steno-live (standalone GTK layer-shell dictation bar)
-make dashboard  # bin/steno-dashboard + bin/steno-meetbar (Home + History + Meetings + Settings)
-./bin/steno hotkey --install    # Hyprland overlay window rules only (Flatpak is the app entry)
+./packaging/flatpak/install.sh steno-x86_64.flatpak
+flatpak run dev.aerosol.Steno
 ```
 
-Requires `third_party/toolchain/` (whisper.cpp plus the bundled
-transcribe.cpp library, see [third_party/PIN.md](third_party/PIN.md)) and the
-models in `~/.local/share/steno/models/`. Settings > Dictation downloads the
-catalog models: Parakeet Unified English (default for English, streaming) or
-Parakeet v3 (other languages).
+The Parakeet model is not bundled. Download one in **Settings > Dictation** on
+first run. See [Flatpak](#flatpak-beta-hyprland) and [Windows](#windows-beta)
+for the details of each platform.
 
-## Using it
+## Quick start
 
-Open the **steno** app (the Home/dashboard window). Opening it warms the
-resident dictation bar (model loaded, hidden) so the hotkey is live. The bar
-only runs while the app is running.
+Open the **steno** app (the Home window). Opening it warms the resident
+dictation bar (model loaded, hidden) so the hotkey is live. The bar only runs
+while the app is running.
 
 **Click into the destination window first** (the paste target is captured at
 hotkey press), then:
@@ -47,40 +41,29 @@ speak
 Super+Shift+D    → stop → transcribe (parakeet) → cleanup (optional) → paste
 ```
 
-Delivery uses the in-process GTK clipboard plus a single paste chord
-(virtual keyboard, `internal/uinput`), then the previous clipboard is
-restored and the transcript removed from cliphist. Settings > LLM cleanup can
-run the final transcript through an OpenAI-compatible model (BYOK, key in the
-OS keyring).
+## What it does
 
-The **History** page lists completed dictations newest first with search,
-detail, raw versus cleaned toggle when they differ, copy and delete. Save
-setting is under Settings > History: off, on this device or cloud stub
-with local pending fallback.
+- **Dictation.** Toggle, push-to-talk or hands-free. Delivery uses the
+  in-process GTK clipboard plus a single paste chord (virtual keyboard,
+  `internal/uinput`), then restores the previous clipboard and removes the
+  transcript from cliphist.
+- **Cleanup.** Settings > LLM cleanup can run the final transcript through an
+  OpenAI-compatible model (BYOK, key in the OS keyring).
+- **History.** Completed dictations newest first, with search, detail, raw
+  versus cleaned toggle when they differ, copy and delete. Settings > History
+  chooses off, on this device or cloud stub with local pending fallback.
+- **Meetings.** Dual-channel capture, a live transcript timeline, notes and
+  export. See [Meetings](#meetings-early-phase-2).
+- **Settings.** LLM cleanup (model list fetched from the endpoint), dictation
+  (hotkey per desktop, language, model picker with Auto and catalog
+  downloads), History save mode, Meetings capture, Advanced (engine command,
+  whisper path, debug, ASR mode stub), and the collapsed Danger zone (delivery
+  grace, VAD sensitivity).
 
-The **Settings** page edits the config: LLM cleanup (model list fetched from
-the endpoint), dictation (hotkey per desktop, language, model picker with
-Auto and catalog downloads), History save mode, Meetings capture, Advanced
-(engine command, whisper path, debug, ASR mode stub), and the collapsed
-Danger zone (delivery grace, VAD sensitivity).
+## Configuration
 
-## Churning versions (after code changes)
-
-```bash
-make build panel dashboard   # rebuild all binaries into bin/
-```
-
-- The compositor bind execs `bin/steno` directly → **the next hotkey press
-  automatically runs the new binary**. No install step.
-- ⚠ Stale processes: any recording child or overlay still running when you
-  rebuild keeps executing OLD code until it finishes. If behavior looks
-  stale: `pkill -x steno; pkill -x steno-live; pkill -x steno-dashboard`
-  (kills any in-flight recording too).
-
-## Config - `~/.config/steno/config.json`
-
-Editable from the steno app's Settings page, or by hand (hand edits are
-honored on the next load). The schema is at
+`~/.config/steno/config.json`, editable from Settings or by hand (hand edits
+are honored on the next load). The schema is at
 [`config/config.schema.json`](config/config.schema.json); add `"$schema"`
 to `config.json` for editor completion.
 
@@ -282,6 +265,59 @@ marked coming soon. Full per-desktop instructions, the manual test matrix,
 data/model locations per OS and current portability gaps are in
 [docs/platform-integration.md](docs/platform-integration.md).
 
+## Development
+
+Dev source build:
+
+```bash
+make build      # bin/steno + bin/steno-asr-worker
+make panel      # bin/steno-live (standalone GTK layer-shell dictation bar)
+make dashboard  # bin/steno-dashboard + bin/steno-meetbar (Home + History + Meetings + Settings)
+./bin/steno hotkey --install    # Hyprland overlay window rules only (Flatpak is the app entry)
+```
+
+Requires `third_party/toolchain/` (whisper.cpp plus the bundled
+transcribe.cpp library, see [third_party/PIN.md](third_party/PIN.md)) and the
+models in `~/.local/share/steno/models/`. Settings > Dictation downloads the
+catalog models: Parakeet Unified English (default for English, streaming) or
+Parakeet v3 (other languages).
+
+### Rebuild after code changes
+
+```bash
+make build panel dashboard   # rebuild all binaries into bin/
+```
+
+- The compositor bind execs `bin/steno` directly, so **the next hotkey press
+  automatically runs the new binary**. No install step.
+- Stale processes: any recording child or overlay still running when you
+  rebuild keeps executing OLD code until it finishes. If behavior looks
+  stale: `pkill -x steno; pkill -x steno-live; pkill -x steno-dashboard`
+  (kills any in-flight recording too).
+
+### Dev loop (rebuild guarantees)
+
+```bash
+make dev          # terminal watcher: rebuilds all binaries ~1s after any .go save
+make hooks        # one-time: prek hooks (golangci-lint + tests on every commit)
+```
+
+Full build-flow reference (targets, version stamping, churn checklist,
+troubleshooting): [docs/dev-loop.md](docs/dev-loop.md).
+
+- The watcher means you never test stale binaries. Save, wait for the
+  "rebuilding" line, test. Install `entr` (`sudo pacman -S entr`) and the
+  watcher upgrades to instant rebuilds automatically.
+- `./bin/steno version` prints the build stamp for the binary you are running.
+- Pre-commit runs vet + tests only (fast). Rebuilds live in `make dev`,
+  not in hooks. Release packaging (goreleaser + CI) comes with phase 2.
+
+### For agents and contributors
+
+Read [AGENTS.md](AGENTS.md) before touching code: cgo quarantine rules,
+the verify-after-build discipline, and reusable findings from debugging
+this stack (hyprctl quirks, ABI encoding, kernel input events).
+
 ## Troubleshooting
 
 | Symptom | Check |
@@ -294,25 +330,18 @@ data/model locations per OS and current portability gaps are in
 Source of truth for resident sessions: `/run/user/1000/steno/live.log`
 (or the Flatpak runtime path).
 
-## For agents / contributors
+## Docs
 
-Read [AGENTS.md](AGENTS.md) before touching code: cgo quarantine rules,
-the verify-after-build discipline, and reusable findings from debugging
-this stack (hyprctl quirks, ABI encoding, kernel input events).
+| Doc | What it covers |
+| --- | --- |
+| [docs.aerosol.dev/steno](https://docs.aerosol.dev/steno/install/) | Install, dictation, meetings, configuration, troubleshooting |
+| [DESIGN.md](DESIGN.md) | Contracts and design decisions |
+| [AGENTS.md](AGENTS.md) | The handbook for agents working in this repo |
+| [docs/meetings.md](docs/meetings.md) | Meeting capture details and the auto-school seam |
+| [docs/platform-integration.md](docs/platform-integration.md) | Per-desktop behavior and the test matrix |
+| [docs/windows-testing.md](docs/windows-testing.md) | Windows install steps and known limits |
+| [docs/dev-loop.md](docs/dev-loop.md) | Build targets, version stamping, churn checklist |
 
-## Dev loop (rebuild guarantees)
+## License
 
-```bash
-make dev          # terminal watcher: rebuilds all binaries ~1s after any .go save
-make hooks        # one-time: prek hooks (golangci-lint + tests on every commit)
-```
-
-Full build-flow reference (targets, version stamping, churn checklist,
-troubleshooting): [docs/dev-loop.md](docs/dev-loop.md).
-
-- The watcher means you never test stale binaries - save, wait for the
-  "rebuilding" line, test. Install `entr` (`sudo pacman -S entr`) and the
-  watcher upgrades to instant rebuilds automatically.
-- `./bin/steno version` prints the build stamp for the binary you are running.
-- Pre-commit runs vet + tests only (fast). Rebuilds live in `make dev`,
-  not in hooks. Release packaging (goreleaser + CI) comes with phase 2.
+MIT.
