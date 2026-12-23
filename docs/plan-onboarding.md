@@ -32,7 +32,7 @@ the Home setup checklist, and it does not configure the app for the user.
 - On wide windows the card floats below the target and zigzags left,
   center and right between steps. The page scrolls the target near the top
   when there is not enough room under it. The card sits top center for the
-  welcome step and bottom right for the final step. Under 1100 px it becomes
+  welcome step and in the middle of the window for the final step. Under 1100 px it becomes
   a bottom sheet, and under 720 px a full width bottom sheet.
 - Back, Next and Skip are always available except on the last step. Back
   returns to earlier steps, including steps that changed page or pane.

@@ -48,7 +48,8 @@
 
   // placeCard floats the card around the target. It sits below the target and
   // zigzags left, right or center per step, so it moves both vertically and
-  // laterally. No target steps sit top center or bottom right.
+  // laterally. The welcome step sits top center and the final step sits in the
+  // middle of the window.
   function placeCard(target) {
     const card = document.getElementById('tourCard');
     if (!card) return;
@@ -77,8 +78,8 @@
         y = above >= pad ? above : vh - ch - pad;
       }
     } else if (index === steps.length - 1) {
-      x = vw - cw - pad;
-      y = vh - ch - pad;
+      x = (vw - cw) / 2;
+      y = (vh - ch) / 2;
     }
     x = Math.max(pad, Math.min(vw - cw - pad, x));
     y = Math.max(pad, Math.min(vh - ch - pad, y));
@@ -346,7 +347,7 @@
       target: '#page-history .split-layout',
       align: 'left',
       title: 'History stays local',
-      body: 'Completed dictations and meetings are saved in local SQLite.',
+      body: 'Completed dictations and meetings are saved locally.',
       points: ['Change or turn off saving in Settings > History.', 'Raw text is kept when cleanup fails.'],
     },
     {
