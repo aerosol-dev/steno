@@ -66,8 +66,12 @@ type App struct {
 	barStop    func()
 	barCmd     *exec.Cmd
 
-	hotkeyMu      sync.Mutex
-	hotkeyBinding hotkey.Binding
+	hotkeyMu        sync.Mutex
+	hotkeyBinding   hotkey.Binding
+	hotkeyBackend   hotkey.Backend
+	hotkeyOpMu      sync.Mutex
+	hotkeyWatchStop chan struct{}
+	hotkeyWatchOnce sync.Once
 
 	trayMu   sync.Mutex
 	trayStop func()
@@ -77,7 +81,11 @@ type App struct {
 }
 
 func NewApp() *App {
-	return &App{barTracker: meetbar.NewTracker(), prompts: meetingprompt.New()}
+	return &App{
+		barTracker:      meetbar.NewTracker(),
+		prompts:         meetingprompt.New(),
+		hotkeyWatchStop: make(chan struct{}),
+	}
 }
 
 // Startup implements wails OnStartup: opening the steno app warms the
@@ -109,6 +117,7 @@ func (a *App) Startup(ctx context.Context) {
 		}
 		fmt.Fprintln(os.Stderr, "steno: hotkey backend:", info.Detail)
 	}()
+	go a.watchRuntimeHotkey()
 	go func() {
 		time.Sleep(150 * time.Millisecond)
 		if !residentRunning() {
@@ -150,6 +159,8 @@ func (a *App) bindRuntimeHotkey(ctx context.Context) (hotkey.BindingInfo, error)
 }
 
 func (a *App) rebindRuntimeHotkey(ctx context.Context, p hotkey.Parsed) (hotkey.BindingInfo, error) {
+	a.hotkeyOpMu.Lock()
+	defer a.hotkeyOpMu.Unlock()
 	a.stopRuntimeHotkey()
 	info, binding, err := hotkey.BindRuntime(ctx, p, dictationRecordCommand(), func() {
 		a.toggleDictationFromHotkey()
@@ -159,8 +170,52 @@ func (a *App) rebindRuntimeHotkey(ctx context.Context, p hotkey.Parsed) (hotkey.
 	}
 	a.hotkeyMu.Lock()
 	a.hotkeyBinding = binding
+	a.hotkeyBackend = info.Backend
 	a.hotkeyMu.Unlock()
 	return info, nil
+}
+
+// watchRuntimeHotkey restores the Hyprland runtime bind if a config reload
+// clears it. Runtime binds are session-scoped, so without this the hotkey
+// silently stops working until the app restarts.
+func (a *App) watchRuntimeHotkey() {
+	ticker := time.NewTicker(5 * time.Second)
+	defer ticker.Stop()
+	lastErr := ""
+	for {
+		select {
+		case <-a.hotkeyWatchStop:
+			return
+		case <-ticker.C:
+		}
+		a.hotkeyMu.Lock()
+		backend := a.hotkeyBackend
+		a.hotkeyMu.Unlock()
+		if backend != hotkey.BackendHyprland {
+			continue
+		}
+		cfg, err := config.Load("")
+		if err != nil {
+			continue
+		}
+		p, err := hotkey.Parse(cfg.Hotkey)
+		if err != nil {
+			continue
+		}
+		a.hotkeyOpMu.Lock()
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		err = hotkey.EnsureRuntimeBind(ctx, p, dictationRecordCommand())
+		cancel()
+		a.hotkeyOpMu.Unlock()
+		if err != nil {
+			if msg := err.Error(); msg != lastErr {
+				fmt.Fprintln(os.Stderr, "steno: hotkey refresh:", msg)
+				lastErr = msg
+			}
+		} else {
+			lastErr = ""
+		}
+	}
 }
 
 func (a *App) stopRuntimeHotkey() {
@@ -202,7 +257,10 @@ func (a *App) Shutdown(ctx context.Context) {
 		a.stopMeetingBar()
 		a.stopMeetingBarServer()
 		// Remove the session hotkey bind the app added.
+		a.hotkeyWatchOnce.Do(func() { close(a.hotkeyWatchStop) })
+		a.hotkeyOpMu.Lock()
 		a.stopRuntimeHotkey()
+		a.hotkeyOpMu.Unlock()
 		if residentRunning() {
 			_ = livecontrol.SendQuit()
 			deadline := time.Now().Add(2 * time.Second)

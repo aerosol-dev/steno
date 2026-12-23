@@ -57,6 +57,13 @@ func EnsureRuntimeBind(ctx context.Context, p Parsed, recordCmd string) error {
 	if err != nil {
 		return err
 	}
+	// Already bound by this app: repeated calls are a cheap no-op so a
+	// watcher can restore the bind after a Hyprland config reload.
+	for _, b := range binds {
+		if isRuntimeBindDescription(b.Description) && bindMatches(b, p) {
+			return nil
+		}
+	}
 	for _, b := range binds {
 		if !isRuntimeBindDescription(b.Description) {
 			continue

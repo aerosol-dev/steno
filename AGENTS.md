@@ -543,13 +543,13 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   private session bus, actions `start`/`dismiss`, NotificationClosed
   reason 2 calls OnDismiss; other OS returns `ErrUnsupported`. Gated tests
   via `dbus-run-session -- env STENO_NOTIFY_TEST=1 go test ./notify`.
-- `meetbar/` - compact meeting bar socket and state tracker, with a themed Wails frontend that reads `ui.theme` and shows the steno mark: `State`,
+- `meetbar/` - compact meeting bar socket and state tracker, with a themed Wails frontend that reads `ui.theme`: `State`,
   `Tracker` (`Start`, `SetMuted`, `SetLevel`, `Stage`, `Complete`),
   `Listen`/`Call`, commands `status`, `set-mic-muted`, `stop`,
   `show-dashboard`; pure state/socket tests.
 - `panel/livebar/` - standalone GTK3 layer-shell dictation bar (shipped as
   `bin/steno-live` by `make panel`): `barui.c`/`barui.h` native widgets
-  (themed card with the steno mark, dot, phase, waveform, timer, square X, transcript tags with
+  (themed card, dot, phase, waveform, timer, square X, transcript tags with
   word reveal, compact-to-capped expansion and auto-scroll, six-dot drag
   handle), layer-shell on Hyprland/wlroots with plain GTK fallback, GTK
   clipboard helper and `-preview` mode. Drag clamps to monitors and saves

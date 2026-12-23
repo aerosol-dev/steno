@@ -189,7 +189,7 @@ func TestUIOverhaulStaticContracts(t *testing.T) {
 		"gtk_grab_add(GTK_WIDGET(g_window))", "gtk_grab_remove(GTK_WIDGET(g_window))",
 		"drag_tick_cb", "g_drag_tick_id",
 		"gtk_window_begin_move_drag", "stop_native_drag", "native_poll_cb", "goBarUIPlainPosition",
-		"goBarUINativeDragStart", "goBarUINativeDragUnlock", "LIGHT_COLORS", "@define-color", "mark_draw_cb", "g_mark",
+		"goBarUINativeDragStart", "goBarUINativeDragUnlock", "LIGHT_COLORS", "@define-color", "gtk_window_set_icon_name",
 		`g_signal_connect(g_window, "motion-notify-event", G_CALLBACK(drag_motion_cb), NULL)`,
 		`g_signal_connect(g_window, "grab-broken-event", G_CALLBACK(drag_grab_broken_cb), NULL)`,
 		"@define-color bar_bg", ".bar { background-color: @bar_bg;",
@@ -212,7 +212,7 @@ func TestUIOverhaulStaticContracts(t *testing.T) {
 		"#bar.error { background: #161113; border-color: rgba(229, 72, 77, 0.30); }",
 		"grid-template-columns: repeat(2, 2.5px);",
 		"font-family: ui-monospace, 'JetBrains Mono', 'Cascadia Mono', Consolas, monospace;",
-		"const rootState =", "listening…", "html[data-theme=\"light\"] #bar", `class="mark"`,
+		"const rootState =", "listening…", "html[data-theme=\"light\"] #bar",
 	} {
 		if !strings.Contains(winBar, want) {
 			t.Fatalf("winbar index.html missing %q", want)
@@ -267,15 +267,6 @@ func TestUIOverhaulStaticContracts(t *testing.T) {
 	for _, want := range []string{"Tour.init", "Tour.start", "tourReplay", "onboarding.show"} {
 		if !strings.Contains(js, want) {
 			t.Fatalf("main.js missing tour wiring %q", want)
-		}
-	}
-	meetBarBytes, err := os.ReadFile("../meetbar/frontend/dist/index.html")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, want := range []string{`class="mark"`, "mark-bars"} {
-		if !strings.Contains(string(meetBarBytes), want) {
-			t.Fatalf("meetbar index.html missing %q", want)
 		}
 	}
 	for _, gone := range []string{"text-transform: uppercase", "inset 0 1px 0 var(--line-soft)"} {
