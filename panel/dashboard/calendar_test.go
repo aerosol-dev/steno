@@ -62,7 +62,7 @@ func TestCalendarUIStatic(t *testing.T) {
 	}
 	for _, want := range []string{
 		`data-page="calendar"`, `id="page-calendar"`, `id="calendarGrid"`,
-		`id="calendarSourceList"`, `id="addCalendarSource"`, `id="calendarRefresh"`, `id="calendarDayPanel"`, `id="calendarDayList"`, `id="calendarDayClose"`, `id="homeMeetingPanel"`, `id="homeMeetingJoin"`,
+		`id="calendarSourceList"`, `id="addCalendarSource"`, `id="calendarRefresh"`, `id="calendarDayPanel"`, `id="calendarDayList"`, `id="calendarDayClose"`, `id="calendarKindSelect"`, `id="calendarKindTrigger"`, `id="calendarKindList"`, `id="homeMeetingPanel"`, `id="homeMeetingJoin"`,
 	} {
 		if !strings.Contains(string(html), want) {
 			t.Fatalf("calendar UI missing %q", want)

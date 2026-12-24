@@ -568,6 +568,18 @@ $('openBar').addEventListener('click', async () => {
 
 // ---------------- settings controls ----------------
 const languageSelect = makeSelect($('languageSelect'), () => { updateModelStatus(); queueDictationSave(); });
+const calendarKindSelect = makeSelect($('calendarKindSelect'), updateCalendarLocationPlaceholder);
+calendarKindSelect.setOptions([
+  { value: 'ics_url', label: 'ICS URL' },
+  { value: 'ics_file', label: 'Local file' },
+], 'ics_url');
+function resetCalendarKind() {
+  calendarKindSelect.setOptions([
+    { value: 'ics_url', label: 'ICS URL' },
+    { value: 'ics_file', label: 'Local file' },
+  ], 'ics_url');
+  updateCalendarLocationPlaceholder();
+}
 const dictModelSelect = makeSelect($('dictModelSelect'), () => { updateModelStatus(); queueDictationSave(); });
 const historyModeSelect = makeSelect($('historyModeSelect'), () => saveHistorySettings());
 const cleanupStyleSelect = makeSelect($('cleanupStyleSelect'), () => queueCleanupOptionsSave());
@@ -1576,7 +1588,7 @@ function shiftCalendarMonth(delta) {
 
 async function addCalendarSource() {
   const label = $('calendarLabel').value.trim();
-  const kind = $('calendarKind').value;
+  const kind = calendarKindSelect.getValue();
   const location = $('calendarLocation').value.trim();
   if (!location) {
     setStatus($('calendarSourceStatus'), 'Enter a URL or file path', 'err');
@@ -1593,6 +1605,7 @@ async function addCalendarSource() {
     }
     $('calendarLabel').value = '';
     $('calendarLocation').value = '';
+    resetCalendarKind();
     $('calendarAddForm').classList.add('hidden');
     setStatus($('calendarSourceStatus'), 'added', 'ok');
     applyCalendarView(view);
@@ -1614,6 +1627,7 @@ $('calendarToday').addEventListener('click', () => {
 $('calendarAddToggle').addEventListener('click', () => {
   const form = $('calendarAddForm');
   const show = form.classList.contains('hidden');
+  if (show) resetCalendarKind();
   form.classList.toggle('hidden', !show);
   if (show) $('calendarLabel').focus();
 });
@@ -1626,11 +1640,11 @@ $('cancelCalendarSource').addEventListener('click', () => {
   setStatus($('calendarSourceStatus'), '');
 });
 $('addCalendarSource').addEventListener('click', addCalendarSource);
-$('calendarKind').addEventListener('change', () => {
-  $('calendarLocation').placeholder = $('calendarKind').value === 'ics_file'
+function updateCalendarLocationPlaceholder() {
+  $('calendarLocation').placeholder = calendarKindSelect.getValue() === 'ics_file'
     ? '/home/you/calendar.ics'
     : 'https://example.com/calendar.ics';
-});
+}
 $('calendarDayClose').addEventListener('click', () => {
   calendarSelectedDay = null;
   calendarExpandedEvent = '';

@@ -795,10 +795,13 @@
           <div class="setting-row">
             <div class="setting-copy"><label for="calendarKind">Type</label></div>
             <div class="setting-control">
-              <select id="calendarKind">
-                <option value="ics_url">ICS URL</option>
-                <option value="ics_file">Local file</option>
-              </select>
+              <div class="select" id="calendarKindSelect">
+                <button type="button" class="select-trigger" id="calendarKindTrigger" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="calendarKindList">
+                  <span class="select-value" id="calendarKindValue"></span>
+                  <svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </button>
+                <ul class="listbox" id="calendarKindList" role="listbox" hidden></ul>
+              </div>
             </div>
           </div>
           <div class="setting-row">
