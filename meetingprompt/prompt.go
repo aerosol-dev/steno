@@ -33,6 +33,9 @@ type Prompt struct {
 	Title      string  `json:"title"`
 	Confidence float64 `json:"confidence"`
 	Reason     string  `json:"reason,omitempty"`
+	// Source marks non-detection prompts. Empty means a detected call;
+	// "calendar" is the meeting-time ping.
+	Source string `json:"source,omitempty"`
 }
 
 // UpdateKind describes a visible prompt transition.

@@ -1009,6 +1009,7 @@ async function loadSettings() {
     $('meetingAutoDetect').checked = detectSupported && !!meetings.autoDetect;
     $('meetingAutoDetect').disabled = !detectSupported;
     $('meetingAutoDetect').title = detectSupported ? '' : 'Not available on this OS yet';
+    $('calendarPrompt').checked = meetings.calendarPrompt !== false;
     $('meetingCleanupEnabled').checked = !!meetings.cleanupEnabled;
     $('meetingNotesEnabled').checked = !!meetings.notesEnabled;
     $('systemAudioHint').textContent = meetings.devicesError
@@ -1943,6 +1944,7 @@ async function saveMeetings() {
       autoDetect: !$('meetingAutoDetect').disabled && $('meetingAutoDetect').checked,
       device: meetingsDeviceSelect.getValue(),
       cleanupEnabled: $('meetingCleanupEnabled').checked,
+      calendarPrompt: $('calendarPrompt').checked,
       notesEnabled: $('meetingNotesEnabled').checked,
     });
     if (err) {
@@ -2075,7 +2077,7 @@ $('barKeepVisibleWhenIdle').addEventListener('change', async (e) => {
     e.target.disabled = false;
   }
 });
-['micMutedByDefault', 'meetingAutoDetect', 'meetingCleanupEnabled', 'meetingNotesEnabled'].forEach((id) => {
+['micMutedByDefault', 'meetingAutoDetect', 'calendarPrompt', 'meetingCleanupEnabled', 'meetingNotesEnabled'].forEach((id) => {
   $(id).addEventListener('change', queueMeetingsSave);
 });
 ['engineCommand', 'whisperModelPath'].forEach((id) => $(id).addEventListener('change', queueAdvancedSave));
@@ -2598,7 +2600,7 @@ function applyMeetingPrompt(p) {
     box.classList.add('hidden');
     return;
   }
-  $('meetingPromptHeading').textContent = (p.label || 'Meeting') + ' call detected';
+  $('meetingPromptHeading').textContent = p.source === 'calendar' ? 'Meeting time' : (p.label || 'Meeting') + ' call detected';
   $('meetingPromptTitle').value = p.title || '';
   box.classList.remove('hidden');
 }

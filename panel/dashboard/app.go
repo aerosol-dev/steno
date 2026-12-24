@@ -82,6 +82,13 @@ type App struct {
 	calStop chan struct{}
 	calOnce sync.Once
 
+	calPromptMu      sync.Mutex
+	calPromptCancel  context.CancelFunc
+	calPromptDone    chan struct{}
+	calPrompt        *meetingprompt.Prompt
+	calPromptEventID string
+	calPromptShown   map[string]bool
+
 	dbMu sync.Mutex
 	db   *store.Store
 }
@@ -106,6 +113,8 @@ func (a *App) Startup(ctx context.Context) {
 	a.startMeetingBarServer()
 	a.watchDashboardInstance()
 	a.startCalendarWatcher()
+	// Offer start-meeting prompts when a calendar event begins.
+	a.syncCalendarPromptWatcher()
 	// Start optional call detection once startup state is ready.
 	a.syncMeetingWatcher()
 	// Any meeting left in status=recording from a crash cannot still be
@@ -265,6 +274,7 @@ func (a *App) Shutdown(ctx context.Context) {
 		a.stopMeetingBar()
 		a.stopMeetingBarServer()
 		a.calOnce.Do(func() { close(a.calStop) })
+		a.stopCalendarPromptWatcher()
 		// Remove the session hotkey bind the app added.
 		a.hotkeyWatchOnce.Do(func() { close(a.hotkeyWatchStop) })
 		a.hotkeyOpMu.Lock()
@@ -479,6 +489,7 @@ type MeetingsView struct {
 	Device              string                   `json:"device"`
 	CleanupEnabled      bool                     `json:"cleanupEnabled"`
 	NotesEnabled        bool                     `json:"notesEnabled"`
+	CalendarPrompt      bool                     `json:"calendarPrompt"`
 	DevicesError        string                   `json:"devicesError,omitempty"`
 }
 
@@ -632,6 +643,7 @@ func (a *App) LoadSettings() SettingsView {
 	v.Meetings.Device = cfg.Asr.MeetingsBackend()
 	v.Meetings.CleanupEnabled = cfg.Meetings.CleanupEnabled
 	v.Meetings.NotesEnabled = cfg.Meetings.NotesEnabled
+	v.Meetings.CalendarPrompt = cfg.Meetings.CalendarPrompt
 	dctx, dcancel := context.WithTimeout(context.Background(), 1500*time.Millisecond)
 	devices, derr := audio.SystemSources(dctx)
 	mics, merr := audio.MicrophoneSources(dctx)
@@ -1066,6 +1078,7 @@ type MeetingsInput struct {
 	Device            string `json:"device"`
 	CleanupEnabled    bool   `json:"cleanupEnabled"`
 	NotesEnabled      bool   `json:"notesEnabled"`
+	CalendarPrompt    bool   `json:"calendarPrompt"`
 }
 
 // SaveMeetings persists the selected system-audio monitor source ("" =
@@ -1089,11 +1102,13 @@ func (a *App) SaveMeetings(in MeetingsInput) string {
 	}
 	cfg.Meetings.CleanupEnabled = in.CleanupEnabled
 	cfg.Meetings.NotesEnabled = in.NotesEnabled
+	cfg.Meetings.CalendarPrompt = in.CalendarPrompt
 	cfg.Asr.MeetingsDevice = device
 	if err := config.Save("", cfg); err != nil {
 		return err.Error()
 	}
 	a.syncMeetingWatcher()
+	a.syncCalendarPromptWatcher()
 	return ""
 }
 

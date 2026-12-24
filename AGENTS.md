@@ -419,7 +419,10 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   auto: GPU 1000 / CPU 2000; explicit 500-10000; Danger zone setting with
   info tooltip),
   `meetings.cleanup_enabled`, `meetings.notes_enabled` (both opt-in,
-  reuse Cleanup LLM profile), `dictation.keep_bar_visible_when_idle` (default
+  reuse Cleanup LLM profile), `meetings.calendar_prompt` (default true,
+  Settings > Meetings toggle: ping with a start-meeting prompt when a
+  calendar event begins, once per event, suppressed while recording or
+  while a detected-call prompt shows), `dictation.keep_bar_visible_when_idle` (default
   false, bar hides at rest, opt-in visible-at-rest setting in Settings >
   Dictation), `delivery.grace_ms`. Removed dead keys: `daemon`,
   `asr.deliver`, `asr.overlay` (old files load fine, dropped on next

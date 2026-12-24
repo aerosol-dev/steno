@@ -125,6 +125,11 @@ Home, Meetings, Calendar, History, Settings.
 - Enable, disable, rename and remove each source from the Calendar page.
 - Show the next few merged events and mark the current one.
 - The meeting prompt uses the calendar title and join link.
+- Meeting-time ping: a prompt (and tray notification when the dashboard is
+  hidden) offers to record when a timed event begins, once per event.
+  Dismissal is remembered for that event, a detected-call prompt wins over
+  the ping, and nothing pings while recording. Toggled by
+  meetings.calendar_prompt.
 - Adaptive polling uses conditional requests and keeps the last good data.
 - Per-source errors are visible without blocking other sources.
 - No calendar data leaves the device.

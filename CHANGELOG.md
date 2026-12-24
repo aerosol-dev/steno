@@ -18,6 +18,7 @@ Versioning uses `0.MINOR.PATCH-beta.N`. Feature milestones bump `MINOR`, bug fix
 - Added the Calendar page with a month grid, a day timeline under the calendar, ICS source management and clickable event links.
 - Home shows the next calendar meeting, and a detected call prefills the calendar event title in the meeting prompt.
 - Dictation language is a dropdown of supported languages, with a warning when the selected model does not support it.
+- A meeting-time ping offers to record when a calendar event starts. Dismissal is remembered per event.
 - Set the StenoLive window icon and utility window hints so it stays out of the dock where the desktop supports it.
 - The dictation phase chip now shows Transcribing or Cleaning with a small pie indicator and elapsed seconds.
 - The Hyprland runtime hotkey bind is restored automatically after a config reload, so the hotkey keeps working.

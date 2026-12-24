@@ -132,7 +132,8 @@
           ]
         },
         "cleanup_enabled": { "type": "boolean", "default": false },
-        "notes_enabled": { "type": "boolean", "default": false }
+        "notes_enabled": { "type": "boolean", "default": false },
+        "calendar_prompt": { "type": "boolean", "default": true }
       }
     },
     "HistoryConfig": {

@@ -170,6 +170,9 @@ type MeetingsConfig struct {
 	// NotesEnabled generates meeting notes from the final transcript after
 	// transcription. Uses the shared LLM profile configured in Cleanup.
 	NotesEnabled bool `json:"notes_enabled"`
+	// CalendarPrompt offers a start-meeting prompt when a calendar event
+	// begins. Needs an enabled calendar source; dismissal is per event.
+	CalendarPrompt bool `json:"calendar_prompt"`
 }
 
 // CleanupConfig controls the optional LLM cleanup pass over the final
@@ -323,7 +326,7 @@ func Defaults() *Config {
 		Language:   "en",
 		Engine:     EngineConfig{},
 		Asr:        AsrConfig{Mode: "local", Dictation: "parakeet", Meetings: "parakeet", Device: "auto", Model: "auto", ParakeetModelPath: DefaultParakeetModelPath(), VadSensitivity: 2.2},
-		Meetings:   MeetingsConfig{},
+		Meetings:   MeetingsConfig{CalendarPrompt: true},
 		History:    HistoryConfig{Mode: "local"},
 		Cleanup:    CleanupConfig{Enabled: false, Style: CleanupStyleProfessional},
 		Delivery:   DeliveryConfig{GraceMS: 200},

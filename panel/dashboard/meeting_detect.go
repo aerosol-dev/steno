@@ -115,14 +115,22 @@ func (a *App) meetingBusy() bool {
 func (a *App) handlePromptUpdate(u meetingprompt.Update) {
 	switch u.Kind {
 	case meetingprompt.ShowPrompt:
+		// A detected call supersedes an open meeting-time ping.
+		a.calPromptMu.Lock()
+		a.calPrompt = nil
+		a.calPromptEventID = ""
+		a.calPromptMu.Unlock()
 		prompt := a.promptForUI(u.Prompt)
 		a.emitMeetingPrompt(prompt)
 		if a.dashboardHidden.Load() {
 			a.showPromptNotification(prompt)
 		}
 	case meetingprompt.HidePrompt:
-		a.emitMeetingPrompt(nil)
-		a.hidePromptNotification()
+		prompt := a.uiPrompt()
+		a.emitMeetingPrompt(prompt)
+		if prompt == nil {
+			a.hidePromptNotification()
+		}
 	}
 }
 
@@ -147,13 +155,11 @@ func (a *App) emitMeetingPrompt(p *meetingprompt.Prompt) {
 	wailsruntime.EventsEmit(a.ctx, "meeting-prompt", map[string]any{"prompt": p})
 }
 
-// MeetingPromptState returns the currently open detection prompt for the
-// dashboard frontend (also used after the window is restored from tray).
+// MeetingPromptState returns the currently open prompt for the dashboard
+// frontend (also used after the window is restored from tray). A detected
+// call wins over the meeting-time ping.
 func (a *App) MeetingPromptState() *meetingprompt.Prompt {
-	a.promptMu.Lock()
-	cur := a.prompts.Current()
-	a.promptMu.Unlock()
-	return a.promptForUI(cur)
+	return a.uiPrompt()
 }
 
 // DismissMeetingPrompt hides the prompt and suppresses that call until the
@@ -166,22 +172,45 @@ func (a *App) dismissMeetingPrompt() {
 	a.promptMu.Lock()
 	u := a.prompts.Dismiss(time.Now())
 	a.promptMu.Unlock()
-	a.handlePromptUpdate(u)
+	a.calPromptMu.Lock()
+	hadCalendar := a.calPrompt != nil
+	a.calPrompt = nil
+	a.calPromptEventID = ""
+	a.calPromptMu.Unlock()
+	if u.Kind != meetingprompt.UpdateNone {
+		a.handlePromptUpdate(u)
+	}
+	if hadCalendar {
+		prompt := a.uiPrompt()
+		a.emitMeetingPrompt(prompt)
+		if prompt == nil {
+			a.hidePromptNotification()
+		}
+	}
 }
 
 // AcceptMeetingPrompt starts the detected meeting through the normal
 // StartMeeting capture path, using the prompt title when title is empty.
 // The call is marked handled so it will not prompt again until it ends.
 func (a *App) AcceptMeetingPrompt(title string) MeetingPreviewState {
+	cur := a.uiPrompt()
 	a.promptMu.Lock()
-	cur := a.promptForUI(a.prompts.Current())
 	u := a.prompts.Accept(time.Now())
 	a.promptMu.Unlock()
+	a.calPromptMu.Lock()
+	hadCalendar := a.calPrompt != nil
+	a.calPrompt = nil
+	a.calPromptEventID = ""
+	a.calPromptMu.Unlock()
 	a.handlePromptUpdate(u)
 	if strings.TrimSpace(title) == "" && cur != nil {
 		title = cur.Title
 	}
 	st := a.StartMeeting(title)
+	if hadCalendar {
+		a.emitMeetingPrompt(a.uiPrompt())
+		a.hidePromptNotification()
+	}
 	a.emitMeetingState(st)
 	if st.Error != "" {
 		if a.dashboardHidden.Load() {
@@ -196,6 +225,9 @@ func (a *App) AcceptMeetingPrompt(title string) MeetingPreviewState {
 }
 
 func promptNotificationTitle(p *meetingprompt.Prompt) string {
+	if p != nil && p.Source == "calendar" {
+		return "Meeting time"
+	}
 	if p != nil && p.Label != "" {
 		return p.Label + " call detected"
 	}
