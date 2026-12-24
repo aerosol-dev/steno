@@ -25,6 +25,15 @@ it, so polling faster does not force newer data. Google's private ICS address
 can lag minutes to hours behind an edit. Outlook published calendars have
 their own schedule.
 
+There is no server-side date range for ICS. A subscription URL is a static
+file, HTTP byte ranges do not map to event dates, and provider-specific
+query parameters would break some signed feed URLs. The mitigation is
+conditional requests (a 304 answer carries no body) plus client-side
+filtering: only events that ended within 15 weeks of the current week are
+kept, so stale term events never reach memory or the UI. True server-side
+ranges would need a CalDAV source kind with time-range REPORT, which stays
+out of scope for the ICS-first design.
+
 What steno should do:
 
 - Poll every 1 to 5 minutes while the app is open. Do not poll faster by
