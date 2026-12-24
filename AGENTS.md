@@ -404,7 +404,10 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   `engine.command` (cli bridge, `{{.file}}` placeholder, split on spaces,
   no shell), `history.mode` (off|local|cloud, default local; Settings >
   History), `asr.{mode,dictation,meetings,device,model,parakeet_model_path,
-  vad_sensitivity}` (asr.mode shown as disabled stub "Cloud (coming
+  vad_sensitivity,finalize}` (asr.finalize batch|stream default batch:
+  stop-time decode for streaming dictation, batch re-decodes the whole
+  recording with full context, stream reuses preview text and decodes the
+  tail), (asr.mode shown as disabled stub "Cloud (coming
   soon)"; dictation/meetings both default parakeet, whispercpp valid for
   comparison, asr.device auto|gpu|cpu default auto as fallback,
   asr.dictation_device + asr.meetings_device overrides; Settings >

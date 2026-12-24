@@ -297,6 +297,18 @@ func (c *Controller) startSession(device string) {
 			if text == "" {
 				text = strings.TrimSpace(snap.Text)
 			}
+		} else if finalizeMode() == "batch" {
+			// Full-context batch decode wins for the final text: streaming
+			// chunks lose cross-chunk context. The streaming snapshot only
+			// covers silence, where VAD finds nothing to decode.
+			text = live.FinalText(context.Background(), tx, finalPCM, 16000, vadSensitivity())
+			if text == "" {
+				text = strings.TrimSpace(snap.Text)
+				if text == "" {
+					text = strings.TrimSpace(snap.Committed + " " + snap.Tentative)
+				}
+			}
+			Logf("batch final: %d chars", len(text))
 		} else {
 			text = strings.TrimSpace(snap.Text)
 			if text == "" {
@@ -306,8 +318,8 @@ func (c *Controller) startSession(device string) {
 				Logf("stream final empty with speech energy, falling back to offline final")
 				text = live.FinalText(context.Background(), tx, finalPCM, 16000, vadSensitivity())
 			}
+			Logf("stream final: %d chars", len(text))
 		}
-		Logf("stream final: %d chars", len(text))
 	} else {
 		text = liveSess.Stop()
 	}

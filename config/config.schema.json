@@ -111,7 +111,8 @@
         "meetings_device": { "type": "string", "enum": ["", "auto", "gpu", "cpu"] },
         "model": { "type": "string", "default": "auto", "description": "Parakeet catalog model id or auto (Unified English for English, Parakeet v3 otherwise)." },
         "parakeet_model_path": { "type": "string", "description": "Legacy Parakeet .bin path and fallback when the catalog model is not downloaded." },
-        "vad_sensitivity": { "type": "number", "minimum": 1, "maximum": 6, "default": 2.2 }
+        "vad_sensitivity": { "type": "number", "minimum": 1, "maximum": 6, "default": 2.2 },
+        "finalize": { "type": "string", "enum": ["batch", "stream"], "default": "batch" }
       }
     },
     "MeetingsConfig": {

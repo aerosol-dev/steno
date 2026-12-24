@@ -246,6 +246,12 @@ type AsrConfig struct {
 	// threshold = max(0.006, noise floor p10 x VadSensitivity). Default 2.2.
 	// Lower = more sensitive (more pauses count as speech), higher = stricter.
 	VadSensitivity float64 `json:"vad_sensitivity"`
+
+	// Finalize picks the stop-time decode for streaming dictation: batch
+	// re-decodes the whole recording with full context (default, most
+	// accurate), stream reuses the live preview text and decodes only the
+	// tail (fastest).
+	Finalize string `json:"finalize"`
 }
 
 // DefaultConfigDir returns $XDG_CONFIG_HOME/steno (falling back to
@@ -325,7 +331,7 @@ func Defaults() *Config {
 		SampleRate: 16000,
 		Language:   "en",
 		Engine:     EngineConfig{},
-		Asr:        AsrConfig{Mode: "local", Dictation: "parakeet", Meetings: "parakeet", Device: "auto", Model: "auto", ParakeetModelPath: DefaultParakeetModelPath(), VadSensitivity: 2.2},
+		Asr:        AsrConfig{Mode: "local", Dictation: "parakeet", Meetings: "parakeet", Device: "auto", Model: "auto", ParakeetModelPath: DefaultParakeetModelPath(), VadSensitivity: 2.2, Finalize: "batch"},
 		Meetings:   MeetingsConfig{CalendarPrompt: true},
 		History:    HistoryConfig{Mode: "local"},
 		Cleanup:    CleanupConfig{Enabled: false, Style: CleanupStyleProfessional},
@@ -496,6 +502,11 @@ func (c *Config) Validate() error {
 	}
 	if c.Asr.VadSensitivity < 1 || c.Asr.VadSensitivity > 6 {
 		return fmt.Errorf("asr.vad_sensitivity must be 1-6, got %v", c.Asr.VadSensitivity)
+	}
+	switch c.Asr.Finalize {
+	case "", "batch", "stream":
+	default:
+		return fmt.Errorf("asr.finalize must be batch or stream, got %q", c.Asr.Finalize)
 	}
 	c.Asr.Model = strings.TrimSpace(c.Asr.Model)
 	if c.Asr.Model == "" {

@@ -588,6 +588,7 @@ const dictationDeviceSelect = makeSelect($('dictationDeviceSelect'), () => queue
 const microphoneSelect = makeSelect($('microphoneSelect'), () => queueMeetingsSave());
 const meetingsDeviceSelect = makeSelect($('meetingsDeviceSelect'), () => queueMeetingsSave());
 const systemAudioSelect = makeSelect($('systemAudioSelect'), () => queueMeetingsSave());
+const finalizeSelect = makeSelect($('finalizeSelect'), () => queueAdvancedSave());
 const asrModeSelectRoot = $('asrModeSelect');
 // ASR mode is a stub control: Local works, Cloud shows as coming soon.
 const asrModeSelect = makeSelect(asrModeSelectRoot, (v) => {
@@ -1026,6 +1027,10 @@ async function loadSettings() {
     ], v.advanced.asrMode === 'cloud' ? 'cloud' : 'local');
     $('asrDictation').textContent = v.advanced.asrDictation || '';
     $('asrMeetings').textContent = v.advanced.asrMeetings || '';
+    finalizeSelect.setOptions([
+      { value: 'batch', label: 'Batch (most accurate)' },
+      { value: 'stream', label: 'Streaming (fastest stop)' },
+    ], v.advanced.finalize === 'stream' ? 'stream' : 'batch');
     themeSetting = v.theme || 'system';
     applyTheme();
 
@@ -1987,6 +1992,7 @@ async function saveAdvanced() {
       engineCommand: $('engineCommand').value.trim(),
       whisperModelPath: $('whisperModelPath').value.trim(),
       debug: $('debug').checked,
+      finalize: finalizeSelect.getValue(),
     });
     setStatus($('advancedStatus'), err ? err : 'saved', err ? 'err' : 'ok');
   } catch (e) {

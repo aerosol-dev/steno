@@ -425,6 +425,16 @@ func vadSensitivity() float64 {
 	return 2.2
 }
 
+// finalizeMode reads the stop-time decode mode from config: batch
+// re-decodes the whole recording with full context (default), stream
+// reuses the live preview text and decodes only the tail.
+func finalizeMode() string {
+	if cfg, err := config.Load(""); err == nil {
+		return cfg.Asr.Finalize
+	}
+	return "batch"
+}
+
 // escapeCancelCommand is the command bound to bare Escape while dictation
 // is recording on Hyprland. Inside Flatpak the host has no steno binary, so
 // the bind runs the Flatpak CLI cancel subcommand instead.

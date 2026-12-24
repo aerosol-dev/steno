@@ -501,6 +501,7 @@ type AdvancedView struct {
 	AsrMode          string `json:"asrMode"`
 	AsrDictation     string `json:"asrDictation"`
 	AsrMeetings      string `json:"asrMeetings"`
+	Finalize         string `json:"finalize"`
 }
 
 // DangerView is the collapsed Danger zone card.
@@ -671,6 +672,7 @@ func (a *App) LoadSettings() SettingsView {
 	v.Advanced.AsrMode = cfg.Asr.Mode
 	v.Advanced.AsrDictation = cfg.Asr.Dictation
 	v.Advanced.AsrMeetings = cfg.Asr.Meetings
+	v.Advanced.Finalize = cfg.Asr.Finalize
 	def := config.Defaults()
 	v.Danger.GraceMS = cfg.Delivery.GraceMS
 	v.Danger.VadSensitivity = cfg.Asr.VadSensitivity
@@ -1117,6 +1119,7 @@ type AdvancedInput struct {
 	EngineCommand    string `json:"engineCommand"`
 	WhisperModelPath string `json:"whisperModelPath"`
 	Debug            bool   `json:"debug"`
+	Finalize         string `json:"finalize"`
 }
 
 // SaveAdvanced persists engine command, whisper model path and debug.
@@ -1128,6 +1131,7 @@ func (a *App) SaveAdvanced(in AdvancedInput) string {
 	cfg.Engine.Command = strings.TrimSpace(in.EngineCommand)
 	cfg.ModelPath = strings.TrimSpace(in.WhisperModelPath)
 	cfg.Debug = in.Debug
+	cfg.Asr.Finalize = strings.TrimSpace(in.Finalize)
 	if err := config.Save("", cfg); err != nil {
 		return err.Error()
 	}

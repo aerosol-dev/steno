@@ -455,6 +455,7 @@ func TestControllerStreamingPreviewAndFinalize(t *testing.T) {
 	ui := &fakeUI{clipboard: "prev", focusClass: "firefox", focusAddr: "0xabc"}
 	stream := newFakeStream(loudPCM())
 	c := newTestController(t, ui, stream)
+	pinFinalizeMode(t, "stream")
 	stx := &fakeStreamingTx{fakeTranscriber: fakeTranscriber{text: "offline fallback"}}
 	c.buildEngine = func() (steno.Engine, error) {
 		return &fakeEngine{tx: stx}, nil
@@ -559,5 +560,55 @@ func TestHandleCommandTheme(t *testing.T) {
 	c.HandleCommand(livecontrol.Cmd{Cmd: "theme", Theme: "dark"})
 	if len(ui.themes) != 2 || ui.themes[0] != "light" || ui.themes[1] != "dark" {
 		t.Fatalf("themes = %v", ui.themes)
+	}
+}
+
+// pinFinalizeMode writes asr.finalize into the test config so finalize
+// routing is deterministic.
+func pinFinalizeMode(t *testing.T, mode string) {
+	t.Helper()
+	cfg, err := config.Load("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.Asr.Finalize = mode
+	if err := config.Save("", cfg); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestControllerBatchFinalize checks that with the default batch mode the
+// final text comes from a full-context offline decode, not from the
+// streaming snapshot.
+func TestControllerBatchFinalize(t *testing.T) {
+	ui := &fakeUI{clipboard: "prev", focusClass: "firefox", focusAddr: "0xabc"}
+	stream := newFakeStream(loudPCM())
+	c := newTestController(t, ui, stream)
+	pinFinalizeMode(t, "batch")
+	stx := &fakeStreamingTx{fakeTranscriber: fakeTranscriber{text: "batch full decode"}}
+	c.buildEngine = func() (steno.Engine, error) {
+		return &fakeEngine{tx: stx}, nil
+	}
+	var pasted string
+	c.sendPasteChord = func(bool) error {
+		pasted, _ = ui.ClipboardGet()
+		return nil
+	}
+	c.HandleCommand(livecontrol.Cmd{Cmd: "start"})
+	waitFor(t, "recording phase", func() bool {
+		busy, ph := c.testState()
+		return busy && ph == phaseRecording
+	})
+	<-stream.served
+	c.HandleCommand(livecontrol.Cmd{Cmd: "finish"})
+	waitFor(t, "idle after finish", func() bool {
+		busy, ph := c.testState()
+		return !busy && ph == phaseIdle
+	})
+	if pasted != "batch full decode" {
+		t.Fatalf("pasted = %q, want the batch decode text", pasted)
+	}
+	if stx.stream.finalized != 1 {
+		t.Fatalf("stream finalized=%d, want the stream drained once", stx.stream.finalized)
 	}
 }
