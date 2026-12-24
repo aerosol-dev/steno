@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -180,4 +181,45 @@ func TestSuggestDictionaryTermsFromHistory(t *testing.T) {
 	if res := a.SuggestDictionaryTerms(10); len(res.Suggestions) != 0 {
 		t.Fatalf("known term suggested again: %+v", res.Suggestions)
 	}
+}
+
+// TestFrontendWiringRefs verifies every element id referenced from main.js
+// exists in index.html. A stale reference throws during script evaluation
+// and takes down all frontend bindings, so it must never ship.
+func TestFrontendWiringRefs(t *testing.T) {
+	html, err := os.ReadFile("frontend/dist/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	js, err := os.ReadFile("frontend/dist/main.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := map[string]bool{}
+	for _, m := range idRe.FindAllStringSubmatch(string(html), -1) {
+		ids[m[1]] = true
+	}
+	if len(ids) < 50 {
+		t.Fatalf("suspiciously few ids in index.html: %d", len(ids))
+	}
+	missing := map[string]bool{}
+	for _, m := range dollarRe.FindAllStringSubmatch(string(js), -1) {
+		id := m[1]
+		if !ids[id] && !dynamicIDs[id] {
+			missing[id] = true
+		}
+	}
+	for id := range missing {
+		t.Errorf("main.js references missing id %q", id)
+	}
+}
+
+var idRe = regexp.MustCompile(`id="([A-Za-z0-9_-]+)"`)
+
+var dollarRe = regexp.MustCompile(`\$\('([A-Za-z0-9_-]+)'\)`)
+
+// dynamicIDs are created at runtime or belong to other documents.
+var dynamicIDs = map[string]bool{
+	"calendarDayTitle": true, "calendarDayMeta": true,
+	"calendarDaySummary": true,
 }

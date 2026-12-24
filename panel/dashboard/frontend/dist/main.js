@@ -1769,7 +1769,7 @@ async function downloadModel() {
   const btn = $('downloadModel');
   btn.disabled = true;
   setStatus($('downloadStatus'), 'starting download...');
-  const chosenLang = $('language').value.trim();
+  const chosenLang = languageSelect.getValue();
   const chosenModel = dictModelSelect.getValue();
   const chosenDevice = dictationDeviceSelect.getValue();
   try {
@@ -1778,7 +1778,7 @@ async function downloadModel() {
       setStatus($('downloadStatus'), err, 'err');
     } else {
       await loadSettings();
-      $('language').value = chosenLang;
+      languageSelect.setValue(chosenLang);
       dictModelSelect.setValue(chosenModel);
       dictationDeviceSelect.setValue(chosenDevice);
       updateModelStatus(true);
@@ -1798,7 +1798,7 @@ async function deleteModel() {
   btn.disabled = true;
   setStatus($('modelStatus'), 'deleting...');
   try {
-    const err = await window.go.main.App.DeleteModel(dictModelSelect.getValue(), $('language').value.trim());
+    const err = await window.go.main.App.DeleteModel(dictModelSelect.getValue(), languageSelect.getValue());
     if (err) {
       setStatus($('modelStatus'), err, 'err');
     } else {
@@ -2042,7 +2042,6 @@ $('downloadModel').addEventListener('click', downloadModel);
 $('deleteModel').addEventListener('click', deleteModel);
 $('copyAutostart').addEventListener('click', () => copyText($('flatpakAutostart').textContent, $('flatpakHotkeyStatus')));
 $('applyHotkey').addEventListener('click', applyHotkey);
-$('language').addEventListener('change', queueDictationSave);
 $('barKeepVisibleWhenIdle').addEventListener('change', async (e) => {
   const want = e.target.checked;
   e.target.disabled = true;
