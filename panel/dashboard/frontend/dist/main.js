@@ -200,11 +200,6 @@ function setStatus(el, msg, kind) {
   el.className = 'status' + (kind ? ' ' + kind : '');
 }
 
-function basename(p) {
-  const parts = String(p || '').split('/');
-  return parts[parts.length - 1] || p;
-}
-
 function el(tag, cls, text) {
   const n = document.createElement(tag);
   if (cls) n.className = cls;

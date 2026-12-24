@@ -123,6 +123,17 @@ func TestSaveDictationModelSelection(t *testing.T) {
 	if got := a.SaveDictation(DictationInput{Language: "nl", Model: "auto", Device: "auto"}); got != "" {
 		t.Fatalf("auto + nl save = %q", got)
 	}
+	// Region subtags normalize to their base language.
+	if got := a.SaveDictation(DictationInput{Language: "pt-BR", Model: "auto", Device: "auto"}); got != "" {
+		t.Fatalf("auto + pt-BR save = %q", got)
+	}
+	cfg, err = config.Load("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Language != "pt-BR" {
+		t.Fatalf("saved language = %q", cfg.Language)
+	}
 }
 
 func TestLoadSettingsListsCatalog(t *testing.T) {
@@ -209,6 +220,12 @@ func TestFrontendWiringRefs(t *testing.T) {
 			missing[id] = true
 		}
 	}
+	for _, m := range getElementByIdRe.FindAllStringSubmatch(string(js), -1) {
+		id := m[1]
+		if !ids[id] && !dynamicIDs[id] {
+			missing[id] = true
+		}
+	}
 	for id := range missing {
 		t.Errorf("main.js references missing id %q", id)
 	}
@@ -217,6 +234,9 @@ func TestFrontendWiringRefs(t *testing.T) {
 var idRe = regexp.MustCompile(`id="([A-Za-z0-9_-]+)"`)
 
 var dollarRe = regexp.MustCompile(`\$\('([A-Za-z0-9_-]+)'\)`)
+
+// getElementByIdRe covers the other DOM lookup style used in main.js.
+var getElementByIdRe = regexp.MustCompile(`getElementById\('([A-Za-z0-9_-]+)'\)`)
 
 // dynamicIDs are created at runtime or belong to other documents.
 var dynamicIDs = map[string]bool{
