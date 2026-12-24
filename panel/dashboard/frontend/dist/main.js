@@ -829,6 +829,37 @@ function autoModelID(lang) {
   return isEnglishLanguage(lang) ? 'parakeet-unified-en-0.6b' : 'parakeet-tdt-0.6b-v3';
 }
 
+const LANGUAGE_NAMES = {
+  bg: 'Bulgarian', hr: 'Croatian', cs: 'Czech', da: 'Danish', nl: 'Dutch',
+  en: 'English', et: 'Estonian', fi: 'Finnish', fr: 'French', de: 'German',
+  el: 'Greek', hu: 'Hungarian', it: 'Italian', lv: 'Latvian', lt: 'Lithuanian',
+  mt: 'Maltese', pl: 'Polish', pt: 'Portuguese', ro: 'Romanian', ru: 'Russian',
+  sk: 'Slovak', sl: 'Slovenian', es: 'Spanish', sv: 'Swedish', uk: 'Ukrainian',
+};
+
+function languageName(code) {
+  return LANGUAGE_NAMES[code] || code;
+}
+
+function catalogLanguages() {
+  const seen = new Set();
+  modelCatalog.forEach((m) => (m.languages || []).forEach((l) => seen.add(l)));
+  return [...seen].sort((a, b) => languageName(a).localeCompare(languageName(b)));
+}
+
+function renderLanguageOptions(current) {
+  const sel = $('language');
+  sel.innerHTML = '';
+  catalogLanguages().forEach((code) => {
+    const opt = document.createElement('option');
+    opt.value = code;
+    opt.textContent = languageName(code);
+    sel.appendChild(opt);
+  });
+  const value = String(current || 'en').trim().toLowerCase().split(/[-_]/)[0];
+  sel.value = catalogLanguages().includes(value) ? value : 'en';
+}
+
 function selectedCatalogModel() {
   const sel = dictModelSelect.getValue();
   const id = (!sel || sel === 'auto') ? autoModelID($('language').value) : sel;
@@ -852,6 +883,12 @@ function updateModelStatus(clearStatus) {
   } else {
     desc.textContent = model.description || '';
   }
+  const lang = $('language').value;
+  const supported = !model || !(model.languages || []).length || (model.languages || []).includes(lang);
+  $('languageWarning').classList.toggle('hidden', supported);
+  if (!supported) {
+    $('languageWarningText').textContent = model.name + ' does not support ' + languageName(lang) + '.';
+  }
   const installed = !!model.installed;
   $('modelMissing').classList.toggle('hidden', installed);
   $('modelPresent').classList.toggle('hidden', !installed);
@@ -863,8 +900,10 @@ function updateModelStatus(clearStatus) {
   }
 }
 
-$('language').addEventListener('input', () => updateModelStatus());
-$('language').addEventListener('change', () => updateModelStatus());
+$('language').addEventListener('change', () => {
+  updateModelStatus();
+  queueDictationSave();
+});
 
 async function loadSettings() {
   try {
@@ -900,10 +939,10 @@ async function loadSettings() {
 
     // dictation
     renderHotkeySection(v);
-    $('language').value = v.dictation.language || 'en';
     modelCatalog = (v.dictation.models || []).slice();
     modelCatalogById = {};
     modelCatalog.forEach((m) => { modelCatalogById[m.id] = m; });
+    renderLanguageOptions(v.dictation.language);
     const currentModel = v.dictation.model || 'auto';
     dictModelSelect.setOptions(
       [{ value: 'auto', label: 'Auto' }].concat(

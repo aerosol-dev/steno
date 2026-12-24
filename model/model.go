@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
@@ -104,17 +105,59 @@ func ByID(id string) (CatalogEntry, bool) {
 	return CatalogEntry{}, false
 }
 
-// IsEnglishLanguage reports whether a configured language selects the
-// English-only unified model. Values like en-US or en_GB count as English.
-func IsEnglishLanguage(language string) bool {
+// NormalizeLanguage lowercases a language code and strips the region
+// subtag, so en-US and en_GB both become en.
+func NormalizeLanguage(language string) string {
 	language = strings.ToLower(strings.TrimSpace(language))
-	if language == "" {
-		return true
-	}
 	if i := strings.IndexAny(language, "-_"); i >= 0 {
 		language = language[:i]
 	}
+	return language
+}
+
+// IsEnglishLanguage reports whether a configured language selects the
+// English-only unified model. Values like en-US or en_GB count as English.
+func IsEnglishLanguage(language string) bool {
+	language = NormalizeLanguage(language)
+	if language == "" {
+		return true
+	}
 	return language == "en"
+}
+
+// SupportsLanguage reports whether the entry can transcribe a language.
+// An entry without a language list supports anything.
+func (e CatalogEntry) SupportsLanguage(language string) bool {
+	if len(e.Languages) == 0 {
+		return true
+	}
+	language = NormalizeLanguage(language)
+	if language == "" {
+		language = "en"
+	}
+	for _, l := range e.Languages {
+		if l == language {
+			return true
+		}
+	}
+	return false
+}
+
+// CatalogLanguages returns the sorted union of languages across the
+// catalog. The Settings language dropdown offers these.
+func CatalogLanguages() []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, e := range Catalog {
+		for _, l := range e.Languages {
+			if !seen[l] {
+				seen[l] = true
+				out = append(out, l)
+			}
+		}
+	}
+	sort.Strings(out)
+	return out
 }
 
 // EntryForLanguage picks the automatic catalog model for a language.

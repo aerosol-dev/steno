@@ -1009,6 +1009,9 @@ func (a *App) SaveDictation(in DictationInput) string {
 	if merr != nil {
 		return merr.Error()
 	}
+	if !entry.SupportsLanguage(lang) {
+		return entry.Name + " does not support " + model.NormalizeLanguage(lang)
+	}
 	resolved, rerr := model.ResolveModel(modelID, lang, cfg.Asr.ParakeetModelPath)
 	if rerr != nil {
 		return rerr.Error()

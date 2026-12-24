@@ -65,7 +65,7 @@ func TestModelCatalogUIStatic(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{`id="dictModelSelect"`, `id="dictModelDescription"`, `id="downloadModel"`, `id="deleteModel"`} {
+	for _, want := range []string{`id="dictModelSelect"`, `id="dictModelDescription"`, `id="downloadModel"`, `id="deleteModel"`, `<select id="language"`, `id="languageWarning"`} {
 		if !strings.Contains(string(html), want) {
 			t.Fatalf("model catalog UI missing %q", want)
 		}
@@ -74,7 +74,7 @@ func TestModelCatalogUIStatic(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"parakeet-unified-en-0.6b", "parakeet-tdt-0.6b-v3", "DownloadModel(", "DeleteModel(", "updateModelStatus"} {
+	for _, want := range []string{"parakeet-unified-en-0.6b", "parakeet-tdt-0.6b-v3", "DownloadModel(", "DeleteModel(", "updateModelStatus", "renderLanguageOptions", "languageWarningText"} {
 		if !strings.Contains(string(js), want) {
 			t.Fatalf("model catalog script missing %q", want)
 		}
@@ -114,6 +114,13 @@ func TestSaveDictationModelSelection(t *testing.T) {
 	}
 	if got := a.SaveDictation(DictationInput{Language: "en", Model: "bogus", Device: "auto"}); !strings.Contains(got, "unknown model") {
 		t.Fatalf("bogus model save = %q", got)
+	}
+	// The English-only model rejects other languages, Auto covers them.
+	if got := a.SaveDictation(DictationInput{Language: "nl", Model: "parakeet-unified-en-0.6b", Device: "auto"}); !strings.Contains(got, "does not support nl") {
+		t.Fatalf("unified + nl save = %q", got)
+	}
+	if got := a.SaveDictation(DictationInput{Language: "nl", Model: "auto", Device: "auto"}); got != "" {
+		t.Fatalf("auto + nl save = %q", got)
 	}
 }
 

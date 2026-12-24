@@ -386,11 +386,15 @@
           <div class="setting-row">
             <div class="setting-copy">
               <label for="language">Language</label>
-              <p class="hint">Language code, for example en or nl.</p>
+              <p class="hint">Dictation language.</p>
             </div>
             <div class="setting-control">
-              <input id="language" placeholder="en" spellcheck="false" autocomplete="off">
+              <select id="language" aria-label="Dictation language"></select>
             </div>
+          </div>
+          <div class="warning hidden" id="languageWarning" role="note">
+            <span class="warning-mark" aria-hidden="true">!</span>
+            <span id="languageWarningText"></span>
           </div>
 
           <div class="setting-row">

@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"sort"
 	"testing"
 )
 
@@ -185,5 +186,20 @@ func TestResolveModelAutoFallsBackToLegacyBin(t *testing.T) {
 	}
 	if r.LegacyFallback || r.Path != dest {
 		t.Fatalf("catalog model not preferred = %+v", r)
+	}
+}
+
+func TestSupportsLanguageAndCatalogLanguages(t *testing.T) {
+	en, _ := ByID(UnifiedEnglishID)
+	if !en.SupportsLanguage("en") || !en.SupportsLanguage("en-US") || en.SupportsLanguage("nl") {
+		t.Fatalf("unified language check wrong: en=%v en-US=%v nl=%v", en.SupportsLanguage("en"), en.SupportsLanguage("en-US"), en.SupportsLanguage("nl"))
+	}
+	v3, _ := ByID(ParakeetV3ID)
+	if !v3.SupportsLanguage("pt-BR") || v3.SupportsLanguage("ja") {
+		t.Fatalf("v3 language check wrong: pt-BR=%v ja=%v", v3.SupportsLanguage("pt-BR"), v3.SupportsLanguage("ja"))
+	}
+	langs := CatalogLanguages()
+	if len(langs) != 25 || !sort.StringsAreSorted(langs) || langs[0] != "bg" || langs[24] != "uk" {
+		t.Fatalf("CatalogLanguages = %v", langs)
 	}
 }
