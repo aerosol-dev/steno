@@ -112,29 +112,44 @@ func (a *App) refreshCalendars(m *calendar.Manager, timeout time.Duration) {
 }
 
 // nextCalendarEvent returns the current or next event in the next week.
+// Timed events win over a running all-day entry so the Home card shows the
+// upcoming meeting, not a holiday.
 func (a *App) nextCalendarEvent(at time.Time) *calendar.Event {
 	m := a.calendarManager()
 	events := m.Events(at.Add(-12*time.Hour), at.AddDate(0, 0, 7))
+	var allDay *calendar.Event
 	for i := range events {
-		if events[i].End.After(at) {
-			ev := events[i]
-			return &ev
+		if !events[i].End.After(at) {
+			continue
 		}
+		if events[i].AllDay {
+			if allDay == nil {
+				allDay = &events[i]
+			}
+			continue
+		}
+		return &events[i]
 	}
-	return nil
+	return allDay
 }
 
 // calendarPromptTitle is the calendar title to prefill a detected call.
-// It only applies near a timed event so an unrelated call is not mislabeled.
+// Only timed events count, running or within 15 minutes of either edge, so
+// an unrelated call is not mislabeled and an all-day entry shadows nothing.
 func (a *App) calendarPromptTitle(at time.Time) string {
-	ev := a.nextCalendarEvent(at)
-	if ev == nil || ev.AllDay {
-		return ""
+	m := a.calendarManager()
+	events := m.Events(at.Add(-12*time.Hour), at.AddDate(0, 0, 7))
+	for i := range events {
+		ev := events[i]
+		if ev.AllDay || !ev.End.After(at.Add(-15*time.Minute)) {
+			continue
+		}
+		if at.Before(ev.Start.Add(-15 * time.Minute)) {
+			return ""
+		}
+		return ev.Title
 	}
-	if at.Before(ev.Start.Add(-15*time.Minute)) || at.After(ev.End.Add(15*time.Minute)) {
-		return ""
-	}
-	return ev.Title
+	return ""
 }
 
 func calendarRange(fromMS, toMS int64) (time.Time, time.Time) {
@@ -183,11 +198,12 @@ func (a *App) Calendar(fromMS, toMS int64) CalendarView {
 	return view
 }
 
-// RefreshCalendars fetches every enabled source now and returns the view.
-func (a *App) RefreshCalendars() CalendarView {
+// RefreshCalendars fetches every enabled source now and returns the view
+// for the given range so the open month does not lose its events.
+func (a *App) RefreshCalendars(fromMS, toMS int64) CalendarView {
 	m := a.calendarManager()
 	a.refreshCalendars(m, 90*time.Second)
-	return a.Calendar(0, 0)
+	return a.Calendar(fromMS, toMS)
 }
 
 func (a *App) saveCalendarConfig(cfg *config.Config) error {

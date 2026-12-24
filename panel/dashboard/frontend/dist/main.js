@@ -860,11 +860,14 @@ function catalogLanguages() {
 
 function renderLanguageOptions(current) {
   const codes = catalogLanguages();
-  const value = String(current || 'en').trim().toLowerCase().split(/[-_]/)[0];
-  languageSelect.setOptions(
-    codes.map((code) => ({ value: code, label: languageName(code) })),
-    codes.includes(value) ? value : 'en'
-  );
+  const raw = String(current || '').trim().toLowerCase().split(/[-_]/)[0];
+  const opts = codes.map((code) => ({ value: code, label: languageName(code) }));
+  let value = codes.includes(raw) ? raw : 'en';
+  if (raw && !codes.includes(raw)) {
+    opts.unshift({ value: raw, label: raw + ' (unsupported)', disabled: true });
+    value = raw;
+  }
+  languageSelect.setOptions(opts, value);
 }
 
 function selectedCatalogModel() {
@@ -1303,7 +1306,8 @@ async function refreshCalendar() {
   btn.disabled = true;
   setStatus($('calendarStatus'), 'refreshing...');
   try {
-    applyCalendarView(await window.go.main.App.RefreshCalendars());
+    const range = calendarGridRange();
+    applyCalendarView(await window.go.main.App.RefreshCalendars(range[0], range[1]));
     setStatus($('calendarStatus'), '');
   } catch (e) {
     setStatus($('calendarStatus'), 'refresh failed: ' + e, 'err');
@@ -1518,10 +1522,21 @@ function calendarSourceMeta(src) {
   if (!src.hasLocation) meta += ', no saved location';
   else if (st.error) meta += ', ' + st.error;
   else {
-    if (st.lastSync) meta += ', synced ' + fmtCalendarTime(st.lastSync);
+    meta += ', ' + calendarSyncLabel(st.lastSync);
     if (st.events) meta += ', ' + st.events + ' events';
+    if (st.tzFallbacks) meta += ', ' + st.tzFallbacks + ' use local time';
   }
   return meta;
+}
+
+function calendarSyncLabel(iso) {
+  const t = new Date(iso).getTime();
+  if (!iso || !isFinite(t) || t <= 0) return 'not synced yet';
+  const d = new Date(t);
+  const time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  if (d.toDateString() === new Date().toDateString()) return 'synced ' + time;
+  const day = d.toLocaleDateString([], { month: 'short', day: 'numeric' });
+  return 'synced ' + day + ' ' + time;
 }
 
 function renderCalendarSources() {

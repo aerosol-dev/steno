@@ -8,12 +8,56 @@ import (
 	"time"
 )
 
+// windowsTZIDs maps the Windows timezone names Outlook feeds use for
+// zones that time.LoadLocation cannot resolve by name.
+var windowsTZIDs = map[string]string{
+	"EASTERN STANDARD TIME":          "America/New_York",
+	"CENTRAL STANDARD TIME":          "America/Chicago",
+	"MOUNTAIN STANDARD TIME":         "America/Denver",
+	"PACIFIC STANDARD TIME":          "America/Los_Angeles",
+	"ALASKA STANDARD TIME":           "America/Anchorage",
+	"HAWAIIAN STANDARD TIME":         "Pacific/Honolulu",
+	"GMT STANDARD TIME":              "Europe/London",
+	"W. EUROPE STANDARD TIME":        "Europe/Berlin",
+	"CENTRAL EUROPEAN STANDARD TIME": "Europe/Berlin",
+	"ROMANCE STANDARD TIME":          "Europe/Paris",
+	"E. SOUTH AMERICA STANDARD TIME": "America/Sao_Paulo",
+	"AUS EASTERN STANDARD TIME":      "Australia/Sydney",
+	"NEW ZEALAND STANDARD TIME":      "Pacific/Auckland",
+	"INDIA STANDARD TIME":            "Asia/Kolkata",
+	"CHINA STANDARD TIME":            "Asia/Shanghai",
+	"JAPAN STANDARD TIME":            "Asia/Tokyo",
+	"KOREA STANDARD TIME":            "Asia/Seoul",
+	"UTC":                            "UTC",
+}
+
+// tzLocation resolves a TZID to a location, translating Windows names.
+func tzLocation(tzid string) *time.Location {
+	if l, err := time.LoadLocation(tzid); err == nil {
+		return l
+	}
+	if iana, ok := windowsTZIDs[strings.ToUpper(strings.TrimSpace(tzid))]; ok {
+		if l, err := time.LoadLocation(iana); err == nil {
+			return l
+		}
+	}
+	return nil
+}
+
 // Parse reads VEVENT blocks from an ICS document. Recurring events are
 // counted and skipped in this slice rather than expanded.
 func Parse(data []byte, src Source) ([]Event, int, error) {
+	events, skipped, _, err := ParseResult(data, src)
+	return events, skipped, err
+}
+
+// ParseResult also reports how many datetimes fell back to local time
+// because their TZID could not be resolved.
+func ParseResult(data []byte, src Source) ([]Event, int, int, error) {
 	lines := unfoldICS(string(data))
 	var events []Event
 	skipped := 0
+	tzFallbacks := 0
 	var block []icsProp
 	inEvent := false
 	for _, line := range lines {
@@ -25,7 +69,8 @@ func Parse(data []byte, src Source) ([]Event, int, error) {
 		}
 		if strings.EqualFold(trimmed, "END:VEVENT") {
 			if inEvent {
-				event, skip, err := parseVEvent(block, src)
+				event, skip, fb, err := parseVEvent(block, src)
+				tzFallbacks += fb
 				if err != nil {
 					// One bad event must not discard the rest of the calendar.
 					skipped++
@@ -45,7 +90,7 @@ func Parse(data []byte, src Source) ([]Event, int, error) {
 		block = append(block, parseICSProp(line))
 	}
 	sortEvents(events)
-	return events, skipped, nil
+	return events, skipped, tzFallbacks, nil
 }
 
 type icsProp struct {
@@ -101,31 +146,34 @@ func unescapeICSText(s string) string {
 	return strings.TrimSpace(s)
 }
 
-func parseICSDate(value string, params map[string]string) (time.Time, bool, error) {
+func parseICSDate(value string, params map[string]string) (time.Time, bool, bool, error) {
 	value = strings.TrimSpace(value)
 	if value == "" {
-		return time.Time{}, false, fmt.Errorf("empty date")
+		return time.Time{}, false, false, fmt.Errorf("empty date")
 	}
 	if len(value) == 8 && !strings.Contains(value, "T") {
 		t, err := time.ParseInLocation("20060102", value, time.Local)
-		return t, true, err
+		return t, true, false, err
 	}
 	loc := time.Local
+	tzFallback := false
 	if tzid := params["TZID"]; tzid != "" {
-		if l, err := time.LoadLocation(tzid); err == nil {
+		if l := tzLocation(tzid); l != nil {
 			loc = l
+		} else {
+			tzFallback = true
 		}
 	}
 	if strings.HasSuffix(value, "Z") {
 		t, err := time.Parse("20060102T150405Z", value)
-		return t, false, err
+		return t, false, false, err
 	}
 	for _, layout := range []string{"20060102T150405", "20060102T1504"} {
 		if t, err := time.ParseInLocation(layout, value, loc); err == nil {
-			return t, false, nil
+			return t, false, tzFallback, nil
 		}
 	}
-	return time.Time{}, false, fmt.Errorf("bad date %q", value)
+	return time.Time{}, false, false, fmt.Errorf("bad date %q", value)
 }
 
 // parseICSDuration handles the PnWnDTnHnMnS subset used by calendars.
@@ -215,7 +263,7 @@ func findJoinURL(values ...string) string {
 	return fallback
 }
 
-func parseVEvent(props []icsProp, src Source) (Event, bool, error) {
+func parseVEvent(props []icsProp, src Source) (ev Event, skip bool, tzFallbacks int, err error) {
 	var (
 		start, end  time.Time
 		hasStart    bool
@@ -235,15 +283,21 @@ func parseVEvent(props []icsProp, src Source) (Event, bool, error) {
 	for _, prop := range props {
 		switch prop.name {
 		case "DTSTART":
-			t, ad, err := parseICSDate(prop.value, prop.params)
+			t, ad, fb, err := parseICSDate(prop.value, prop.params)
 			if err != nil {
-				return Event{}, false, err
+				return Event{}, false, 0, err
+			}
+			if fb {
+				tzFallbacks++
 			}
 			start, allDay, hasStart = t, ad, true
 		case "DTEND":
-			t, _, err := parseICSDate(prop.value, prop.params)
+			t, _, fb, err := parseICSDate(prop.value, prop.params)
 			if err != nil {
-				return Event{}, false, err
+				return Event{}, false, 0, err
+			}
+			if fb {
+				tzFallbacks++
 			}
 			end, hasEnd = t, true
 		case "DURATION":
@@ -269,10 +323,10 @@ func parseVEvent(props []icsProp, src Source) (Event, bool, error) {
 		}
 	}
 	if !hasStart {
-		return Event{}, true, nil
+		return Event{}, true, 0, nil
 	}
 	if cancelled || recurring {
-		return Event{}, true, nil
+		return Event{}, true, 0, nil
 	}
 	if !hasEnd {
 		switch {
@@ -305,7 +359,7 @@ func parseVEvent(props []icsProp, src Source) (Event, bool, error) {
 		JoinURL:     findJoinURL(url, googleJoin, location, description),
 		Description: description,
 		UID:         uid,
-	}, false, nil
+	}, false, tzFallbacks, nil
 }
 
 func sortEvents(events []Event) {

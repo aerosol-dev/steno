@@ -85,13 +85,14 @@ func (m *Manager) SetSources(in []Source) error {
 		if !src.Enabled {
 			continue
 		}
-		if events, skipped, meta, err := m.readCache(src); err == nil {
+		if events, skipped, tzfb, meta, err := m.readCache(src); err == nil {
 			m.bySource[src.ID] = events
 			m.status[src.ID] = Status{
 				SourceID:         src.ID,
 				LastSync:         meta.LastSync,
 				Events:           len(events),
 				SkippedRecurring: skipped,
+				TZFallbacks:      tzfb,
 			}
 		}
 	}
@@ -162,20 +163,20 @@ func readMeta(path string) cacheMeta {
 	return meta
 }
 
-func (m *Manager) readCache(src Source) ([]Event, int, cacheMeta, error) {
+func (m *Manager) readCache(src Source) ([]Event, int, int, cacheMeta, error) {
 	bodyPath, metaPath := m.metaPath(src.ID)
 	if bodyPath == "" {
-		return nil, 0, cacheMeta{}, os.ErrNotExist
+		return nil, 0, 0, cacheMeta{}, os.ErrNotExist
 	}
 	body, err := os.ReadFile(bodyPath)
 	if err != nil {
-		return nil, 0, cacheMeta{}, err
+		return nil, 0, 0, cacheMeta{}, err
 	}
-	events, skipped, err := Parse(body, src)
+	events, skipped, tzfb, err := ParseResult(body, src)
 	if err != nil {
-		return nil, 0, cacheMeta{}, err
+		return nil, 0, 0, cacheMeta{}, err
 	}
-	return events, skipped, readMeta(metaPath), nil
+	return events, skipped, tzfb, readMeta(metaPath), nil
 }
 
 // Refresh fetches every enabled source. A failing source keeps its previous
@@ -192,7 +193,7 @@ func (m *Manager) Refresh(ctx context.Context) []Status {
 			continue
 		}
 		ectx, cancel := context.WithTimeout(ctx, 20*time.Second)
-		events, skipped, lastSync, err := m.refreshSource(ectx, src)
+		events, skipped, tzfb, lastSync, err := m.refreshSource(ectx, src)
 		cancel()
 		m.mu.Lock()
 		st := m.status[src.ID]
@@ -201,7 +202,7 @@ func (m *Manager) Refresh(ctx context.Context) []Status {
 			st.Error = err.Error()
 		} else {
 			m.bySource[src.ID] = events
-			st = Status{SourceID: src.ID, LastSync: lastSync, Events: len(events), SkippedRecurring: skipped}
+			st = Status{SourceID: src.ID, LastSync: lastSync, Events: len(events), SkippedRecurring: skipped, TZFallbacks: tzfb}
 		}
 		m.status[src.ID] = st
 		m.mu.Unlock()
@@ -212,13 +213,13 @@ func (m *Manager) Refresh(ctx context.Context) []Status {
 	return m.Statuses()
 }
 
-func (m *Manager) refreshSource(ctx context.Context, src Source) ([]Event, int, time.Time, error) {
+func (m *Manager) refreshSource(ctx context.Context, src Source) ([]Event, int, int, time.Time, error) {
 	if m.opts.Location == nil {
-		return nil, 0, time.Time{}, fmt.Errorf("calendar: no location resolver")
+		return nil, 0, 0, time.Time{}, fmt.Errorf("calendar: no location resolver")
 	}
 	loc, err := m.opts.Location(src)
 	if err != nil {
-		return nil, 0, time.Time{}, err
+		return nil, 0, 0, time.Time{}, err
 	}
 	bodyPath, metaPath := m.metaPath(src.ID)
 	meta := readMeta(metaPath)
@@ -228,27 +229,27 @@ func (m *Manager) refreshSource(ctx context.Context, src Source) ([]Event, int, 
 	case KindICSFile:
 		body, err := os.ReadFile(loc)
 		if err != nil {
-			return nil, 0, meta.LastSync, err
+			return nil, 0, 0, meta.LastSync, err
 		}
-		events, skipped, err := Parse(body, src)
+		events, skipped, tzfb, err := ParseResult(body, src)
 		if err != nil {
-			return nil, 0, meta.LastSync, err
+			return nil, 0, 0, meta.LastSync, err
 		}
 		if bodyPath != "" {
 			if err := atomicfile.Write(bodyPath, body); err != nil {
-				return nil, 0, meta.LastSync, err
+				return nil, 0, 0, meta.LastSync, err
 			}
 			meta = cacheMeta{LastSync: now}
 			if buf, err := json.Marshal(meta); err == nil {
 				_ = atomicfile.Write(metaPath, buf)
 			}
 		}
-		return events, skipped, now, nil
+		return events, skipped, tzfb, now, nil
 
 	case KindICSURL:
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, loc, nil)
 		if err != nil {
-			return nil, 0, meta.LastSync, err
+			return nil, 0, 0, meta.LastSync, err
 		}
 		req.Header.Set("User-Agent", "steno-calendar/1.0")
 		if bodyPath != "" {
@@ -263,34 +264,34 @@ func (m *Manager) refreshSource(ctx context.Context, src Source) ([]Event, int, 
 		}
 		resp, err := m.opts.Client.Do(req)
 		if err != nil {
-			return nil, 0, meta.LastSync, err
+			return nil, 0, 0, meta.LastSync, err
 		}
 		defer func() { _ = resp.Body.Close() }()
 		if resp.StatusCode == http.StatusNotModified {
-			events, skipped, cachedMeta, err := m.readCache(src)
+			events, skipped, tzfb, cachedMeta, err := m.readCache(src)
 			if err != nil {
-				return nil, 0, meta.LastSync, fmt.Errorf("calendar: not modified but no cache: %w", err)
+				return nil, 0, 0, meta.LastSync, fmt.Errorf("calendar: not modified but no cache: %w", err)
 			}
-			return events, skipped, cachedMeta.LastSync, nil
+			return events, skipped, tzfb, cachedMeta.LastSync, nil
 		}
 		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-			return nil, 0, meta.LastSync, fmt.Errorf("calendar: %s returned %s", src.Label, resp.Status)
+			return nil, 0, 0, meta.LastSync, fmt.Errorf("calendar: %s returned %s", src.Label, resp.Status)
 		}
 		const maxBody = 20 << 20
 		body, err := io.ReadAll(io.LimitReader(resp.Body, maxBody+1))
 		if err != nil {
-			return nil, 0, meta.LastSync, err
+			return nil, 0, 0, meta.LastSync, err
 		}
 		if len(body) > maxBody {
-			return nil, 0, meta.LastSync, fmt.Errorf("calendar: %s is larger than 20 MB", src.Label)
+			return nil, 0, 0, meta.LastSync, fmt.Errorf("calendar: %s is larger than 20 MB", src.Label)
 		}
-		events, skipped, err := Parse(body, src)
+		events, skipped, tzfb, err := ParseResult(body, src)
 		if err != nil {
-			return nil, 0, meta.LastSync, err
+			return nil, 0, 0, meta.LastSync, err
 		}
 		if bodyPath != "" {
 			if err := atomicfile.Write(bodyPath, body); err != nil {
-				return nil, 0, meta.LastSync, err
+				return nil, 0, 0, meta.LastSync, err
 			}
 			meta = cacheMeta{
 				ETag:         resp.Header.Get("ETag"),
@@ -301,9 +302,9 @@ func (m *Manager) refreshSource(ctx context.Context, src Source) ([]Event, int, 
 				_ = atomicfile.Write(metaPath, buf)
 			}
 		}
-		return events, skipped, now, nil
+		return events, skipped, tzfb, now, nil
 	}
-	return nil, 0, meta.LastSync, fmt.Errorf("calendar: unknown source kind %q", src.Kind)
+	return nil, 0, 0, meta.LastSync, fmt.Errorf("calendar: unknown source kind %q", src.Kind)
 }
 
 func (m *Manager) rebuildLocked() {

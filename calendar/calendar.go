@@ -52,6 +52,7 @@ type Status struct {
 	Error            string    `json:"error,omitempty"`
 	Events           int       `json:"events"`
 	SkippedRecurring int       `json:"skippedRecurring"`
+	TZFallbacks      int       `json:"tzFallbacks,omitempty"`
 }
 
 var sourceIDPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
