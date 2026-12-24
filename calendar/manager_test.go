@@ -3,6 +3,7 @@ package calendar
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -165,5 +166,60 @@ END:VCALENDAR`)
 	}
 	if events := second.Events(time.Time{}, time.Now().Add(100*time.Hour)); len(events) != 1 || events[0].Title != "Cached" {
 		t.Fatalf("events from cache = %+v", events)
+	}
+}
+
+func TestManagerDropsEventsOutsideWindow(t *testing.T) {
+	dir := t.TempDir()
+	// The manager clock is pinned to Dec 23, 2026, so the old event ended
+	// 20 weeks back and the fresh one is next week.
+	now := time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)
+	oldEnd := now.AddDate(0, 0, -7*20)
+	fresh := now.AddDate(0, 0, 7)
+	body := fmt.Sprintf(`BEGIN:VCALENDAR
+BEGIN:VEVENT
+UID:old
+SUMMARY:Last term
+DTSTART:%s
+DTEND:%s
+END:VEVENT
+BEGIN:VEVENT
+UID:fresh
+SUMMARY:Next week sync
+DTSTART:%s
+DTEND:%s
+END:VEVENT
+END:VCALENDAR`,
+		oldEnd.Add(-1*time.Hour).UTC().Format("20060102T150405Z"), oldEnd.UTC().Format("20060102T150405Z"),
+		fresh.UTC().Format("20060102T150405Z"), fresh.Add(1*time.Hour).UTC().Format("20060102T150405Z"))
+	filePath := writeICS(t, dir, "terms.ics", body)
+	m := NewManager(Options{
+		CacheDir: filepath.Join(dir, "cache"),
+		Now:      func() time.Time { return now },
+		Location: func(Source) (string, error) { return filePath, nil },
+	})
+	if err := m.SetSources([]Source{{ID: "terms", Label: "Terms", Kind: KindICSFile, Path: filePath, Enabled: true}}); err != nil {
+		t.Fatal(err)
+	}
+	m.Refresh(context.Background())
+	events := m.Events(now.AddDate(0, 0, -7*16), now.AddDate(0, 0, 14))
+	if len(events) != 1 || events[0].Title != "Next week sync" {
+		t.Fatalf("events = %+v, want only the fresh one", events)
+	}
+	if st := m.Statuses()[0]; st.Events != 1 {
+		t.Fatalf("status events = %d, want 1", st.Events)
+	}
+	// A reload from cache applies the same window.
+	m2 := NewManager(Options{
+		CacheDir: filepath.Join(dir, "cache"),
+		Now:      func() time.Time { return now },
+		Location: func(Source) (string, error) { return filePath, nil },
+	})
+	if err := m2.SetSources([]Source{{ID: "terms", Label: "Terms", Kind: KindICSFile, Path: filePath, Enabled: true}}); err != nil {
+		t.Fatal(err)
+	}
+	events2 := m2.Events(now.AddDate(0, 0, -7*16), now.AddDate(0, 0, 14))
+	if len(events2) != 1 || events2[0].Title != "Next week sync" {
+		t.Fatalf("cached events = %+v, want only the fresh one", events2)
 	}
 }

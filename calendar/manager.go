@@ -27,6 +27,24 @@ type Options struct {
 	Now      func() time.Time
 }
 
+// eventWindowWeeks is how far back the current week the manager still
+// surfaces events. Older term calendars would otherwise ship hundreds of
+// stale events into memory and the UI.
+const eventWindowWeeks = 15
+
+// recentEvents drops events that ended more than eventWindowWeeks before
+// the current week.
+func recentEvents(events []Event, now time.Time) []Event {
+	cutoff := now.AddDate(0, 0, -7*eventWindowWeeks)
+	out := make([]Event, 0, len(events))
+	for _, ev := range events {
+		if ev.End.After(cutoff) {
+			out = append(out, ev)
+		}
+	}
+	return out
+}
+
 type cacheMeta struct {
 	ETag         string    `json:"etag,omitempty"`
 	LastModified string    `json:"lastModified,omitempty"`
@@ -176,7 +194,7 @@ func (m *Manager) readCache(src Source) ([]Event, int, int, cacheMeta, error) {
 	if err != nil {
 		return nil, 0, 0, cacheMeta{}, err
 	}
-	return events, skipped, tzfb, readMeta(metaPath), nil
+	return recentEvents(events, m.opts.Now()), skipped, tzfb, readMeta(metaPath), nil
 }
 
 // Refresh fetches every enabled source. A failing source keeps its previous
@@ -235,6 +253,7 @@ func (m *Manager) refreshSource(ctx context.Context, src Source) ([]Event, int, 
 		if err != nil {
 			return nil, 0, 0, meta.LastSync, err
 		}
+		events = recentEvents(events, now)
 		if bodyPath != "" {
 			if err := atomicfile.Write(bodyPath, body); err != nil {
 				return nil, 0, 0, meta.LastSync, err
@@ -289,6 +308,7 @@ func (m *Manager) refreshSource(ctx context.Context, src Source) ([]Event, int, 
 		if err != nil {
 			return nil, 0, 0, meta.LastSync, err
 		}
+		events = recentEvents(events, now)
 		if bodyPath != "" {
 			if err := atomicfile.Write(bodyPath, body); err != nil {
 				return nil, 0, 0, meta.LastSync, err
