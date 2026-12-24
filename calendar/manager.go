@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"steno/internal/atomicfile"
 	"strings"
 	"sync"
 	"time"
@@ -161,31 +162,6 @@ func readMeta(path string) cacheMeta {
 	return meta
 }
 
-func writeAtomic(path string, data []byte) error {
-	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return err
-	}
-	tmp, err := os.CreateTemp(dir, ".calendar-*.tmp")
-	if err != nil {
-		return err
-	}
-	name := tmp.Name()
-	defer func() { _ = os.Remove(name) }()
-	if err := tmp.Chmod(0o600); err != nil {
-		_ = tmp.Close()
-		return err
-	}
-	if _, err := tmp.Write(data); err != nil {
-		_ = tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	return os.Rename(name, path)
-}
-
 func (m *Manager) readCache(src Source) ([]Event, int, cacheMeta, error) {
 	bodyPath, metaPath := m.metaPath(src.ID)
 	if bodyPath == "" {
@@ -259,12 +235,12 @@ func (m *Manager) refreshSource(ctx context.Context, src Source) ([]Event, int, 
 			return nil, 0, meta.LastSync, err
 		}
 		if bodyPath != "" {
-			if err := writeAtomic(bodyPath, body); err != nil {
+			if err := atomicfile.Write(bodyPath, body); err != nil {
 				return nil, 0, meta.LastSync, err
 			}
 			meta = cacheMeta{LastSync: now}
 			if buf, err := json.Marshal(meta); err == nil {
-				_ = writeAtomic(metaPath, buf)
+				_ = atomicfile.Write(metaPath, buf)
 			}
 		}
 		return events, skipped, now, nil
@@ -313,7 +289,7 @@ func (m *Manager) refreshSource(ctx context.Context, src Source) ([]Event, int, 
 			return nil, 0, meta.LastSync, err
 		}
 		if bodyPath != "" {
-			if err := writeAtomic(bodyPath, body); err != nil {
+			if err := atomicfile.Write(bodyPath, body); err != nil {
 				return nil, 0, meta.LastSync, err
 			}
 			meta = cacheMeta{
@@ -322,7 +298,7 @@ func (m *Manager) refreshSource(ctx context.Context, src Source) ([]Event, int, 
 				LastSync:     now,
 			}
 			if buf, err := json.Marshal(meta); err == nil {
-				_ = writeAtomic(metaPath, buf)
+				_ = atomicfile.Write(metaPath, buf)
 			}
 		}
 		return events, skipped, now, nil

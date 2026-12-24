@@ -1,6 +1,7 @@
 package dictionary
 
 import (
+	"slices"
 	"sort"
 	"strings"
 	"unicode"
@@ -110,8 +111,8 @@ func diffBlocks(raw, cleaned []wordToken) []changeBlock {
 		if len(rawRun) == 0 && len(cleanRun) == 0 {
 			return
 		}
-		reverseStrings(rawRun)
-		reverseStrings(cleanRun)
+		slices.Reverse(rawRun)
+		slices.Reverse(cleanRun)
 		blocks = append(blocks, changeBlock{
 			raw:     strings.Join(rawRun, " "),
 			cleaned: strings.Join(cleanRun, " "),
@@ -134,20 +135,8 @@ func diffBlocks(raw, cleaned []wordToken) []changeBlock {
 		}
 	}
 	flush()
-	reverseBlocks(blocks)
+	slices.Reverse(blocks)
 	return blocks
-}
-
-func reverseStrings(s []string) {
-	for i, j := 0, len(s)-1; i < j; i, j = i+1, j-1 {
-		s[i], s[j] = s[j], s[i]
-	}
-}
-
-func reverseBlocks(b []changeBlock) {
-	for i, j := 0, len(b)-1; i < j; i, j = i+1, j-1 {
-		b[i], b[j] = b[j], b[i]
-	}
 }
 
 // plausibleTerm rejects grammar fixes, filler changes and overly long phrases.

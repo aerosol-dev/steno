@@ -200,6 +200,10 @@ function setStatus(el, msg, kind) {
   el.className = 'status' + (kind ? ' ' + kind : '');
 }
 
+function openExternal(url) {
+  if (url && window.runtime && window.runtime.BrowserOpenURL) window.runtime.BrowserOpenURL(url);
+}
+
 function el(tag, cls, text) {
   const n = document.createElement(tag);
   if (cls) n.className = cls;
@@ -508,8 +512,7 @@ $('homeMeetingsOpen').addEventListener('click', () => showPage('meetings'));
 $('homeMeetingOpen').addEventListener('click', () => showPage('calendar'));
 $('homeMeetingJoin').addEventListener('click', (e) => {
   e.preventDefault();
-  const url = e.currentTarget.dataset.url;
-  if (url && window.runtime && window.runtime.BrowserOpenURL) window.runtime.BrowserOpenURL(url);
+  openExternal(e.currentTarget.dataset.url);
 });
 
 async function refreshState() {
@@ -1344,7 +1347,7 @@ function appendLinkified(container, text) {
     a.rel = 'noreferrer';
     a.addEventListener('click', (e) => {
       e.preventDefault();
-      if (window.runtime && window.runtime.BrowserOpenURL) window.runtime.BrowserOpenURL(url);
+      openExternal(url);
     });
     container.appendChild(a);
     if (trail) container.appendChild(document.createTextNode(trail));
@@ -1359,7 +1362,7 @@ function calendarJoinLink(url) {
   a.rel = 'noreferrer';
   a.addEventListener('click', (e) => {
     e.preventDefault();
-    if (window.runtime && window.runtime.BrowserOpenURL) window.runtime.BrowserOpenURL(url);
+    openExternal(url);
   });
   return a;
 }
@@ -3108,9 +3111,7 @@ if (window.Tour) {
   $('tourReplay').addEventListener('click', () => window.Tour.start({ replay: true }));
 $('docsLink').addEventListener('click', (e) => {
   e.preventDefault();
-  if (window.runtime && window.runtime.BrowserOpenURL) {
-    window.runtime.BrowserOpenURL(e.currentTarget.href);
-  }
+  openExternal(e.currentTarget.href);
 });
 }
 

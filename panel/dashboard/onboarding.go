@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"steno/internal/atomicfile"
 	"strings"
 	"sync"
 	"time"
@@ -104,34 +105,11 @@ func loadOnboardingFile(path string) onboardingState {
 }
 
 func saveOnboardingFile(path string, st onboardingState) error {
-	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return err
-	}
-	tmp, err := os.CreateTemp(dir, ".onboarding-*.tmp")
-	if err != nil {
-		return err
-	}
-	name := tmp.Name()
-	defer func() { _ = os.Remove(name) }()
-	if err := tmp.Chmod(0o600); err != nil {
-		_ = tmp.Close()
-		return err
-	}
 	buf, err := json.MarshalIndent(st, "", "  ")
 	if err != nil {
-		_ = tmp.Close()
 		return err
 	}
-	buf = append(buf, '\n')
-	if _, err := tmp.Write(buf); err != nil {
-		_ = tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	return os.Rename(name, path)
+	return atomicfile.Write(path, append(buf, '\n'))
 }
 
 // applyOnboardingAction is the pure state transition behind SaveOnboarding.

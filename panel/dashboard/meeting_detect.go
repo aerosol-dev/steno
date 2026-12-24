@@ -133,11 +133,11 @@ func (a *App) promptForUI(p *meetingprompt.Prompt) *meetingprompt.Prompt {
 	if p == nil {
 		return nil
 	}
-	copy := *p
+	out := *p
 	if title := a.calendarPromptTitle(time.Now()); title != "" {
-		copy.Title = title
+		out.Title = title
 	}
-	return &copy
+	return &out
 }
 
 func (a *App) emitMeetingPrompt(p *meetingprompt.Prompt) {
@@ -174,15 +174,12 @@ func (a *App) dismissMeetingPrompt() {
 // The call is marked handled so it will not prompt again until it ends.
 func (a *App) AcceptMeetingPrompt(title string) MeetingPreviewState {
 	a.promptMu.Lock()
-	cur := a.prompts.Current()
+	cur := a.promptForUI(a.prompts.Current())
 	u := a.prompts.Accept(time.Now())
 	a.promptMu.Unlock()
 	a.handlePromptUpdate(u)
 	if strings.TrimSpace(title) == "" && cur != nil {
 		title = cur.Title
-		if cal := a.calendarPromptTitle(time.Now()); cal != "" {
-			title = cal
-		}
 	}
 	st := a.StartMeeting(title)
 	a.emitMeetingState(st)

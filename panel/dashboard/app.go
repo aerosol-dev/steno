@@ -1126,8 +1126,6 @@ type DangerInput struct {
 	LivePreviewMS  int     `json:"livePreviewMs"`
 }
 
-// SaveDanger persists grace and VAD sensitivity. Values are re-read by
-// the resident per delivery / per session, no restart needed.
 // SaveAppearance stores the theme shared by the dashboard and both bars.
 func (a *App) SaveAppearance(theme string) string {
 	cfg, err := config.Load("")
@@ -1148,7 +1146,7 @@ func (a *App) SetBarTheme(theme string) string {
 		return ""
 	}
 	theme = strings.ToLower(strings.TrimSpace(theme))
-	if theme != "dark" && theme != "light" {
+	if theme != config.ThemeDark && theme != config.ThemeLight {
 		return "theme must be dark or light"
 	}
 	if err := livecontrol.SendTheme(theme); err != nil {
@@ -1157,6 +1155,8 @@ func (a *App) SetBarTheme(theme string) string {
 	return ""
 }
 
+// SaveDanger persists grace and VAD sensitivity. Values are re-read by
+// the resident per delivery / per session, no restart needed.
 func (a *App) SaveDanger(in DangerInput) string {
 	cfg, err := config.Load("")
 	if err != nil {
