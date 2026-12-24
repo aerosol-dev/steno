@@ -65,7 +65,7 @@ func TestModelCatalogUIStatic(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{`id="dictModelSelect"`, `id="dictModelDescription"`, `id="downloadModel"`, `id="deleteModel"`, `<select id="language"`, `id="languageWarning"`} {
+	for _, want := range []string{`id="dictModelSelect"`, `id="dictModelDescription"`, `id="downloadModel"`, `id="deleteModel"`, `id="languageSelect"`, `id="languageTrigger"`, `id="languageList"`, `id="languageWarning"`} {
 		if !strings.Contains(string(html), want) {
 			t.Fatalf("model catalog UI missing %q", want)
 		}
@@ -74,7 +74,7 @@ func TestModelCatalogUIStatic(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"parakeet-unified-en-0.6b", "parakeet-tdt-0.6b-v3", "DownloadModel(", "DeleteModel(", "updateModelStatus", "renderLanguageOptions", "languageWarningText"} {
+	for _, want := range []string{"parakeet-unified-en-0.6b", "parakeet-tdt-0.6b-v3", "DownloadModel(", "DeleteModel(", "updateModelStatus", "renderLanguageOptions", "languageWarningText", "languageSelect.getValue()"} {
 		if !strings.Contains(string(js), want) {
 			t.Fatalf("model catalog script missing %q", want)
 		}

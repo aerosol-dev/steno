@@ -567,6 +567,7 @@ $('openBar').addEventListener('click', async () => {
 });
 
 // ---------------- settings controls ----------------
+const languageSelect = makeSelect($('languageSelect'), () => { updateModelStatus(); queueDictationSave(); });
 const dictModelSelect = makeSelect($('dictModelSelect'), () => { updateModelStatus(); queueDictationSave(); });
 const historyModeSelect = makeSelect($('historyModeSelect'), () => saveHistorySettings());
 const cleanupStyleSelect = makeSelect($('cleanupStyleSelect'), () => queueCleanupOptionsSave());
@@ -848,21 +849,17 @@ function catalogLanguages() {
 }
 
 function renderLanguageOptions(current) {
-  const sel = $('language');
-  sel.innerHTML = '';
-  catalogLanguages().forEach((code) => {
-    const opt = document.createElement('option');
-    opt.value = code;
-    opt.textContent = languageName(code);
-    sel.appendChild(opt);
-  });
+  const codes = catalogLanguages();
   const value = String(current || 'en').trim().toLowerCase().split(/[-_]/)[0];
-  sel.value = catalogLanguages().includes(value) ? value : 'en';
+  languageSelect.setOptions(
+    codes.map((code) => ({ value: code, label: languageName(code) })),
+    codes.includes(value) ? value : 'en'
+  );
 }
 
 function selectedCatalogModel() {
   const sel = dictModelSelect.getValue();
-  const id = (!sel || sel === 'auto') ? autoModelID($('language').value) : sel;
+  const id = (!sel || sel === 'auto') ? autoModelID(languageSelect.getValue()) : sel;
   return modelCatalogById[id] || null;
 }
 
@@ -883,7 +880,7 @@ function updateModelStatus(clearStatus) {
   } else {
     desc.textContent = model.description || '';
   }
-  const lang = $('language').value;
+  const lang = languageSelect.getValue();
   const supported = !model || !(model.languages || []).length || (model.languages || []).includes(lang);
   $('languageWarning').classList.toggle('hidden', supported);
   if (!supported) {
@@ -900,10 +897,6 @@ function updateModelStatus(clearStatus) {
   }
 }
 
-$('language').addEventListener('change', () => {
-  updateModelStatus();
-  queueDictationSave();
-});
 
 async function loadSettings() {
   try {
@@ -1827,7 +1820,7 @@ async function saveDictation() {
   setStatus($('dictationStatus'), 'saving...');
   try {
     const err = await window.go.main.App.SaveDictation({
-      language: $('language').value.trim(),
+      language: languageSelect.getValue(),
       model: dictModelSelect.getValue(),
       device: dictationDeviceSelect.getValue(),
     });
