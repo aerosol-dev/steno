@@ -4,10 +4,6 @@ Versioning uses `0.MINOR.PATCH-beta.N`. Feature milestones bump `MINOR`, bug fix
 
 ## Unreleased
 
-### Dashboard
-
-- (nothing yet)
-
 ## v0.9.3-beta.1 - Calendar, meeting ping and dictation finalize (2026-12-24)
 
 ### Dashboard
