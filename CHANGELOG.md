@@ -6,6 +6,12 @@ Versioning uses `0.MINOR.PATCH-beta.N`. Feature milestones bump `MINOR`, bug fix
 
 ### Dashboard
 
+- (nothing yet)
+
+## v0.9.3-beta.1 - Calendar, meeting ping and dictation finalize (2026-12-24)
+
+### Dashboard
+
 - Added a six-step first-run walkthrough covering dictation, AI cleanup, meetings and history, with an accent ring on the relevant element, a small dictation bar preview, an accent progress line and direction-aware motion.
 - Back and Next both work. Escape saves the step and resumes there next launch, Skip stops auto-opening, and the `?` button in the sidebar footer replays it at any time.
 - Walkthrough state is stored in `onboarding.json` under the app data folder.
