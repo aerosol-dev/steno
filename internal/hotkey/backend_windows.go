@@ -107,7 +107,7 @@ func registerWinHotKey(id uintptr, mods, vk uint32, onTrigger func()) (Binding, 
 // BindRuntime registers the configured shortcut with RegisterHotKey on a
 // dedicated locked thread with its own message loop. The dashboard owns the
 // binding while it is open and releases it with Close.
-func BindRuntime(_ context.Context, p Parsed, _ string, onTrigger func()) (BindingInfo, Binding, error) {
+func BindRuntime(_ context.Context, p Parsed, _, _ string, onTrigger func()) (BindingInfo, Binding, error) {
 	if len(p) < 2 {
 		return BindingInfo{}, nil, fmt.Errorf("hotkey: incomplete combo %q", p.String())
 	}

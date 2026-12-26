@@ -422,7 +422,10 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   auto: GPU 1000 / CPU 2000; explicit 500-10000; Danger zone setting with
   info tooltip),
   `meetings.cleanup_enabled`, `meetings.notes_enabled` (both opt-in,
-  reuse Cleanup LLM profile), `meetings.calendar_prompt` (default true,
+  reuse Cleanup LLM profile), `dictation.hold_to_talk` (default false, Hyprland only: hold the
+  hotkey to dictate, release to stop, tap for hands-free, press again to
+  stop; binds press and release runtime binds, Windows needs a keyboard
+  hook as a follow-up), `meetings.calendar_prompt` (default true,
   Settings > Meetings toggle: ping with a start-meeting prompt when a
   calendar event begins, once per event, suppressed while recording or
   while a detected-call prompt shows), `dictation.keep_bar_visible_when_idle` (default

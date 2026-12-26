@@ -21,16 +21,26 @@ const (
 	// StaticBindDescription is the description older host installs wrote
 	// into Hyprland config for the managed bind line.
 	StaticBindDescription = "steno dictation"
-	// RuntimeBindDescription tags the session bind added by the app so a
-	// later startup or shutdown removes only our own runtime bind.
+	// RuntimeBindDescription tags the session press bind added by the app
+	// in toggle mode, so a later startup or shutdown removes only our own
+	// runtime binds.
 	RuntimeBindDescription = "steno dictation (app)"
+	// RuntimeHoldPressDescription tags the press bind in hold-to-talk mode.
+	RuntimeHoldPressDescription = "steno dictation (app hold)"
+	// RuntimeHoldReleaseDescription tags the release bind in hold mode.
+	RuntimeHoldReleaseDescription = "steno stop (app hold)"
 	// RuntimeEscapeBindDescription tags the temporary bare-Escape cancel
 	// bind installed only while a dictation session is recording.
 	RuntimeEscapeBindDescription = "steno cancel (dictation)"
 )
 
 func isRuntimeBindDescription(description string) bool {
-	return description == RuntimeBindDescription || description == RuntimeEscapeBindDescription
+	switch description {
+	case RuntimeBindDescription, RuntimeHoldPressDescription,
+		RuntimeHoldReleaseDescription, RuntimeEscapeBindDescription:
+		return true
+	}
+	return false
 }
 
 // Hyprland modifier mask bits used by j/binds.
@@ -41,12 +51,15 @@ const (
 	maskSuper = 64
 )
 
-// EnsureRuntimeBind makes sure p is bound in Hyprland to recordCmd by the
-// app. Stale runtime binds from an earlier run/config are removed first.
-// If another bind already owns the same global combo (a legacy static
-// steno bind or a user bind), it is left alone.
-func EnsureRuntimeBind(ctx context.Context, p Parsed, recordCmd string) error {
-	if recordCmd == "" {
+// EnsureRuntimeBind makes sure p is bound to the record command(s) by the
+// app. With releaseCmd empty the combo runs recordCmd on press (toggle
+// mode); with both commands it installs hold-to-talk: press runs pressCmd
+// and key release runs releaseCmd. Stale runtime binds from an earlier
+// run/config or mode are removed first. If another bind already owns the
+// same global combo (a legacy static steno bind or a user bind), it is
+// left alone.
+func EnsureRuntimeBind(ctx context.Context, p Parsed, pressCmd, releaseCmd string) error {
+	if pressCmd == "" {
 		return fmt.Errorf("hotkey: empty record command")
 	}
 	c, err := hyprland.New()
@@ -57,12 +70,26 @@ func EnsureRuntimeBind(ctx context.Context, p Parsed, recordCmd string) error {
 	if err != nil {
 		return err
 	}
-	// Already bound by this app: repeated calls are a cheap no-op so a
-	// watcher can restore the bind after a Hyprland config reload.
+	// Already bound by this app in the current mode: repeated calls are a
+	// cheap no-op so a watcher can restore binds after a Hyprland config
+	// reload.
+	pressBound := false
+	releaseBound := false
 	for _, b := range binds {
-		if isRuntimeBindDescription(b.Description) && bindMatches(b, p) {
-			return nil
+		if bindMatches(b, p) {
+			if releaseCmd == "" && b.Description == RuntimeBindDescription {
+				pressBound = true
+			}
+			if releaseCmd != "" && b.Description == RuntimeHoldPressDescription {
+				pressBound = true
+			}
+			if releaseCmd != "" && b.Description == RuntimeHoldReleaseDescription {
+				releaseBound = true
+			}
 		}
+	}
+	if pressBound && (releaseCmd == "" || releaseBound) {
+		return nil
 	}
 	for _, b := range binds {
 		if !isRuntimeBindDescription(b.Description) {
@@ -80,7 +107,13 @@ func EnsureRuntimeBind(ctx context.Context, p Parsed, recordCmd string) error {
 			return nil
 		}
 	}
-	return c.Bind(ctx, p.String(), recordCmd, RuntimeBindDescription)
+	if releaseCmd == "" {
+		return c.Bind(ctx, p.String(), pressCmd, RuntimeBindDescription)
+	}
+	if err := c.Bind(ctx, p.String(), pressCmd, RuntimeHoldPressDescription); err != nil {
+		return err
+	}
+	return c.BindRelease(ctx, p.String(), releaseCmd, RuntimeHoldReleaseDescription)
 }
 
 // ClearRuntimeBind removes any runtime bind the app added. Missing

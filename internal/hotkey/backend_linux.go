@@ -16,7 +16,7 @@ import (
 // dashboard shutdown or a Settings Apply rebind). The trigger callback is
 // used by in-process backends (X11, GlobalShortcuts portal); Hyprland uses
 // recordCmd through its existing IPC bind.
-func BindRuntime(ctx context.Context, p Parsed, recordCmd string, onTrigger func()) (BindingInfo, Binding, error) {
+func BindRuntime(ctx context.Context, p Parsed, pressCmd, releaseCmd string, onTrigger func()) (BindingInfo, Binding, error) {
 	env := platform.Detect()
 	order := backendOrder(env)
 	backends := make([]bindBackend, 0, len(order))
@@ -26,8 +26,8 @@ func BindRuntime(ctx context.Context, p Parsed, recordCmd string, onTrigger func
 			backends = append(backends, bindBackend{
 				backend: BackendHyprland,
 				detail:  "Hyprland IPC",
-				bind: func(ctx context.Context, p Parsed, recordCmd string, _ func()) (Binding, error) {
-					if err := EnsureRuntimeBind(ctx, p, recordCmd); err != nil {
+				bind: func(ctx context.Context, p Parsed, pressCmd, releaseCmd string, _ func()) (Binding, error) {
+					if err := EnsureRuntimeBind(ctx, p, pressCmd, releaseCmd); err != nil {
 						return nil, err
 					}
 					return bindingFunc(func() error {
@@ -41,7 +41,7 @@ func BindRuntime(ctx context.Context, p Parsed, recordCmd string, onTrigger func
 			backends = append(backends, bindBackend{
 				backend: BackendX11,
 				detail:  "X11 key grab",
-				bind: func(_ context.Context, p Parsed, _ string, onTrigger func()) (Binding, error) {
+				bind: func(_ context.Context, p Parsed, _, _ string, onTrigger func()) (Binding, error) {
 					if len(p) < 2 {
 						return nil, fmt.Errorf("hotkey: incomplete combo %q", p.String())
 					}
@@ -58,7 +58,7 @@ func BindRuntime(ctx context.Context, p Parsed, recordCmd string, onTrigger func
 			backends = append(backends, bindBackend{
 				backend: BackendPortal,
 				detail:  "Global Shortcuts portal",
-				bind: func(ctx context.Context, p Parsed, _ string, onTrigger func()) (Binding, error) {
+				bind: func(ctx context.Context, p Parsed, _, _ string, onTrigger func()) (Binding, error) {
 					if onTrigger == nil {
 						return nil, fmt.Errorf("hotkey: portal trigger callback is missing")
 					}
@@ -67,5 +67,5 @@ func BindRuntime(ctx context.Context, p Parsed, recordCmd string, onTrigger func
 			})
 		}
 	}
-	return bindWithBackends(ctx, p, recordCmd, onTrigger, backends)
+	return bindWithBackends(ctx, p, pressCmd, releaseCmd, onTrigger, backends)
 }

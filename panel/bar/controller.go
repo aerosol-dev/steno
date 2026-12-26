@@ -104,6 +104,11 @@ type Controller struct {
 	finishCh chan struct{}
 	cancelCh chan struct{}
 
+	holdMu          sync.Mutex
+	holdPressAt     time.Time
+	holdHandsFree   bool
+	holdFinishArmed bool
+
 	// Test seams: production defaults are wired in New.
 	buildEngine           func() (steno.Engine, error)
 	bindEscape            func(context.Context, string, func()) (hotkey.Binding, error)
@@ -315,6 +320,10 @@ func (c *Controller) HandleCommand(cmd livecontrol.Cmd) map[string]any {
 			go c.startSession("")
 		}
 		return nil
+	case "press":
+		return c.holdPress()
+	case "release":
+		return c.holdRelease()
 	case "cancel":
 		select {
 		case c.cancelCh <- struct{}{}:
@@ -348,6 +357,84 @@ func (c *Controller) HandleCommand(cmd livecontrol.Cmd) map[string]any {
 		return nil
 	}
 	return map[string]any{"ok": false, "error": "unknown command " + cmd.Cmd}
+}
+
+// holdTapThreshold separates a hands-free tap from a hold: a release
+// within this window keeps recording, a longer hold finalizes.
+const holdTapThreshold = 250 * time.Millisecond
+
+// holdPress handles hold-to-talk key down: start a session, or arm the
+// finish for an already hands-free session.
+func (c *Controller) holdPress() map[string]any {
+	c.mu.Lock()
+	busy := c.busy
+	c.mu.Unlock()
+	now := time.Now()
+	c.holdMu.Lock()
+	if busy && c.holdHandsFree {
+		c.holdFinishArmed = true
+		c.holdMu.Unlock()
+		return nil
+	}
+	c.holdPressAt = now
+	c.holdHandsFree = false
+	c.holdFinishArmed = false
+	c.holdMu.Unlock()
+	if busy {
+		return nil
+	}
+	go c.startSession("")
+	return nil
+}
+
+// holdRelease handles hold-to-talk key up: a hold finalizes, a quick tap
+// switches the running session to hands-free, and arming from a tap ends
+// the hands-free session.
+func (c *Controller) holdRelease() map[string]any {
+	now := time.Now()
+	c.holdMu.Lock()
+	pressAt := c.holdPressAt
+	armed := c.holdFinishArmed
+	c.holdMu.Unlock()
+	if pressAt.IsZero() && !armed {
+		return nil
+	}
+	c.mu.Lock()
+	busy := c.busy
+	c.mu.Unlock()
+	if !busy {
+		if !pressAt.IsZero() && now.Sub(pressAt) < holdTapThreshold {
+			// The session is still starting: a quick tap keeps it
+			// running hands-free once capture begins.
+			c.holdMu.Lock()
+			c.holdHandsFree = true
+			c.holdPressAt = time.Time{}
+			c.holdMu.Unlock()
+		} else if !pressAt.IsZero() {
+			// Held past the threshold but capture has not started yet:
+			// signal finish now, the buffered channel is consumed as
+			// soon as the session begins.
+			c.holdMu.Lock()
+			c.holdPressAt = time.Time{}
+			c.holdMu.Unlock()
+			c.signalFinish()
+		}
+		return nil
+	}
+	if armed || now.Sub(pressAt) >= holdTapThreshold {
+		c.holdMu.Lock()
+		c.holdPressAt = time.Time{}
+		c.holdHandsFree = false
+		c.holdFinishArmed = false
+		c.holdMu.Unlock()
+		c.signalFinish()
+		return nil
+	}
+	// Quick tap on a running session: hands-free until armed to finish.
+	c.holdMu.Lock()
+	c.holdHandsFree = true
+	c.holdMu.Unlock()
+	return nil
 }
 
 func (c *Controller) signalFinish() {

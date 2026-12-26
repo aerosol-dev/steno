@@ -15,6 +15,8 @@
 //	{"cmd":"start","device":""}                   begin a dictation session
 //	{"cmd":"finish"}                               stop, transcribe, deliver
 //	{"cmd":"toggle"}                               resident decides start/finish
+//	{"cmd":"press"}                                hold-to-talk: key down
+//	{"cmd":"release"}                              hold-to-talk: key up
 //	{"cmd":"cancel"}                               discard the recording
 //	{"cmd":"theme","theme":"light"}                switch bar colours
 //	{"cmd":"reset-position"}                       return the bar to top center
@@ -177,6 +179,16 @@ func SendCancel() error {
 // state, so the CLI never guesses from press counts.
 func SendToggle() error {
 	return sendCommand(Cmd{Cmd: "toggle"})
+}
+
+// SendPress reports a hold-to-talk key down.
+func SendPress() error {
+	return sendCommand(Cmd{Cmd: "press"})
+}
+
+// SendRelease reports a hold-to-talk key up.
+func SendRelease() error {
+	return sendCommand(Cmd{Cmd: "release"})
 }
 
 // SendResize probes the bar-resize path (diagnostics for growth issues).

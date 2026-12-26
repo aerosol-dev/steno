@@ -112,9 +112,15 @@ func run(args []string) int {
 		return runMeet(args[1:])
 
 	case "record":
-		if len(args) > 1 {
-			fmt.Fprintln(os.Stderr, "usage: steno record")
+		if len(args) > 2 || (len(args) == 2 && args[1] != "--press" && args[1] != "--release") {
+			fmt.Fprintln(os.Stderr, "usage: steno record [--press|--release]")
 			return 2
+		}
+		if len(args) == 2 {
+			if args[1] == "--press" {
+				return runRecordPress()
+			}
+			return runRecordRelease()
 		}
 		return runRecordToggle()
 
@@ -306,7 +312,7 @@ func runHotkey(install, uninstall bool) error {
 		}
 		cmd := "flatpak run --command=steno " + id + " record"
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-		err := hotkey.EnsureRuntimeBind(ctx, parsed, cmd)
+		err := hotkey.EnsureRuntimeBind(ctx, parsed, cmd, "")
 		cancel()
 		if err != nil {
 			return fmt.Errorf("bind hotkey over Hyprland IPC: %w", err)
@@ -382,7 +388,7 @@ func runHotkey(install, uninstall bool) error {
 	// Reload clears runtime binds; bind now so the hotkey works right away
 	// (the dashboard re-binds on its next startup).
 	ctx, cancel = context.WithTimeout(context.Background(), 3*time.Second)
-	if err := hotkey.EnsureRuntimeBind(ctx, parsed, exe+" record"); err != nil {
+	if err := hotkey.EnsureRuntimeBind(ctx, parsed, exe+" record", ""); err != nil {
 		fmt.Fprintf(os.Stderr, "note: runtime hotkey bind: %v\n", err)
 	}
 	cancel()
@@ -494,6 +500,22 @@ func runModel(args []string) int {
 // press does nothing.
 func runRecordToggle() int {
 	if err := livecontrol.SendToggle(); err != nil {
+		fmt.Fprintln(os.Stderr, "steno: app not running - open steno first")
+		return 1
+	}
+	return 0
+}
+
+func runRecordPress() int {
+	if err := livecontrol.SendPress(); err != nil {
+		fmt.Fprintln(os.Stderr, "steno: app not running - open steno first")
+		return 1
+	}
+	return 0
+}
+
+func runRecordRelease() int {
+	if err := livecontrol.SendRelease(); err != nil {
 		fmt.Fprintln(os.Stderr, "steno: app not running - open steno first")
 		return 1
 	}

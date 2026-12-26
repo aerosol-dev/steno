@@ -52,16 +52,16 @@ func TestBindWithBackendsFallsBackInOrder(t *testing.T) {
 	var calls []string
 	ok := &fakeBinding{}
 	backends := []bindBackend{
-		{backend: BackendHyprland, detail: "Hyprland IPC", bind: func(context.Context, Parsed, string, func()) (Binding, error) {
+		{backend: BackendHyprland, detail: "Hyprland IPC", bind: func(context.Context, Parsed, string, string, func()) (Binding, error) {
 			calls = append(calls, "hyprland")
 			return nil, errors.New("no socket")
 		}},
-		{backend: BackendPortal, detail: "Global Shortcuts portal", bind: func(context.Context, Parsed, string, func()) (Binding, error) {
+		{backend: BackendPortal, detail: "Global Shortcuts portal", bind: func(context.Context, Parsed, string, string, func()) (Binding, error) {
 			calls = append(calls, "portal")
 			return ok, nil
 		}},
 	}
-	info, binding, err := bindWithBackends(context.Background(), Parsed{"SUPER", "D"}, "steno record", func() {}, backends)
+	info, binding, err := bindWithBackends(context.Background(), Parsed{"SUPER", "D"}, "steno record", "", func() {}, backends)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,14 +78,14 @@ func TestBindWithBackendsFallsBackInOrder(t *testing.T) {
 
 func TestBindWithBackendsReportsAllErrors(t *testing.T) {
 	backends := []bindBackend{
-		{backend: BackendX11, bind: func(context.Context, Parsed, string, func()) (Binding, error) {
+		{backend: BackendX11, bind: func(context.Context, Parsed, string, string, func()) (Binding, error) {
 			return nil, errors.New("grab failed")
 		}},
-		{backend: BackendPortal, bind: func(context.Context, Parsed, string, func()) (Binding, error) {
+		{backend: BackendPortal, bind: func(context.Context, Parsed, string, string, func()) (Binding, error) {
 			return nil, errors.New("portal unavailable")
 		}},
 	}
-	_, _, err := bindWithBackends(context.Background(), Parsed{"SUPER", "D"}, "cmd", func() {}, backends)
+	_, _, err := bindWithBackends(context.Background(), Parsed{"SUPER", "D"}, "cmd", "", func() {}, backends)
 	if err == nil {
 		t.Fatal("expected error")
 	}
@@ -94,7 +94,7 @@ func TestBindWithBackendsReportsAllErrors(t *testing.T) {
 			t.Fatalf("error %q missing %q", err, want)
 		}
 	}
-	if _, _, err := bindWithBackends(context.Background(), Parsed{"SUPER", "D"}, "cmd", func() {}, nil); err == nil {
+	if _, _, err := bindWithBackends(context.Background(), Parsed{"SUPER", "D"}, "cmd", "", func() {}, nil); err == nil {
 		t.Fatal("expected error with no backends")
 	}
 }

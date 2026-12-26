@@ -585,6 +585,7 @@ const providerSelect = makeSelect($('providerSelect'), (v) => onProviderPicked(v
 const providerPresetSelect = makeSelect($('providerPresetSelect'), (v) => onProviderPresetPicked(v));
 providerPresetSelect.setOptions(PROVIDER_PRESETS.map((p) => ({ value: p.id, label: p.label })), 'custom');
 const dictationDeviceSelect = makeSelect($('dictationDeviceSelect'), () => queueDictationSave());
+$('holdToTalk').addEventListener('change', () => queueDictationSave());
 const microphoneSelect = makeSelect($('microphoneSelect'), () => queueMeetingsSave());
 const meetingsDeviceSelect = makeSelect($('meetingsDeviceSelect'), () => queueMeetingsSave());
 const systemAudioSelect = makeSelect($('systemAudioSelect'), () => queueMeetingsSave());
@@ -1035,6 +1036,10 @@ async function loadSettings() {
     applyTheme();
 
     // bar visibility
+    const holdSupported = !!v.dictation.holdSupported;
+    $('holdToTalk').checked = holdSupported && !!v.dictation.holdToTalk;
+    $('holdToTalk').disabled = !holdSupported;
+    $('holdToTalk').title = holdSupported ? '' : 'Needs a hotkey backend that reports key release (Hyprland)';
     $('barKeepVisibleWhenIdle').checked = !!v.dictation.keepBarVisibleWhenIdle;
 
     // danger
@@ -1856,6 +1861,7 @@ async function saveDictation() {
       language: languageSelect.getValue(),
       model: dictModelSelect.getValue(),
       device: dictationDeviceSelect.getValue(),
+      holdToTalk: !$('holdToTalk').disabled && $('holdToTalk').checked,
     });
     if (err) {
       setStatus($('dictationStatus'), err, 'err');

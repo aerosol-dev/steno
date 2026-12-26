@@ -612,3 +612,120 @@ func TestControllerBatchFinalize(t *testing.T) {
 		t.Fatalf("stream finalized=%d, want the stream drained once", stx.stream.finalized)
 	}
 }
+
+func waitHoldIdle(t *testing.T, c *Controller) {
+	t.Helper()
+	waitFor(t, "idle after finish", func() bool {
+		busy, ph := c.testState()
+		return !busy && ph == phaseIdle
+	})
+}
+
+// TestControllerHoldTalk finishes on release after a hold.
+func TestControllerHoldTalk(t *testing.T) {
+	ui := &fakeUI{clipboard: "prev", focusClass: "firefox", focusAddr: "0xabc"}
+	stream := newFakeStream(loudPCM())
+	c := newTestController(t, ui, stream)
+	pinFinalizeMode(t, "stream")
+	stx := &fakeStreamingTx{fakeTranscriber: fakeTranscriber{text: "hello world"}}
+	c.buildEngine = func() (steno.Engine, error) {
+		return &fakeEngine{tx: stx}, nil
+	}
+	var pasted string
+	c.sendPasteChord = func(bool) error {
+		pasted, _ = ui.ClipboardGet()
+		return nil
+	}
+	c.HandleCommand(livecontrol.Cmd{Cmd: "press"})
+	waitFor(t, "recording phase", func() bool {
+		busy, ph := c.testState()
+		return busy && ph == phaseRecording
+	})
+	time.Sleep(400 * time.Millisecond)
+	c.HandleCommand(livecontrol.Cmd{Cmd: "release"})
+	waitHoldIdle(t, c)
+	if pasted != "hello world" {
+		t.Fatalf("pasted = %q, want the hold dictation", pasted)
+	}
+}
+
+// TestControllerHoldTapHandsFree keeps a quick tap recording until a second
+// press and release.
+func TestControllerHoldTapHandsFree(t *testing.T) {
+	ui := &fakeUI{clipboard: "prev", focusClass: "firefox", focusAddr: "0xabc"}
+	stream := newFakeStream(loudPCM())
+	c := newTestController(t, ui, stream)
+	pinFinalizeMode(t, "stream")
+	stx := &fakeStreamingTx{fakeTranscriber: fakeTranscriber{text: "hello world"}}
+	c.buildEngine = func() (steno.Engine, error) {
+		return &fakeEngine{tx: stx}, nil
+	}
+	var pasted string
+	c.sendPasteChord = func(bool) error {
+		pasted, _ = ui.ClipboardGet()
+		return nil
+	}
+	c.HandleCommand(livecontrol.Cmd{Cmd: "press"})
+	waitFor(t, "recording phase", func() bool {
+		busy, ph := c.testState()
+		return busy && ph == phaseRecording
+	})
+	c.HandleCommand(livecontrol.Cmd{Cmd: "release"})
+	time.Sleep(400 * time.Millisecond)
+	busy, _ := c.testState()
+	if !busy {
+		t.Fatal("quick tap should have started a hands-free session")
+	}
+	c.HandleCommand(livecontrol.Cmd{Cmd: "press"})
+	c.HandleCommand(livecontrol.Cmd{Cmd: "release"})
+	waitHoldIdle(t, c)
+	if pasted != "hello world" {
+		t.Fatalf("pasted = %q, want the hands-free dictation", pasted)
+	}
+}
+
+// TestControllerHoldReleaseDuringStartup keeps a tap hands-free even when
+// capture is still starting, and ends a long hold as soon as possible.
+func TestControllerHoldReleaseDuringStartup(t *testing.T) {
+	ui := &fakeUI{clipboard: "prev", focusClass: "firefox", focusAddr: "0xabc"}
+	stream := newFakeStream(loudPCM())
+	c := newTestController(t, ui, stream)
+	pinFinalizeMode(t, "stream")
+	stx := &fakeStreamingTx{fakeTranscriber: fakeTranscriber{text: "hello world"}}
+	c.buildEngine = func() (steno.Engine, error) {
+		return &fakeEngine{tx: stx}, nil
+	}
+	startGate := make(chan struct{})
+	c.startStream = func(context.Context, audio.Options) (captureStream, error) {
+		<-startGate
+		if stream == nil {
+			return nil, errors.New("no fake stream")
+		}
+		return stream, nil
+	}
+	var pasted string
+	c.sendPasteChord = func(bool) error {
+		pasted, _ = ui.ClipboardGet()
+		return nil
+	}
+	c.HandleCommand(livecontrol.Cmd{Cmd: "press"})
+	c.HandleCommand(livecontrol.Cmd{Cmd: "release"})
+	close(startGate)
+	waitFor(t, "recording phase", func() bool {
+		busy, ph := c.testState()
+		return busy && ph == phaseRecording
+	})
+	// The release landed while capture was starting: the session must stay
+	// hands-free instead of finishing instantly.
+	time.Sleep(400 * time.Millisecond)
+	busy, _ := c.testState()
+	if !busy {
+		t.Fatal("hands-free tap should have kept recording")
+	}
+	c.HandleCommand(livecontrol.Cmd{Cmd: "press"})
+	c.HandleCommand(livecontrol.Cmd{Cmd: "release"})
+	waitHoldIdle(t, c)
+	if pasted != "hello world" {
+		t.Fatalf("pasted = %q", pasted)
+	}
+}

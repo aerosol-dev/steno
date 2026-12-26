@@ -605,3 +605,22 @@ func TestLuaStringGrowsDelimiter(t *testing.T) {
 		t.Fatalf("luaString = %q", got)
 	}
 }
+
+func TestBindReleaseEval(t *testing.T) {
+	f := startFake(t, func(req string) string {
+		if req == `eval hl.bind([=[SUPER + SHIFT + D]=], hl.dsp.exec_cmd([=[/bin/steno record --release]=]), { description = [=[steno stop (app hold)]=], release = true })` {
+			return "ok"
+		}
+		return "warning: " + req
+	})
+	c, err := New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.BindRelease(context.Background(), "SUPER + SHIFT + D", "/bin/steno record --release", "steno stop (app hold)"); err != nil {
+		t.Fatal(err)
+	}
+	if reqs := f.requests(); len(reqs) != 1 {
+		t.Fatalf("requests = %q", reqs)
+	}
+}

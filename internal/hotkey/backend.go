@@ -34,7 +34,7 @@ type BindingInfo struct {
 	Detail  string
 }
 
-type bindFunc func(context.Context, Parsed, string, func()) (Binding, error)
+type bindFunc func(context.Context, Parsed, string, string, func()) (Binding, error)
 
 type bindBackend struct {
 	backend Backend
@@ -45,7 +45,7 @@ type bindBackend struct {
 // bindWithBackends tries the ordered backend list and returns the first
 // success. Errors from earlier backends are preserved in the final error so
 // Settings can report why automatic setup failed.
-func bindWithBackends(ctx context.Context, p Parsed, recordCmd string, onTrigger func(), backends []bindBackend) (BindingInfo, Binding, error) {
+func bindWithBackends(ctx context.Context, p Parsed, pressCmd, releaseCmd string, onTrigger func(), backends []bindBackend) (BindingInfo, Binding, error) {
 	if len(backends) == 0 {
 		return BindingInfo{}, nil, errors.New("no automatic hotkey backend available for this session")
 	}
@@ -54,7 +54,7 @@ func bindWithBackends(ctx context.Context, p Parsed, recordCmd string, onTrigger
 		if b.bind == nil {
 			continue
 		}
-		binding, err := b.bind(ctx, p, recordCmd, onTrigger)
+		binding, err := b.bind(ctx, p, pressCmd, releaseCmd, onTrigger)
 		if err == nil && binding != nil {
 			detail := b.detail
 			if detail == "" {

@@ -161,6 +161,23 @@ func dictationRecordCommand() string {
 	return "steno record"
 }
 
+// dictationRecordCommands returns the press and release commands a
+// Hyprland hotkey runs. Toggle mode has an empty release command; hold
+// mode binds press and release separately.
+func (a *App) dictationRecordCommands() (string, string) {
+	base := dictationRecordCommand()
+	cfg, err := config.Load("")
+	if err != nil || !cfg.Dictation.HoldToTalk {
+		return base, ""
+	}
+	if idx := strings.LastIndex(base, " record"); idx >= 0 {
+		press := base[:idx+len(" record")] + " --press"
+		release := base[:idx+len(" record")] + " --release"
+		return press, release
+	}
+	return base, ""
+}
+
 // bindRuntimeHotkey reads the configured hotkey and installs the best
 // runtime backend for the current desktop.
 func (a *App) bindRuntimeHotkey(ctx context.Context) (hotkey.BindingInfo, error) {
@@ -179,7 +196,8 @@ func (a *App) rebindRuntimeHotkey(ctx context.Context, p hotkey.Parsed) (hotkey.
 	a.hotkeyOpMu.Lock()
 	defer a.hotkeyOpMu.Unlock()
 	a.stopRuntimeHotkey()
-	info, binding, err := hotkey.BindRuntime(ctx, p, dictationRecordCommand(), func() {
+	pressCmd, releaseCmd := a.dictationRecordCommands()
+	info, binding, err := hotkey.BindRuntime(ctx, p, pressCmd, releaseCmd, func() {
 		a.toggleDictationFromHotkey()
 	})
 	if err != nil {
@@ -221,7 +239,8 @@ func (a *App) watchRuntimeHotkey() {
 		}
 		a.hotkeyOpMu.Lock()
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		err = hotkey.EnsureRuntimeBind(ctx, p, dictationRecordCommand())
+		pressCmd, releaseCmd := a.dictationRecordCommands()
+		err = hotkey.EnsureRuntimeBind(ctx, p, pressCmd, releaseCmd)
 		cancel()
 		a.hotkeyOpMu.Unlock()
 		if err != nil {
@@ -469,6 +488,8 @@ type DictationView struct {
 	ActiveModelName        string      `json:"activeModelName"`
 	FlatpakAutostart       string      `json:"flatpakAutostart,omitempty"`
 	KeepBarVisibleWhenIdle bool        `json:"keepBarVisibleWhenIdle"`
+	HoldToTalk             bool        `json:"holdToTalk"`
+	HoldSupported          bool        `json:"holdSupported"`
 }
 
 // HistoryView is the History settings card (save destination).
@@ -618,6 +639,9 @@ func (a *App) LoadSettings() SettingsView {
 	v.Dictation.Device = cfg.Asr.DictationBackend()
 	v.Dictation.Models = modelCatalogViews()
 	v.Dictation.KeepBarVisibleWhenIdle = cfg.Dictation.KeepBarVisibleWhenIdle
+	holdSupported := strings.Contains(platform.Detect().HotkeyBackend, "Hyprland")
+	v.Dictation.HoldToTalk = cfg.Dictation.HoldToTalk && holdSupported
+	v.Dictation.HoldSupported = holdSupported
 	if resolved, rerr := model.ResolveConfig(cfg); rerr == nil {
 		v.Dictation.ModelPath = resolved.Path
 		v.Dictation.ModelExists = model.Exists(resolved.Path)
@@ -977,9 +1001,10 @@ func (a *App) SuggestDictionaryTerms(limit int) DictionarySuggestionsResult {
 // DictationInput is the dictation card save payload (hotkey is applied
 // separately via ApplyHotkey).
 type DictationInput struct {
-	Language string `json:"language"`
-	Model    string `json:"model"`
-	Device   string `json:"device"`
+	Language   string `json:"language"`
+	Model      string `json:"model"`
+	Device     string `json:"device"`
+	HoldToTalk bool   `json:"holdToTalk"`
 }
 
 func normalizeASRDevice(device string) (string, error) {
@@ -1033,15 +1058,20 @@ func (a *App) SaveDictation(in DictationInput) string {
 	if !model.Exists(resolved.Path) {
 		return "model not downloaded: " + entry.Name
 	}
+	oldHold := cfg.Dictation.HoldToTalk
 	cfg.Language = lang
 	cfg.Asr.Model = modelID
 	cfg.Asr.DictationDevice = device
+	cfg.Dictation.HoldToTalk = in.HoldToTalk
 	if err := config.Save("", cfg); err != nil {
 		return err.Error()
 	}
 	changed := modelID != oldModelID || lang != oldLang || device != oldDevice || resolved.Path != oldPath
 	if changed && residentRunning() {
 		go restartResident()
+	}
+	if holdChanged := in.HoldToTalk != oldHold; holdChanged {
+		go func() { _, _ = a.bindRuntimeHotkey(context.Background()) }()
 	}
 	return ""
 }

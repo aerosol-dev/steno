@@ -297,6 +297,17 @@ func (c *Client) Bind(ctx context.Context, combo, command, description string) e
 	return c.Eval(ctx, lua)
 }
 
+// BindRelease adds a runtime binding that fires on key release instead of
+// press (hold-to-talk release binds). Release binds are session-scoped
+// like press binds.
+func (c *Client) BindRelease(ctx context.Context, combo, command, description string) error {
+	lua := fmt.Sprintf(
+		"hl.bind(%s, hl.dsp.exec_cmd(%s), { description = %s, release = true })",
+		luaString(combo), luaString(command), luaString(description),
+	)
+	return c.Eval(ctx, lua)
+}
+
 // Unbind removes runtime bind(s) for combo.
 func (c *Client) Unbind(ctx context.Context, combo string) error {
 	return c.Eval(ctx, "hl.unbind("+luaString(combo)+")")

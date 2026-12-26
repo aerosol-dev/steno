@@ -66,7 +66,7 @@ func TestModelCatalogUIStatic(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{`id="dictModelSelect"`, `id="dictModelDescription"`, `id="downloadModel"`, `id="deleteModel"`, `id="finalizeSelect"`, `id="languageSelect"`, `id="languageTrigger"`, `id="languageList"`, `id="languageWarning"`} {
+	for _, want := range []string{`id="dictModelSelect"`, `id="dictModelDescription"`, `id="downloadModel"`, `id="deleteModel"`, `id="finalizeSelect"`, `id="holdToTalk"`, `id="languageSelect"`, `id="languageTrigger"`, `id="languageList"`, `id="languageWarning"`} {
 		if !strings.Contains(string(html), want) {
 			t.Fatalf("model catalog UI missing %q", want)
 		}

@@ -59,6 +59,10 @@ type DictationConfig struct {
 	// KeepBarVisibleWhenIdle leaves the resident dictation bar on screen at
 	// rest. Default false hides it until dictation starts.
 	KeepBarVisibleWhenIdle bool `json:"keep_bar_visible_when_idle"`
+	// HoldToTalk switches the dictation hotkey from toggle to hold: press
+	// and hold to record, release to stop, quick tap for hands-free.
+	// Needs a backend that reports key release (Hyprland runtime binds).
+	HoldToTalk bool `json:"hold_to_talk"`
 }
 
 // HistoryConfig controls where completed dictations are saved. Off keeps

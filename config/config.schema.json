@@ -89,6 +89,7 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "hold_to_talk": { "type": "boolean", "default": false },
         "keep_bar_visible_when_idle": { "type": "boolean", "default": false }
       }
     },
