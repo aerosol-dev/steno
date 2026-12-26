@@ -344,7 +344,7 @@
         if (entry.description) card.appendChild(deps.el('span', 'tour-model-desc', entry.description));
         const meta = [
           formatModelSize(entry.sizeBytes),
-          (entry.languages || []).length + ' languages',
+          (entry.languages || []).length + ((entry.languages || []).length === 1 ? ' language' : ' languages'),
         ].filter(Boolean).join(', ');
         if (meta) card.appendChild(deps.el('span', 'tour-model-meta', meta));
         body.appendChild(card);

@@ -1601,7 +1601,7 @@ func (a *App) StartMeeting(title string) MeetingPreviewState {
 		dev, derr := audio.DefaultSystemSource(ctx)
 		cancel()
 		if derr != nil {
-			return MeetingPreviewState{Error: "system audio source: " + derr.Error()}
+			return MeetingPreviewState{Error: "computer audio source: " + derr.Error()}
 		}
 		sysDevice = dev
 	}

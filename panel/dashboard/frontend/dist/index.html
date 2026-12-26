@@ -370,13 +370,6 @@
               <div id="hotkeyReadonly" class="keys hidden"></div>
             </div>
           </div>
-          <div id="flatpakHotkey" class="setting-block hidden">
-            <p class="hint">The hotkey is bound while steno is open. To start steno at login, add this line to your Hyprland config:</p>
-            <pre class="codeblock" id="flatpakAutostart"></pre>
-            <div class="row actions">
-              <button id="copyAutostart" class="ghost" type="button">Copy line</button>
-              <span id="flatpakHotkeyStatus" class="status"></span>
-            </div>
           </div>
           <div class="panel-status"><span id="hotkeyStatus" class="status"></span></div>
 
@@ -396,7 +389,7 @@
 
           <div class="setting-row">
             <div class="setting-copy">
-              <label for="holdToTalkHint">Microphone</label>
+              <span>Microphone</span>
               <p class="hint">Uses your system's default microphone.</p>
             </div>
             <div class="setting-control"></div>
@@ -497,6 +490,14 @@
               <span id="resetBarPositionStatus" class="status"></span>
             </div>
           </div>
+
+          <div id="flatpakHotkey" class="setting-block hidden">
+            <p class="hint">The hotkey is bound while steno is open. To start steno at login, add this line to your Hyprland config:</p>
+            <pre class="codeblock" id="flatpakAutostart"></pre>
+            <div class="row actions">
+              <button id="copyAutostart" class="ghost" type="button">Copy line</button>
+              <span id="flatpakHotkeyStatus" class="status"></span>
+            </div>
           <div class="panel-status"><span id="dictationStatus" class="status"></span></div>
         </div>
       </div>
@@ -557,9 +558,7 @@
           <div class="setting-row">
             <div class="setting-copy">
               <label for="historyModeTrigger">Save dictations</label>
-              <p class="hint">Off keeps no dictation history. On this device stores completed dictations in local SQLite. Cloud tries sync first and falls back to this device when unavailable.
-                <button type="button" class="info-tip" aria-label="Dictation history help" data-tip="Off keeps no dictation history.&#10;On this device stores completed dictations in local SQLite.&#10;Cloud tries sync first and falls back to this device when unavailable.">i</button>
-              </p>
+              <p class="hint">Keeps dictations in History on this device. Meetings are always saved.</p>
             </div>
             <div class="setting-control">
               <div class="select" id="historyModeSelect">
@@ -613,10 +612,8 @@
 
           <div class="setting-row">
             <div class="setting-copy">
-              <label for="meetingsDeviceTrigger">Device</label>
-              <p class="hint">Auto uses GPU when available and falls back to CPU.
-                <button type="button" class="info-tip" aria-label="Meetings device help" data-tip="Auto uses GPU when available and falls back to CPU.">i</button>
-              </p>
+              <label for="meetingsDeviceTrigger">Processor</label>
+              <p class="hint">Auto uses the graphics card when it can.</p>
             </div>
             <div class="setting-control">
               <div class="select" id="meetingsDeviceSelect">
@@ -672,7 +669,7 @@
           <div class="setting-row">
             <div class="setting-copy">
               <label for="engineCommand">Engine command</label>
-              <p class="hint">Batch CLI engine, must contain {{.file}}</p>
+              <p class="hint">Optional external transcriber. Must include {{.file}}.</p>
             </div>
             <div class="setting-control">
               <input id="engineCommand" spellcheck="false" autocomplete="off">
@@ -681,7 +678,8 @@
           <div class="setting-row">
             <div class="setting-copy">
               <label for="whisperModelPath">Whisper model path</label>
-            </div>
+            
+              <p class="hint">Only for the Whisper engine.</p></div>
             <div class="setting-control">
               <input id="whisperModelPath" spellcheck="false" autocomplete="off">
             </div>
@@ -939,7 +937,7 @@
           <div class="channel-card">
             <div class="row channel-head">
               <strong>Other</strong>
-              <span class="hint">system audio</span>
+              <span class="hint">computer audio</span>
               <span class="spacer"></span>
               <span class="badge none" id="otherLevelVal">0%</span>
             </div>

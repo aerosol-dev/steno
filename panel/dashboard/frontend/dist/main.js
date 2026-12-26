@@ -79,7 +79,7 @@ let modelCatalog = [];
 let modelCatalogById = {};
 const PROVIDER_PRESETS = [
   { id: 'custom', label: 'Custom OpenAI-compatible', url: '', modelPlaceholder: 'e.g. deepseek-v4.1-flash', hint: 'Any OpenAI-compatible /v1 endpoint with a /models list.' },
-  { id: 'openai', label: 'OpenAI', url: 'https://api.openai.com/v1', modelPlaceholder: 'gpt-4.1-mini', hint: 'OpenAI API key. Fetch lists available models.' },
+  { id: 'openai', label: 'OpenAI', url: 'https://api.openai.com/v1', modelPlaceholder: 'gpt-4.1-mini', hint: 'OpenAI API key. List models shows available models.' },
   { id: 'cloudflare', label: 'Cloudflare AI Gateway', url: 'https://api.cloudflare.com/client/v4/accounts/<account_id>/ai/v1', modelPlaceholder: '@cf/meta/llama-3.1-8b-instruct', hint: 'Replace <account_id>. Token needs Workers AI Read or AI Gateway Run. Billed through Cloudflare.' },
   { id: 'openrouter', label: 'OpenRouter', url: 'https://openrouter.ai/api/v1', modelPlaceholder: 'openai/gpt-4.1-mini', hint: 'OpenRouter API key. Model IDs use provider/model.' },
   { id: 'groq', label: 'Groq', url: 'https://api.groq.com/openai/v1', modelPlaceholder: 'llama-3.3-70b-versatile', hint: 'Groq API key.' },
@@ -551,7 +551,7 @@ $('dictOn').addEventListener('change', async (e) => {
   try {
     const st = await window.go.main.App.SetDictation(e.target.checked);
     renderDictation(st);
-    setStatus($('dictStatus'), '');
+    if (!st.error) setStatus($('dictStatus'), '');
   } catch (err) {
     setStatus($('dictStatus'), 'toggle failed: ' + err, 'err');
     refreshState();
@@ -580,7 +580,7 @@ $('openBar').addEventListener('click', async () => {
   try {
     const st = await window.go.main.App.OpenDictationBar();
     renderDictation(st);
-    setStatus($('dictStatus'), '');
+    if (!st.error) setStatus($('dictStatus'), '');
   } catch (err) {
     setStatus($('dictStatus'), 'open failed: ' + err, 'err');
   } finally {
@@ -609,6 +609,10 @@ const providerSelect = makeSelect($('providerSelect'), (v) => onProviderPicked(v
 const providerPresetSelect = makeSelect($('providerPresetSelect'), (v) => onProviderPresetPicked(v));
 providerPresetSelect.setOptions(PROVIDER_PRESETS.map((p) => ({ value: p.id, label: p.label })), 'custom');
 const dictationDeviceSelect = makeSelect($('dictationDeviceSelect'), () => queueDictationSave());
+$('meetingSettingsOpen').addEventListener('click', () => {
+  currentSettingsPane = 'meetings';
+  showPage('settings');
+});
 $('holdToTalk').addEventListener('change', () => queueDictationSave());
 const microphoneSelect = makeSelect($('microphoneSelect'), () => queueMeetingsSave());
 const meetingsDeviceSelect = makeSelect($('meetingsDeviceSelect'), () => queueMeetingsSave());
@@ -1049,6 +1053,9 @@ async function loadSettings() {
     $('holdToTalk').checked = holdSupported && !!v.dictation.holdToTalk;
     $('holdToTalk').disabled = !holdSupported;
     $('holdToTalk').title = holdSupported ? '' : 'Needs a hotkey backend that reports key release (Hyprland)';
+    const holdHint = $('holdToTalkHint');
+    holdHint.textContent = holdSupported ? '' : 'Needs Hyprland for now.';
+    holdHint.classList.toggle('hidden', holdSupported);
     $('barKeepVisibleWhenIdle').checked = !!v.dictation.keepBarVisibleWhenIdle;
 
     // danger
@@ -2640,7 +2647,7 @@ function applyMeetingPrompt(p) {
     box.classList.add('hidden');
     return;
   }
-  $('meetingPromptHeading').textContent = p.source === 'calendar' ? 'Meeting time' : (p.label || 'Meeting') + ' call detected';
+  $('meetingPromptHeading').textContent = p.source === 'calendar' ? 'Meeting starting' : (p.label || 'Meeting') + ' call detected';
   $('meetingPromptTitle').value = p.title || '';
   box.classList.remove('hidden');
 }

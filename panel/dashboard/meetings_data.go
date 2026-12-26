@@ -59,9 +59,9 @@ func meetingDeviceLabels(ctx context.Context, micDevice, systemDevice string) (s
 			}
 		}
 	}
-	sysLabel := "Default system audio"
+	sysLabel := "Default computer audio"
 	if strings.TrimSpace(systemDevice) != "" {
-		sysLabel = "Selected system audio"
+		sysLabel = "Selected computer audio"
 		sctx, cancel := context.WithTimeout(ctx, 1500*time.Millisecond)
 		srcs, err := audio.SystemSources(sctx)
 		cancel()
