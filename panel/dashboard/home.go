@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"strings"
 	"time"
 
 	"steno/audio"
@@ -51,22 +50,9 @@ func (a *App) Home() HomeView {
 	ctx, cancel := context.WithTimeout(context.Background(), 1200*time.Millisecond)
 	mics, merr := audio.MicrophoneSources(ctx)
 	cancel()
-	selectedMic := strings.TrimSpace(cfg.Meetings.MicrophoneDevice)
+	// Dictation captures the system default microphone (the meetings
+	// device setting does not apply here).
 	switch {
-	case selectedMic != "":
-		v.MicrophoneName = selectedMic
-		if merr == nil {
-			for _, m := range mics {
-				if m.ID == selectedMic {
-					v.MicrophoneName = m.Label
-					v.MicrophoneReady = true
-					break
-				}
-			}
-		} else {
-			// Device listing can be unavailable under restricted sessions.
-			v.MicrophoneReady = true
-		}
 	case merr != nil:
 		v.MicrophoneName = "Default microphone"
 		v.MicrophoneReady = true

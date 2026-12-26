@@ -226,7 +226,7 @@ func (a *App) AcceptMeetingPrompt(title string) MeetingPreviewState {
 
 func promptNotificationTitle(p *meetingprompt.Prompt) string {
 	if p != nil && p.Source == "calendar" {
-		return "Meeting time"
+		return "Meeting starting"
 	}
 	if p != nil && p.Label != "" {
 		return p.Label + " call detected"

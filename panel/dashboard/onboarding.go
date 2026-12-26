@@ -17,7 +17,7 @@ import (
 // lives in its own file under the per-OS data dir instead of config.json.
 
 const (
-	onboardingVersion = 1
+	onboardingVersion = 2
 	onboardingMaxStep = 20
 
 	onboardingNew        = "new"

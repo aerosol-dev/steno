@@ -295,9 +295,8 @@ position settles.
   without saving them),
   History (save mode: Off, On this
   device, Cloud stub with pending local fallback), Advanced (engine command, whisper
-  model path, debug, ASR mode disabled stub "Cloud (coming soon)",
-  read-only engine selection), Danger zone ("Changing these can degrade
-  performance": delivery grace 0-2000 default 200, VAD sensitivity 1-6
+  model path, debug, finalize decode select), Danger zone ("Change only to
+  fix a problem": paste delay 0-2000 default 200, noise filter 1-6
   default 2.2, live preview interval blank/auto = 1000 GPU / 2000 CPU,
   explicit 500-10000 with info tooltip, reset buttons). Config.json stays canonical, per-card Save
   validates via `config.Save`, model/language change restarts the resident.
@@ -407,8 +406,7 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   vad_sensitivity,finalize}` (asr.finalize batch|stream default batch:
   stop-time decode for streaming dictation, batch re-decodes the whole
   recording with full context, stream reuses preview text and decodes the
-  tail), (asr.mode shown as disabled stub "Cloud (coming
-  soon)"; dictation/meetings both default parakeet, whispercpp valid for
+  tail), (the asr.mode UI stub was removed; dictation/meetings both default parakeet, whispercpp valid for
   comparison, asr.device auto|gpu|cpu default auto as fallback,
   asr.dictation_device + asr.meetings_device overrides; Settings >
   Dictation / Meetings Device selects; asr.model defaults auto, choosing

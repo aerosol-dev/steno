@@ -354,7 +354,7 @@ func startResident() error {
 	}
 	bin := liveBinPath()
 	if bin == "" {
-		return errString("cannot locate steno-live binary")
+		return errString("Dictation is missing. Reinstall steno")
 	}
 	cmd := exec.Command(bin)
 	detach(cmd)
@@ -367,7 +367,7 @@ func startResident() error {
 		time.Sleep(120 * time.Millisecond)
 	}
 	if !residentRunning() {
-		return errString("steno-live did not come up (see live.log in the runtime folder)")
+		return errString("Dictation did not start. Details in live.log")
 	}
 	return nil
 }
@@ -388,7 +388,7 @@ func (a *App) SetDictation(on bool) DictationState {
 			time.Sleep(120 * time.Millisecond)
 		}
 		if residentRunning() {
-			return a.dictationState(errString("steno-live did not exit"))
+			return a.dictationState(errString("Dictation did not stop. Quit steno and reopen it"))
 		}
 	}
 	return a.dictationState(nil)

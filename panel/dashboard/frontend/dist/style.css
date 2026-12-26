@@ -1169,6 +1169,8 @@ button.stop-btn:hover { filter: brightness(1.07); }
 .meeting-summary-text li { margin: 3px 0; }
 .meeting-summary-text strong, .meeting-notes-rendered strong { color: var(--text-strong); font-weight: 620; }
 
+#meetingCard:not(.recording):not(.saving) .channels,
+#meetingCard:not(.recording):not(.saving) .meeting-live-section { display: none; }
 .meeting-live-section { margin-top: 14px; }
 .meeting-live-section .meeting-timeline { margin-top: 7px; }
 .meeting-timeline {

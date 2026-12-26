@@ -4,6 +4,10 @@ Versioning uses `0.MINOR.PATCH-beta.N`. Feature milestones bump `MINOR`, bug fix
 
 ## Unreleased
 
+### Dashboard
+
+- UX pass: clearer labels and hints everywhere, honest status text (dictation mic, cleanup scope, meeting refresh interval), plain-language settings (Paste delay, Noise filter, Final text), actionable empty states, a calendar step in the first-run walkthrough and Saved becomes Pasted on the dictation bar.
+
 ## v0.9.3-beta.1 - Calendar, meeting ping and dictation finalize (2026-12-24)
 
 ### Dashboard

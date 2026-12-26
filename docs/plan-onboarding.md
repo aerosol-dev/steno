@@ -27,7 +27,7 @@ the Home setup checklist, and it does not configure the app for the user.
 
 - The tour auto-opens once after the dashboard has loaded Home and Settings,
   on a fresh profile, unless a meeting prompt is already visible.
-- It is a six step card tour, or seven when a model still needs to be downloaded. Each step can navigate to a page or settings
+- It is an eight step card tour, or nine when a model still needs to be downloaded. Each step can navigate to a page or settings
   pane, scroll a target into view and draw an accent ring around it.
 - On wide windows the card floats below the target and zigzags left,
   center and right between steps. The page scrolls the target near the top
@@ -49,11 +49,12 @@ the Home setup checklist, and it does not configure the app for the user.
 | --- | --- | --- | --- | --- |
 | 1 | welcome | none | Say what steno does, that it is local first, and that the tour is short. | Start tour |
 | 2 | model | Home resident panel | Only when no model is installed. Recommend Unified English for English or Parakeet v3 otherwise, with a Download button and progress. | Download |
-| 3 | dictation | Home resident panel | Explain the hotkey toggle, bar states and paste. If the microphone is missing, add a line pointing at the Home checklist. | Next |
+| 3 | dictation | Home resident panel | Explain the hotkey (adapts to hold-to-talk), bar states and paste. Notes the manual shortcut when `canAutoHotkey` is false, plus model and microphone checklist pointers. | Next |
 | 4 | cleanup | Home AI cleanup item | Explain optional AI cleanup, text only, keyring storage. | Open AI cleanup |
-| 5 | meetings | Meetings nav item | Explain microphone plus system audio capture, local transcription and the detection prompt. | Open meetings |
-| 6 | history | History nav item | Explain local SQLite history, save modes and raw versus cleaned text. | Open history |
-| 7 | try | none | Show the hotkey and a small static preview of the bar. Point at replay from the sidebar `?` and the tray. | Done |
+| 5 | meetings | Meetings nav item | Explain microphone plus computer audio capture, local transcription and the detection prompt. | Open meetings |
+| 6 | calendar | Calendar side panel | Explain adding a calendar and the meeting-time reminder. Optional step content adapts to detection support. | Next |
+| 7 | history | History nav item | Explain that dictations are saved here, meetings live on the Meetings page, and saving can be turned off. | Open history |
+| 8 | try | none | Show the hotkey and a small static preview of the bar. Point at replay from the sidebar `?` and the tray. | Done |
 
 Notes:
 

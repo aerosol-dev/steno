@@ -23,11 +23,11 @@ type MeetingNotesResult struct {
 func meetingLLMCompleter(cfg *config.Config) (meetings.CompleteFunc, error) {
 	name := cleanupProfileName(cfg)
 	if name == "" {
-		return nil, fmt.Errorf("AI cleanup not set up in Settings > Cleanup")
+		return nil, fmt.Errorf("no AI provider. Set one up in Settings > AI cleanup")
 	}
 	p, ok := cfg.LLMByKey(name)
 	if !ok || strings.TrimSpace(p.URL) == "" || strings.TrimSpace(p.Model) == "" {
-		return nil, fmt.Errorf("AI cleanup not set up in Settings > Cleanup (profile %q)", name)
+		return nil, fmt.Errorf("no AI provider. Set one up in Settings > AI cleanup")
 	}
 	key := ""
 	if p.KeyEnv != "" {
@@ -39,7 +39,7 @@ func meetingLLMCompleter(cfg *config.Config) (meetings.CompleteFunc, error) {
 		}
 	}
 	if key == "" {
-		return nil, fmt.Errorf("no API key for profile %q (open Settings > AI cleanup)", p.Name)
+		return nil, fmt.Errorf("no API key for %q. Add it in Settings > AI cleanup", p.Name)
 	}
 	return func(ctx context.Context, systemPrompt, userPrompt string) (string, error) {
 		return llm.CompleteWithHeaders(ctx, p.URL, p.Model, key, p.Headers, systemPrompt, userPrompt)

@@ -113,7 +113,7 @@ static int g_light = 0;
 static GtkCssProvider *g_css = NULL;
 
 static const char *PHASE_LABELS[] = {
-    "Ready", "Loading", "Listening", "Transcribing", "Cleaning", "Saved", "Error",
+    "Ready", "Loading", "Listening", "Transcribing", "Cleaning", "Pasted", "Error",
 };
 
 static int parse_theme(const char *theme);

@@ -344,8 +344,7 @@
         if (entry.description) card.appendChild(deps.el('span', 'tour-model-desc', entry.description));
         const meta = [
           formatModelSize(entry.sizeBytes),
-          (entry.languages || []).join(', '),
-          entry.streaming ? 'streaming' : '',
+          (entry.languages || []).length + ' languages',
         ].filter(Boolean).join(', ');
         if (meta) card.appendChild(deps.el('span', 'tour-model-meta', meta));
         body.appendChild(card);
@@ -392,13 +391,18 @@
       page: 'home',
       target: '.readiness-panel',
       align: 'left',
-      title: 'Speak, then press again',
-      body: 'Press {hotkey} to start, and again to stop and paste.',
+      title: 'Dictate anywhere',
+      body: 'Click where you want the text. Press {hotkey}, speak, then press it again to paste.',
       points: (ctx) => {
-        const out = ['The bar shows what it hears.'];
+        const out = ['Cancel with the X on the bar.'];
         const home = ctx.home || {};
+        const settings = ctx.settings || {};
+        const dict = settings.dictation || {};
+        const env = settings.env || {};
+        if (dict.holdSupported) out.push('Hold to talk is in Settings > Dictation.');
+        if (env.canAutoHotkey === false) out.push('Add the shortcut first in Settings > Dictation.');
         if (home.modelReady === false) out.push('Download a dictation model from the setup checklist first.');
-        if (home.microphoneReady === false) out.push('Choose a working microphone from the setup checklist.');
+        if (home.microphoneReady === false) out.push('Connect a microphone: set a default input in your system sound settings.');
         return out;
       },
     },
@@ -408,26 +412,42 @@
       target: '#sec-cleanup .panel',
       align: 'right',
       title: 'AI cleanup',
-      body: 'Polish filler words and punctuation with your own AI provider.',
-      points: ['Text only, never audio.', 'Keys stay in the system keyring.', 'Optional. Skip it if you do not use it.'],
+      body: 'Optional. Your AI provider tidies filler words and punctuation.',
+      points: ['Sends text, never audio.', 'Keys stay in the system keyring.'],
     },
     {
       id: 'meetings',
       page: 'meetings',
       target: '#meetingCard',
       align: 'center',
-      title: 'Meetings - Mic and system audio',
-      body: 'Capture your microphone and system audio, then transcribe locally.',
-      points: ['Both channels are captured separately.', 'Detection can offer to start when a call begins, when available.'],
+      title: 'Record meetings',
+      body: 'Records your mic and computer audio, then transcribes on this device.',
+      points: ['You show as Me, the computer audio as Other.', 'Start from here or the reminder.'],
+    },
+    {
+      id: 'calendar',
+      page: 'calendar',
+      target: '.calendar-side .panel',
+      align: 'right',
+      title: 'Get reminded',
+      body: 'Add a calendar to be asked to record when a meeting starts. Optional.',
+      points: (ctx) => {
+        const out = [];
+        const settings = ctx.settings || {};
+        if (settings.meetings && settings.meetings.autoDetectSupported) {
+          out.push('steno can also ask when a call uses your mic. Turn it on in Settings > Meetings.');
+        }
+        return out;
+      },
     },
     {
       id: 'history',
       page: 'history',
       target: '#page-history .split-layout',
       align: 'left',
-      title: 'History stays local',
-      body: 'Completed dictations and meetings are saved locally.',
-      points: ['Change or turn off saving in Settings > History.', 'Raw text is kept when cleanup fails.'],
+      title: 'Where your text goes',
+      body: 'Dictations are saved here. Meetings stay on the Meetings page.',
+      points: ['Turn saving off in Settings > History.', 'If AI cleanup fails, the raw text is pasted.'],
     },
     {
       id: 'try',
@@ -436,7 +456,7 @@
       render: (body, ctx) => {
         body.appendChild(keycaps(ctx));
         body.appendChild(barPreview());
-        body.appendChild(deps.el('p', 'tour-note', 'Press the hotkey whenever you want to try the real bar.'));
+        body.appendChild(deps.el('p', 'tour-note', 'Press the hotkey whenever you want to try the real bar. Closing the window keeps steno in the tray. Replay this tour with ? in the sidebar.'));
       },
     },
   ];

@@ -80,7 +80,7 @@ let modelCatalogById = {};
 const PROVIDER_PRESETS = [
   { id: 'custom', label: 'Custom OpenAI-compatible', url: '', modelPlaceholder: 'e.g. deepseek-v4.1-flash', hint: 'Any OpenAI-compatible /v1 endpoint with a /models list.' },
   { id: 'openai', label: 'OpenAI', url: 'https://api.openai.com/v1', modelPlaceholder: 'gpt-4.1-mini', hint: 'OpenAI API key. Fetch lists available models.' },
-  { id: 'cloudflare', label: 'Cloudflare AI Gateway', url: 'https://api.cloudflare.com/client/v4/accounts/<account_id>/ai/v1', modelPlaceholder: '@cf/meta/llama-3.1-8b-instruct', hint: 'Cloudflare token needs Workers AI Read or AI Gateway Run. Replace <account_id>. Unified Billing bills usage through Cloudflare. Gateway ID sets cf-aig-gateway-id. Fetch uses Cloudflare model search.' },
+  { id: 'cloudflare', label: 'Cloudflare AI Gateway', url: 'https://api.cloudflare.com/client/v4/accounts/<account_id>/ai/v1', modelPlaceholder: '@cf/meta/llama-3.1-8b-instruct', hint: 'Replace <account_id>. Token needs Workers AI Read or AI Gateway Run. Billed through Cloudflare.' },
   { id: 'openrouter', label: 'OpenRouter', url: 'https://openrouter.ai/api/v1', modelPlaceholder: 'openai/gpt-4.1-mini', hint: 'OpenRouter API key. Model IDs use provider/model.' },
   { id: 'groq', label: 'Groq', url: 'https://api.groq.com/openai/v1', modelPlaceholder: 'llama-3.3-70b-versatile', hint: 'Groq API key.' },
   { id: 'mistral', label: 'Mistral', url: 'https://api.mistral.ai/v1', modelPlaceholder: 'mistral-small-latest', hint: 'Mistral API key.' },
@@ -97,6 +97,14 @@ const SETTINGS_PANE_TITLES = {
   meetings: 'Meetings',
   advanced: 'Advanced',
 };
+const SETTINGS_PANE_SUBTITLES = {
+  cleanup: 'Optional. Uses your own AI provider.',
+  dictation: 'Hotkey, speech model and bar.',
+  dictionary: 'Teach steno your words.',
+  history: 'What gets kept.',
+  meetings: 'Audio, reminders and notes.',
+  advanced: 'Defaults suit most people.',
+};
 let currentSettingsPane = 'cleanup';
 
 function showSettingsPane(name) {
@@ -109,6 +117,7 @@ function showSettingsPane(name) {
     b.classList.toggle('active', b.dataset.settingsPage === name);
   });
   $('settingsTitle').textContent = SETTINGS_PANE_TITLES[name];
+  $('settingsSubtitle').textContent = SETTINGS_PANE_SUBTITLES[name] || '';
   if (name === 'dictionary' && !dictionarySuggestionsLoaded && typeof scanDictionarySuggestions === 'function') {
     scanDictionarySuggestions();
   }
@@ -367,7 +376,8 @@ function renderDictation(st) {
   const running = !!st.resident;
   $('dictOn').checked = running;
   $('residentPill').className = 'pill ' + (running ? 'on' : 'off');
-  $('residentText').textContent = running ? 'on' : 'off';
+  $('residentText').textContent = running ? 'On' : 'Off';
+  $('residentHint').textContent = running ? 'Ready for the hotkey' : 'Turn on to use the hotkey';
 
   if (st.hotkey) {
     const keys = st.hotkey.split('+').map((s) => s.trim()).filter(Boolean);
@@ -380,12 +390,15 @@ function renderDictation(st) {
   }
 
   const hotkey = st.hotkey || 'SUPER + SHIFT + D';
+  const hold = $('holdToTalk').checked && !$('holdToTalk').disabled;
+  const head = document.querySelector('#page-home .page-head p');
+  if (head) {
+    head.textContent = hold
+      ? 'Hold the hotkey to talk, or tap to start and tap again to paste.'
+      : 'Press the hotkey to start. Press it again to paste.';
+  }
   if (st.error) {
     setStatus($('dictStatus'), st.error, 'err');
-  } else {
-    setStatus($('dictStatus'), running
-      ? 'Press ' + hotkey + ' to dictate, press it again to stop.'
-      : 'Turn dictation on above to use the ' + hotkey + ' hotkey.', running ? 'ok' : '');
   }
 }
 
@@ -407,8 +420,9 @@ function renderHome(h) {
 
   const cleanup = !!h.cleanupEnabled;
   $('homeCleanup').textContent = cleanup ? 'On' : 'Off';
+  const providerName = (typeof view !== 'undefined' && view && view.cleanup && view.cleanup.provider) || '';
   const cleanupState = $('homeCleanupState');
-  cleanupState.textContent = cleanup ? 'Enabled' : 'Optional';
+  cleanupState.textContent = cleanup ? (providerName || 'Enabled') : 'Optional';
   cleanupState.className = 'readiness-state ' + (cleanup ? 'ok' : '');
 
   const nextMeeting = h.nextMeeting;
@@ -426,13 +440,16 @@ function renderHome(h) {
 
   const steps = [];
   if (!modelReady) {
-    steps.push({ title: 'Install a dictation model', hint: 'Choose or download ' + (h.modelName || 'a model') + ' in Dictation settings.', page: 'dictation', action: 'Open dictation settings' });
+    steps.push({ title: 'Download a speech model', hint: (h.modelName || 'A model') + ', in Settings > Dictation.', page: 'dictation', action: 'Open dictation settings' });
   }
   if (!micReady) {
-    steps.push({ title: 'Choose a microphone', hint: 'Pick a working input device in Meetings settings.', page: 'meetings', action: 'Open meeting settings' });
+    steps.push({ title: 'Connect a microphone', hint: 'Set a default input in your system sound settings.' });
   }
   if (!h.hotkey) {
     steps.push({ title: 'Set a hotkey', hint: 'Choose a shortcut to start dictation.', page: 'dictation', action: 'Open dictation settings' });
+  }
+  if (typeof view !== 'undefined' && view && view.env && view.env.canAutoHotkey === false) {
+    steps.push({ title: 'Add the shortcut', hint: 'Your desktop needs it added by hand.', page: 'dictation', action: 'Show how' });
   }
   const checklist = $('homeChecklist');
   checklist.innerHTML = '';
@@ -442,13 +459,17 @@ function renderHome(h) {
     row.append(el('span', 'checklist-mark', String(idx + 1)));
     const copy = el('div', 'checklist-copy');
     copy.append(el('strong', '', step.title), el('span', '', step.hint));
-    const btn = el('button', 'ghost small', step.action);
-    btn.type = 'button';
-    btn.addEventListener('click', () => {
-      currentSettingsPane = step.page;
-      showPage('settings');
-    });
-    row.append(copy, btn);
+    if (step.action) {
+      const btn = el('button', 'ghost small', step.action);
+      btn.type = 'button';
+      btn.addEventListener('click', () => {
+        currentSettingsPane = step.page;
+        showPage('settings');
+      });
+      row.append(copy, btn);
+    } else {
+      row.append(copy);
+    }
     checklist.append(row);
   });
 
@@ -468,7 +489,7 @@ function renderHome(h) {
     });
     dictBox.append(btn);
   } else {
-    dictBox.append(el('p', 'recent-empty', 'No dictations yet.'));
+    dictBox.append(el('p', 'recent-empty', 'Press the hotkey and speak. Text shows up here.'));
   }
 
   const meetBox = $('homeRecentMeeting');
@@ -520,15 +541,17 @@ async function refreshState() {
     const st = await window.go.main.App.State();
     renderDictation(st);
   } catch (e) {
-    setStatus($('dictStatus'), 'state: ' + e, 'err');
+    setStatus($('dictStatus'), 'Status check failed: ' + e, 'err');
   }
 }
 
 $('dictOn').addEventListener('change', async (e) => {
-  setStatus($('dictStatus'), e.target.checked ? 'warming dictation bar...' : 'stopping dictation bar...');
+  setStatus($('dictStatus'), '');
+  setStatus($('dictStatus'), e.target.checked ? 'turning on...' : 'turning off...');
   try {
     const st = await window.go.main.App.SetDictation(e.target.checked);
     renderDictation(st);
+    setStatus($('dictStatus'), '');
   } catch (err) {
     setStatus($('dictStatus'), 'toggle failed: ' + err, 'err');
     refreshState();
@@ -553,10 +576,11 @@ $('resetBarPosition').addEventListener('click', async () => {
 $('openBar').addEventListener('click', async () => {
   const btn = $('openBar');
   btn.disabled = true;
-  setStatus($('dictStatus'), 'opening dictation bar...');
+  setStatus($('dictStatus'), 'starting...');
   try {
     const st = await window.go.main.App.OpenDictationBar();
     renderDictation(st);
+    setStatus($('dictStatus'), '');
   } catch (err) {
     setStatus($('dictStatus'), 'open failed: ' + err, 'err');
   } finally {
@@ -568,13 +592,13 @@ $('openBar').addEventListener('click', async () => {
 const languageSelect = makeSelect($('languageSelect'), () => { updateModelStatus(); queueDictationSave(); });
 const calendarKindSelect = makeSelect($('calendarKindSelect'), updateCalendarLocationPlaceholder);
 calendarKindSelect.setOptions([
-  { value: 'ics_url', label: 'ICS URL' },
-  { value: 'ics_file', label: 'Local file' },
+  { value: 'ics_url', label: 'Link (ICS)' },
+  { value: 'ics_file', label: 'File (.ics)' },
 ], 'ics_url');
 function resetCalendarKind() {
   calendarKindSelect.setOptions([
-    { value: 'ics_url', label: 'ICS URL' },
-    { value: 'ics_file', label: 'Local file' },
+    { value: 'ics_url', label: 'Link (ICS)' },
+    { value: 'ics_file', label: 'File (.ics)' },
   ], 'ics_url');
   updateCalendarLocationPlaceholder();
 }
@@ -590,12 +614,6 @@ const microphoneSelect = makeSelect($('microphoneSelect'), () => queueMeetingsSa
 const meetingsDeviceSelect = makeSelect($('meetingsDeviceSelect'), () => queueMeetingsSave());
 const systemAudioSelect = makeSelect($('systemAudioSelect'), () => queueMeetingsSave());
 const finalizeSelect = makeSelect($('finalizeSelect'), () => queueAdvancedSave());
-const asrModeSelectRoot = $('asrModeSelect');
-// ASR mode is a stub control: Local works, Cloud shows as coming soon.
-const asrModeSelect = makeSelect(asrModeSelectRoot, (v) => {
-  if (v !== 'local') asrModeSelect.setValue('local');
-});
-
 // Cleanup model combobox: editable input + suggestions from the endpoint.
 let comboModels = [];
 let comboActive = -1;
@@ -698,13 +716,10 @@ function renderHotkeySection(v) {
   }
   const envParts = [];
   if (env.flatpak) envParts.push('Flatpak');
-  if (env.desktop && env.desktop !== 'unknown') {
-    envParts.push(env.desktop + (env.session && env.session !== 'unknown' ? ' (' + env.session + ')' : ''));
-  } else if (env.os) {
-    envParts.push(env.os);
-  }
+  if (env.desktop && env.desktop !== 'unknown') envParts.push(env.desktop);
   if (env.hotkeyBackend) envParts.push(env.hotkeyBackend);
-  $('hotkeyEnv').textContent = envParts.join(', ');
+  $('hotkeyEnv').textContent = env.canAutoHotkey ? 'Works in any app while steno is open.' : 'Automatic hotkey not available.';
+  $('hotkeyEnv').title = envParts.join(', ');
 
   $('hotkeyNote').classList.toggle('hidden', !env.hotkeyNote);
   $('hotkeyNote').textContent = env.hotkeyNote || '';
@@ -748,7 +763,7 @@ function updateProviderSummary() {
 
 function setProviderEditor(open) {
   $('providerEditor').classList.toggle('hidden', !open);
-  $('editProvider').textContent = open ? 'Done' : 'Edit';
+  $('editProvider').textContent = open ? 'Close' : 'Edit';
 }
 
 function providerPreset(id) {
@@ -905,7 +920,7 @@ function updateModelStatus(clearStatus) {
   $('modelMissing').classList.toggle('hidden', installed);
   $('modelPresent').classList.toggle('hidden', !installed);
   $('modelMissingLabel').textContent = model.name + ' not installed';
-  $('downloadModel').textContent = 'Download ' + model.name + ' (' + formatModelSize(model.sizeBytes) + ')';
+  $('downloadModel').textContent = 'Download (' + formatModelSize(model.sizeBytes) + ')';
   if (clearStatus) {
     setStatus($('downloadStatus'), '');
     setStatus($('modelStatus'), '');
@@ -918,7 +933,7 @@ async function loadSettings() {
     const v = await window.go.main.App.LoadSettings();
     view = v;
     if (v.error) {
-      setStatus($('cleanupStatus'), 'config: ' + v.error, 'err');
+      setStatus($('cleanupStatus'), 'Settings file error: ' + v.error, 'err');
     }
 
     // cleanup
@@ -970,7 +985,7 @@ async function loadSettings() {
     historyModeSelect.setOptions([
       { value: 'off', label: 'Off' },
       { value: 'local', label: 'On this device' },
-      { value: 'cloud', label: 'Cloud' },
+      { value: 'cloud', label: 'Cloud (coming soon)', disabled: true },
     ], historyView.mode || 'local');
 
     // meetings: microphone input + system audio output monitor
@@ -989,7 +1004,7 @@ async function loadSettings() {
     }
     microphoneSelect.setOptions(micOpts, currentMic);
     const audioDevices = meetings.systemAudioDevices || [];
-    const audioOpts = [{ value: '', label: 'Default system audio' }];
+    const audioOpts = [{ value: '', label: 'Default computer audio' }];
     audioDevices.forEach((d) => {
       audioOpts.push({
         value: d.id,
@@ -1015,22 +1030,16 @@ async function loadSettings() {
     $('meetingCleanupEnabled').checked = !!meetings.cleanupEnabled;
     $('meetingNotesEnabled').checked = !!meetings.notesEnabled;
     $('systemAudioHint').textContent = meetings.devicesError
-      ? 'Could not list output devices (' + meetings.devicesError + '). Default follows the current output monitor.'
-      : 'Default follows the current output device monitor. Pick an output device to always capture its system audio as "other".';
+      ? 'Could not list output devices (' + meetings.devicesError + '). Default follows your speakers or headphones.'
+      : 'Default follows your speakers or headphones.';
 
     // advanced
     $('engineCommand').value = v.advanced.engineCommand || '';
     $('whisperModelPath').value = v.advanced.whisperModelPath || '';
     $('debug').checked = !!v.advanced.debug;
-    asrModeSelect.setOptions([
-      { value: 'local', label: 'Local' },
-      { value: 'cloud', label: 'Cloud (coming soon)', disabled: true },
-    ], v.advanced.asrMode === 'cloud' ? 'cloud' : 'local');
-    $('asrDictation').textContent = v.advanced.asrDictation || '';
-    $('asrMeetings').textContent = v.advanced.asrMeetings || '';
     finalizeSelect.setOptions([
-      { value: 'batch', label: 'Batch (most accurate)' },
-      { value: 'stream', label: 'Streaming (fastest stop)' },
+      { value: 'batch', label: 'Re-check whole recording (most accurate)' },
+      { value: 'stream', label: 'Keep live text (fastest)' },
     ], v.advanced.finalize === 'stream' ? 'stream' : 'batch');
     themeSetting = v.theme || 'system';
     applyTheme();
@@ -1128,7 +1137,7 @@ async function persistDictionary(next, okMsg) {
 async function saveDictionaryEntry() {
   const term = $('dictTerm').value.trim();
   if (!term) {
-    setStatus($('dictionaryStatus'), 'Term is required', 'err');
+    setStatus($('dictionaryStatus'), 'Enter the correct spelling', 'err');
     $('dictTerm').focus();
     return;
   }
@@ -1230,7 +1239,9 @@ async function scanDictionarySuggestions() {
     dictionarySuggestions = (res && res.suggestions) || [];
     dictionarySuggestionsLoaded = true;
     const scanned = (res && res.scanned) || 0;
-    setStatus($('dictionarySuggestionsStatus'), scanned ? 'Scanned ' + scanned + ' dictations' : 'No corrected dictations yet', 'ok');
+    let msg = scanned ? 'Scanned ' + scanned + ' dictations' : 'No corrected dictations yet';
+    if (!scanned && view && view.cleanup && !view.cleanup.enabled) msg = 'Suggestions need dictation cleanup on.';
+    setStatus($('dictionarySuggestionsStatus'), msg, 'ok');
     renderDictionarySuggestions();
   } catch (e) {
     setStatus($('dictionarySuggestionsStatus'), 'scan failed: ' + e, 'err');
@@ -1528,14 +1539,14 @@ async function removeCalendarSource(src) {
 
 function calendarSourceMeta(src) {
   const st = src.status || {};
-  let meta = src.kind === 'ics_url' ? 'ICS URL' : 'Local file';
+  let meta = src.kind === 'ics_url' ? 'Link (ICS)' : 'File (.ics)';
   if (!src.enabled) meta += ', off';
   if (!src.hasLocation) meta += ', no saved location';
   else if (st.error) meta += ', ' + st.error;
   else {
     meta += ', ' + calendarSyncLabel(st.lastSync);
     if (st.events) meta += ', ' + st.events + ' events';
-    if (st.tzFallbacks) meta += ', ' + st.tzFallbacks + ' use local time';
+    if (st.tzFallbacks) meta += ', ' + st.tzFallbacks + ' with unknown time zone';
   }
   return meta;
 }
@@ -1556,6 +1567,7 @@ function renderCalendarSources() {
   $('calendarSourceEmpty').classList.toggle('hidden', calendarState.sources.length > 0);
   $('calendarEditToggle').textContent = calendarEditMode ? 'Done' : 'Edit calendars';
   $('calendarEditToggle').classList.toggle('active', calendarEditMode);
+  $('calendarEditToggle').classList.toggle('hidden', calendarState.sources.length === 0);
   calendarState.sources.forEach((src) => {
     const st = src.status || {};
     const row = el('div', 'calendar-source' + (calendarEditMode ? ' editing' : ''));
@@ -1665,7 +1677,9 @@ $('cancelCalendarSource').addEventListener('click', () => {
 });
 $('addCalendarSource').addEventListener('click', addCalendarSource);
 function updateCalendarLocationPlaceholder() {
-  $('calendarLocation').placeholder = calendarKindSelect.getValue() === 'ics_file'
+  const byKind = calendarKindSelect.getValue() === 'ics_file';
+  $('calendarLocationLabel').textContent = byKind ? 'File path' : 'Link';
+  $('calendarLocation').placeholder = byKind
     ? '/home/you/calendar.ics'
     : 'https://example.com/calendar.ics';
 }
@@ -1758,7 +1772,7 @@ async function testCleanup() {
       setStatus($('testStatus'), 'failed', 'err');
     } else {
       res.textContent = out;
-      setStatus($('testStatus'), 'ok', 'ok');
+      setStatus($('testStatus'), 'done', 'ok');
     }
   } catch (e) {
     res.textContent = String(e);
@@ -1884,7 +1898,7 @@ async function applyHotkey() {
       setStatus($('hotkeyStatus'), res.error, 'err');
     } else {
       const label = res && (res.detail || res.backend);
-      setStatus($('hotkeyStatus'), label ? 'applied via ' + label : 'applied', 'ok');
+      setStatus($('hotkeyStatus'), 'hotkey set', 'ok');
     }
   } catch (e) {
     setStatus($('hotkeyStatus'), 'apply failed: ' + e, 'err');
@@ -2036,6 +2050,12 @@ $('enabled').addEventListener('change', async (e) => {
     if (err) {
       e.target.checked = !want;
       setStatus($('cleanupStatus'), err, 'err');
+      const noProvider = err.indexOf('no AI provider') !== -1 || err.indexOf('provider') !== -1;
+      if (want && noProvider) {
+        providerSelect.setValue('__add__');
+        loadProviderForm('__add__');
+        setProviderEditor(true);
+      }
       return;
     }
     if (view && view.cleanup) view.cleanup.enabled = want;
@@ -2150,7 +2170,8 @@ function renderHistoryList() {
   box.innerHTML = '';
   const query = $('historySearch').value.trim();
   $('historyEmpty').classList.toggle('hidden', historyItems.length > 0);
-  $('historyEmpty').textContent = query ? 'No matches.' : 'No dictations yet.';
+  const emptyMsg = query ? 'No matches.' : ((view && view.history && view.history.mode === 'off') ? 'Saving is off.' : 'Press the hotkey and speak. Text shows up here.');
+  $('historyEmpty').textContent = emptyMsg;
   historyItems.forEach((item) => {
     const btn = document.createElement('button');
     btn.type = 'button';
@@ -2178,10 +2199,17 @@ async function refreshHistory() {
     const res = await window.go.main.App.ListHistory(query, 100);
     if (seq !== historySearchSeq) return;
     if (res && res.error) {
-      setStatus($('historyStatus'), 'list dictations: ' + res.error, 'err');
+      setStatus($('historyStatus'), 'Could not load history: ' + res.error, 'err');
       return;
     }
     historyItems = (res && Array.isArray(res.dictations)) ? res.dictations : [];
+    const hint = $('historyPageHint');
+    if (hint) {
+      const mode = view && view.history ? view.history.mode : 'local';
+      hint.textContent = mode === 'off'
+        ? 'Saving is off. Turn it on in Settings > History.'
+        : 'Your dictations, saved on this device.';
+    }
     renderHistoryList();
   } catch (e) {
     if (seq === historySearchSeq) setStatus($('historyStatus'), 'list dictations failed: ' + e, 'err');
@@ -2514,7 +2542,7 @@ function renderMeetingState(st) {
   if (st && st.systemDevice) {
     $('meetingSystemDevice').textContent = st.systemDevice;
   } else {
-    $('meetingSystemDevice').textContent = 'Default system audio';
+    $('meetingSystemDevice').textContent = 'Default computer audio';
   }
   if (rec) {
     meetingStartedAt = st.startedAtMillis || Date.now();
@@ -2682,7 +2710,7 @@ async function applyMeetingStopResult(res) {
   }
   renderMeetingTimeline('meetingLiveTimeline', [], 'Saved below.');
   setMeetingBadge('saved', 'Saved');
-  setStatus($('meetingStatus'), res.segments + ' segments' + (res.notice ? ', ' + res.notice : ''), 'ok');
+  setStatus($('meetingStatus'), res.notice || 'saved', 'ok');
   $('meetingTitle').value = '';
   if (res.sessionId) await selectMeeting(res.sessionId, true);
   if (meetingSavedTimer) clearTimeout(meetingSavedTimer);
@@ -2851,6 +2879,17 @@ function renderMeetingNotes(notes) {
   $('meetingNotes').value = selectedMeetingNotes;
   $('meetingNotesRendered').innerHTML = notesMarkdownHTML(selectedMeetingNotes);
   updateFinalNotesHighlight();
+  $('meetingNotesRegenerate').textContent = selectedMeetingNotes ? 'Rewrite' : 'Write with AI';
+  resetNotesArm();
+}
+
+let notesArmed = false;
+let notesArmTimer = null;
+function resetNotesArm() {
+  notesArmed = false;
+  if (notesArmTimer) clearTimeout(notesArmTimer);
+  notesArmTimer = null;
+  if (selectedMeetingNotes) $('meetingNotesRegenerate').textContent = 'Rewrite';
 }
 
 function renderDetailSummaries() {
@@ -2902,7 +2941,7 @@ function renderMeetingDetail(detail) {
   resetDeleteArm();
   const segs = detail.segments || [];
   const msg = detail.status === 'failed'
-    ? 'No transcript yet - retry transcription.'
+    ? 'Not transcribed. Audio is kept, so use Retry transcription.'
     : 'No speech detected in this meeting.';
   renderMeetingTimeline('meetingDetailTranscript', segs, msg);
   selectedMeetingStatus = detail.status || '';
@@ -2942,6 +2981,14 @@ async function saveMeetingNotes() {
 async function regenerateMeetingNotes() {
   if (!selectedMeetingID) return;
   const btn = $('meetingNotesRegenerate');
+  if (selectedMeetingNotes && !notesArmed) {
+    notesArmed = true;
+    btn.textContent = 'Click again to rewrite';
+    if (notesArmTimer) clearTimeout(notesArmTimer);
+    notesArmTimer = setTimeout(resetNotesArm, 3000);
+    return;
+  }
+  resetNotesArm();
   btn.disabled = true;
   setStatus($('meetingNotesStatus'), 'generating...');
   try {
@@ -2974,7 +3021,7 @@ async function retryMeeting() {
     if (res.error) {
       setStatus($('meetingDetailStatus'), res.error, 'err');
     } else {
-      setStatus($('meetingDetailStatus'), res.segments + ' segments' + (res.notice ? ', ' + res.notice : ''), 'ok');
+      setStatus($('meetingDetailStatus'), res.notice || 'transcribed', 'ok');
     }
   } catch (e) {
     setStatus($('meetingDetailStatus'), 'retry failed: ' + e, 'err');
@@ -3075,13 +3122,13 @@ if (window.runtime && window.runtime.EventsOn) {
       setMeetingProgress(true);
       if (stage === 'stopping') setMeetingBadge('saving', 'Saving');
       else if (stage === 'transcribing') setMeetingBadge('saving', 'Transcribing');
-      else if (stage === 'cleanup') setMeetingBadge('saving', 'Cleaning up');
+      else if (stage === 'cleanup') setMeetingBadge('saving', 'Finishing');
       else if (stage === 'ai_cleanup') setMeetingBadge('saving', 'Cleaning text');
       else if (stage === 'ai_notes') setMeetingBadge('saving', 'Writing notes');
     } else if (meetingRetrying) {
       setDetailProgress(true);
       let msg = 'Transcribing...';
-      if (stage === 'cleanup') msg = 'Cleaning up...';
+      if (stage === 'cleanup') msg = 'Finishing...';
       else if (stage === 'ai_cleanup') msg = 'Cleaning text...';
       else if (stage === 'ai_notes') msg = 'Writing notes...';
       setStatus($('meetingDetailStatus'), msg);
@@ -3146,6 +3193,7 @@ $('docsLink').addEventListener('click', (e) => {
 
 async function boot() {
   await Promise.all([loadSettings(), refreshHome()]);
+  if (homeData) renderHome(homeData);
   if (!window.Tour) return;
   const prompt = $('meetingPrompt');
   const promptOpen = prompt && !prompt.classList.contains('hidden');

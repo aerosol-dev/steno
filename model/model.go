@@ -67,7 +67,7 @@ var Catalog = []CatalogEntry{
 	{
 		ID:          UnifiedEnglishID,
 		Name:        "Parakeet Unified English 0.6B",
-		Description: "English only, streaming, fastest live preview",
+		Description: "English only, fastest live text",
 		Filename:    "parakeet-unified-en-0.6b-Q8_0.gguf",
 		URL: "https://huggingface.co/handy-computer/parakeet-unified-en-0.6b-gguf/resolve/main/" +
 			"parakeet-unified-en-0.6b-Q8_0.gguf",

@@ -6,7 +6,7 @@ const phaseLabels = {
   cleanup: 'Finishing',
   ai_cleanup: 'Cleaning text',
   ai_notes: 'Writing notes',
-  error: 'Dashboard unavailable',
+  error: 'steno not responding',
 };
 
 let current = { active: false, recording: false, phase: 'idle', micMuted: false, startedAtMillis: 0, elapsedMs: 0 };
