@@ -7,7 +7,7 @@ Versioning uses `0.MINOR.PATCH-beta.N`. Feature milestones bump `MINOR`, bug fix
 ### Dashboard
 
 - UX pass: clearer labels and hints everywhere, honest status text (dictation mic, cleanup scope, meeting refresh interval), plain-language settings (Paste delay, Noise filter, Final text), actionable empty states, a calendar step in the first-run walkthrough and Saved becomes Pasted on the dictation bar.
-- Added Moonshine Streaming Tiny (50 MB, English) as an opt-in dictation model for fast low-footprint testing. Auto selection is unchanged.
+- Added Moonshine Streaming Tiny (50 MB), Small (199 MB) and Medium (296 MB) as opt-in English dictation models, a size and accuracy ladder under Unified English. Auto selection is unchanged.
 
 ## v0.9.3-beta.1 - Calendar, meeting ping and dictation finalize (2026-12-24)
 

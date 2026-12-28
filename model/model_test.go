@@ -122,7 +122,7 @@ func TestDownloadHTTPError(t *testing.T) {
 }
 
 func TestCatalogEntriesAndAutoSelection(t *testing.T) {
-	if len(Catalog) != 3 {
+	if len(Catalog) != 5 {
 		t.Fatalf("catalog entries = %d, want 3", len(Catalog))
 	}
 	u, ok := ByID(UnifiedEnglishID)
