@@ -141,7 +141,7 @@ func TestLoadSettingsListsCatalog(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	a := &App{}
 	mode := a.LoadSettings().Dictation
-	if mode.Model != "auto" || len(mode.Models) != 2 {
+	if mode.Model != "auto" || len(mode.Models) != 3 {
 		t.Fatalf("dictation settings = model %q models %d", mode.Model, len(mode.Models))
 	}
 	ids := map[string]bool{}

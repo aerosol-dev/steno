@@ -65,6 +65,17 @@ type CatalogEntry struct {
 // Catalog lists the models the Settings > Dictation picker offers.
 var Catalog = []CatalogEntry{
 	{
+		ID:          "moonshine-streaming-tiny",
+		Name:        "Moonshine Streaming Tiny",
+		Description: "English only, 50 MB, fastest live preview, lower accuracy",
+		Filename:    "moonshine-streaming-tiny-Q8_0.gguf",
+		URL:         "https://huggingface.co/handy-computer/moonshine-streaming-tiny-gguf/resolve/main/moonshine-streaming-tiny-Q8_0.gguf",
+		SHA256:      "930e4622ad3a24158b91406c30c977fa6a26b34cb32d6ac3e57cfb23383a869e",
+		SizeBytes:   50462816,
+		Languages:   []string{"en"},
+		Streaming:   true,
+	},
+	{
 		ID:          UnifiedEnglishID,
 		Name:        "Parakeet Unified English 0.6B",
 		Description: "English only, fastest live text",

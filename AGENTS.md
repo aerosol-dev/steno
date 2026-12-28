@@ -674,7 +674,8 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   them), and the dashboard watcher restores the dictation bind within
   about 5s. `client_linux.go` + `client_other.go` stub + fake-socket tests.
 - `model/` - model catalog and download: `Catalog` (Unified English 0.6B,
-  Parakeet v3 0.6B with URL/SHA-256/size/languages/streaming), `ByID`,
+  Parakeet v3 0.6B, Moonshine Streaming Tiny 50 MB English test tier,
+  with URL/SHA-256/size/languages/streaming), `ByID`,
   `EntryForSelection` (auto by language), `ResolveEntry`, `ResolveModel`
   (catalog path preferred, legacy `.bin` auto fallback), `Artifact.Download`
   (HTTP + SHA-256 + atomic rename + progress), `Exists`. Used by the

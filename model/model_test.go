@@ -122,8 +122,8 @@ func TestDownloadHTTPError(t *testing.T) {
 }
 
 func TestCatalogEntriesAndAutoSelection(t *testing.T) {
-	if len(Catalog) != 2 {
-		t.Fatalf("catalog entries = %d, want 2", len(Catalog))
+	if len(Catalog) != 3 {
+		t.Fatalf("catalog entries = %d, want 3", len(Catalog))
 	}
 	u, ok := ByID(UnifiedEnglishID)
 	if !ok || u.SHA256 != "4b50b6dd862bf6e346929aaf4f5eaacec003bfa3f56462d6c874b41ef2f38795" || !u.Streaming {
