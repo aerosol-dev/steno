@@ -9,6 +9,14 @@ Versioning uses `0.MINOR.PATCH-beta.N`. Feature milestones bump `MINOR`, bug fix
 - UX pass: clearer labels and hints everywhere, honest status text (dictation mic, cleanup scope, meeting refresh interval), plain-language settings (Paste delay, Noise filter, Final text), actionable empty states, a calendar step in the first-run walkthrough and Saved becomes Pasted on the dictation bar.
 - Added Moonshine Streaming Tiny (50 MB), Small (199 MB) and Medium (296 MB) as opt-in English dictation models, a size and accuracy ladder under Unified English. Auto selection is unchanged.
 
+## v0.9.4-beta.1 - Hold-to-talk, UI pass and dictation model ladder (2027-01-01)
+
+### Dashboard
+
+- Hold-to-talk mode for the dictation hotkey on Hyprland: hold to dictate, release to stop, tap for hands-free. Settings > Dictation.
+- UX pass: clearer labels and hints everywhere, honest status text (dictation mic, cleanup scope, meeting refresh interval), plain-language settings (Paste delay, Noise filter, Final text), actionable empty states, a calendar step in the first-run walkthrough and Saved becomes Pasted on the dictation bar.
+- Added Moonshine Streaming Tiny (50 MB), Small (199 MB) and Medium (296 MB) as opt-in English dictation models, a size and accuracy ladder under Unified English. Auto selection is unchanged.
+
 ## v0.9.3-beta.1 - Calendar, meeting ping and dictation finalize (2026-12-24)
 
 ### Dashboard
@@ -27,7 +35,6 @@ Versioning uses `0.MINOR.PATCH-beta.N`. Feature milestones bump `MINOR`, bug fix
 - Dictation language is a dropdown of supported languages, with a warning when the selected model does not support it.
 - A meeting-time ping offers to record when a calendar event starts. Dismissal is remembered per event.
 - Streaming dictation now finalizes with a full batch re-decode (asr.finalize), so the final text no longer inherits streaming chunk boundaries.
-- Hold-to-talk mode for the dictation hotkey on Hyprland: hold to dictate, release to stop, tap for hands-free. Settings > Dictation.
 - Set the StenoLive window icon and utility window hints so it stays out of the dock where the desktop supports it.
 - The dictation phase chip now shows Transcribing or Cleaning with a small pie indicator and elapsed seconds.
 - The Hyprland runtime hotkey bind is restored automatically after a config reload, so the hotkey keeps working.
