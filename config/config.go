@@ -16,6 +16,7 @@ package config
 import (
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -40,6 +41,32 @@ type LLMProfile struct {
 	KeyEnv string `json:"key_env,omitempty"`
 	// Headers adds optional request headers, e.g. cf-aig-gateway-id.
 	Headers map[string]string `json:"headers,omitempty"`
+	// KeyOptional marks providers that work without an API key, such as
+	// local servers (Ollama, LM Studio). Requests then carry no
+	// Authorization header. Loopback URLs imply this too.
+	KeyOptional bool `json:"key_optional,omitempty"`
+}
+
+// KeyRequired reports whether the profile must resolve an API key before
+// use. Profiles marked key_optional and loopback endpoints (localhost,
+// 127.0.0.1, ::1) work without one.
+func (p LLMProfile) KeyRequired() bool {
+	if p.KeyOptional {
+		return false
+	}
+	return !isLoopbackURL(p.URL)
+}
+
+func isLoopbackURL(raw string) bool {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil {
+		return false
+	}
+	switch u.Hostname() {
+	case "localhost", "127.0.0.1", "::1":
+		return true
+	}
+	return false
 }
 
 // EngineConfig selects how speech becomes text. Phase 1 uses the "cli"

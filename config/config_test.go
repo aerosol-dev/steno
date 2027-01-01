@@ -491,3 +491,25 @@ func TestUIThemeDefaultAndValidation(t *testing.T) {
 		t.Fatal("want error for unknown ui.theme")
 	}
 }
+
+func TestLLMProfileKeyRequired(t *testing.T) {
+	cases := []struct {
+		name    string
+		profile LLMProfile
+		want    bool
+	}{
+		{"remote needs key", LLMProfile{Name: "p", URL: "https://api.example.com/v1", Model: "m"}, true},
+		{"flag waives key", LLMProfile{Name: "p", URL: "https://api.example.com/v1", Model: "m", KeyOptional: true}, false},
+		{"localhost implied", LLMProfile{Name: "p", URL: "http://localhost:11434/v1", Model: "m"}, false},
+		{"loopback IP implied", LLMProfile{Name: "p", URL: "http://127.0.0.1:1234/v1", Model: "m"}, false},
+		{"ipv6 loopback implied", LLMProfile{Name: "p", URL: "http://[::1]:11434/v1", Model: "m"}, false},
+		{"loopback not a domain", LLMProfile{Name: "p", URL: "https://localhost.example.com/v1", Model: "m"}, true},
+		{"garbage URL needs key", LLMProfile{Name: "p", URL: "://bad", Model: "m"}, true},
+		{"empty URL needs key", LLMProfile{Name: "p", Model: "m"}, true},
+	}
+	for _, tc := range cases {
+		if got := tc.profile.KeyRequired(); got != tc.want {
+			t.Errorf("%s: KeyRequired() = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}

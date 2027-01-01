@@ -395,7 +395,9 @@ Per [DESIGN.md](DESIGN.md) Phasing & acceptance:
   `model_path` (whispercpp path), `sample_rate` (fixed, hidden),
   `dictionary[]` {term,variants} (personal names/acronyms/jargon; prompt
   guidance plus deterministic whole-word replacement in final dictation),
-  `llm[]` {name,url,model,key_env,headers}, `cleanup.{enabled,profile,style,
+  `llm[]` {name,url,model,key_env,headers,key_optional} (key_optional marks keyless
+  local providers such as Ollama or LM Studio; loopback URLs imply it too, so
+  meeting cleanup, notes and dictation cleanup run without an API key), `cleanup.{enabled,profile,style,
   summarize_bullets}` (LLM cleanup pass, profile names an actual `llm[]`
   entry and is empty until one is added; style `professional` default,
   `natural` or `super_casual`; `summarize_bullets` default false,

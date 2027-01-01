@@ -295,3 +295,48 @@ func TestCleanupTextSendsDictionaryPrompt(t *testing.T) {
 		t.Fatalf("applyDictionary = %q", got)
 	}
 }
+
+func TestControllerDictationCleanupKeylessLocalProvider(t *testing.T) {
+	ui := &fakeUI{clipboard: "previous", focusClass: "firefox", focusAddr: "0xabc"}
+	stream := newFakeStream(loudPCM())
+	c := newTestController(t, ui, stream)
+	var pasted string
+	c.sendPasteChord = func(terminal bool) error {
+		pasted, _ = ui.ClipboardGet()
+		return nil
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "" {
+			t.Errorf("keyless request carried Authorization header %q", r.Header.Get("Authorization"))
+		}
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"hello, from the local model"}}]}`))
+	}))
+	defer srv.Close()
+	t.Setenv("STENO_TEST_LLM_KEY", "")
+	cfg := config.Defaults()
+	cfg.Cleanup.Enabled = true
+	cfg.Cleanup.Profile = "cleanup"
+	cfg.LLM = append(cfg.LLM, config.LLMProfile{Name: "cleanup", URL: srv.URL + "/v1", Model: "m"})
+	if err := config.Save("", cfg); err != nil {
+		t.Fatal(err)
+	}
+
+	c.HandleCommand(livecontrol.Cmd{Cmd: "start"})
+	waitFor(t, "recording phase", func() bool {
+		busy, ph := c.testState()
+		return busy && ph == phaseRecording
+	})
+	<-stream.served
+	c.HandleCommand(livecontrol.Cmd{Cmd: "finish"})
+	waitFor(t, "idle after cleanup", func() bool {
+		busy, ph := c.testState()
+		return !busy && ph == phaseIdle
+	})
+	if pasted != "hello, from the local model" {
+		t.Fatalf("pasted = %q, want cleaned transcript", pasted)
+	}
+	_, _, _, _, notifies, _ := ui.snapshot()
+	if len(notifies) != 0 {
+		t.Fatalf("notifications = %#v, want none", notifies)
+	}
+}

@@ -389,3 +389,69 @@ func TestFetchModelsCloudflareSearchRoute(t *testing.T) {
 		t.Fatalf("models = %v", res.Models)
 	}
 }
+
+func TestSaveCleanupPersistsKeyOptional(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	a := &App{}
+	if errStr := a.SaveCleanup(CleanupInput{
+		Provider:     "__add__",
+		ProviderName: "local",
+		URL:          "http://localhost:11434/v1",
+		Model:        "llama3.2",
+		Style:        "professional",
+		KeyOptional:  true,
+	}); errStr != "" {
+		t.Fatalf("add keyless provider: %s", errStr)
+	}
+	cfg, err := config.Load("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.LLM[0].KeyOptional {
+		t.Fatalf("saved profile key_optional = false, want true")
+	}
+	// Editing the same provider without the flag clears it.
+	if errStr := a.SaveCleanup(CleanupInput{
+		Provider: "local",
+		URL:      "https://api.example.com/v1",
+		Model:    "m",
+		Style:    "professional",
+	}); errStr != "" {
+		t.Fatalf("edit provider: %s", errStr)
+	}
+	cfg, err = config.Load("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.LLM[0].KeyOptional {
+		t.Fatalf("edited profile key_optional = true, want false")
+	}
+}
+
+func TestMeetingCompleterKeylessProfiles(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	newCfg := func(p config.LLMProfile) *config.Config {
+		cfg := config.Defaults()
+		cfg.Cleanup.Enabled = true
+		cfg.Cleanup.Profile = p.Name
+		cfg.LLM = append(cfg.LLM, p)
+		return cfg
+	}
+	// Remote profile without a key still refuses.
+	remote := newCfg(config.LLMProfile{Name: "cleanup", URL: "https://api.example.com/v1", Model: "m"})
+	if _, err := meetingLLMCompleter(remote); err == nil {
+		t.Fatal("remote keyless profile: want error, got nil")
+	}
+	// key_optional profile is accepted without a key.
+	flagged := newCfg(config.LLMProfile{Name: "cleanup", URL: "https://api.example.com/v1", Model: "m", KeyOptional: true})
+	if _, err := meetingLLMCompleter(flagged); err != nil {
+		t.Fatalf("key_optional profile: %v", err)
+	}
+	// Loopback URL is accepted without a key.
+	local := newCfg(config.LLMProfile{Name: "cleanup", URL: "http://127.0.0.1:11434/v1", Model: "m"})
+	if _, err := meetingLLMCompleter(local); err != nil {
+		t.Fatalf("loopback profile: %v", err)
+	}
+}

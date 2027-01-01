@@ -6,6 +6,10 @@ Versioning uses `0.MINOR.PATCH-beta.N`. Feature milestones bump `MINOR`, bug fix
 
 ### Dashboard
 
+- Local AI providers (Ollama, LM Studio) work without an API key for dictation cleanup, meeting cleanup and meeting notes. The Ollama and LM Studio presets are treated as key optional, and any localhost endpoint is.
+
+### Dashboard
+
 - UX pass: clearer labels and hints everywhere, honest status text (dictation mic, cleanup scope, meeting refresh interval), plain-language settings (Paste delay, Noise filter, Final text), actionable empty states, a calendar step in the first-run walkthrough and Saved becomes Pasted on the dictation bar.
 - Added Moonshine Streaming Tiny (50 MB), Small (199 MB) and Medium (296 MB) as opt-in English dictation models, a size and accuracy ladder under Unified English. Auto selection is unchanged.
 

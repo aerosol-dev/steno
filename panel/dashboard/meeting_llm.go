@@ -38,7 +38,7 @@ func meetingLLMCompleter(cfg *config.Config) (meetings.CompleteFunc, error) {
 			key = k
 		}
 	}
-	if key == "" {
+	if key == "" && p.KeyRequired() {
 		return nil, fmt.Errorf("no API key for %q. Add it in Settings > AI cleanup", p.Name)
 	}
 	return func(ctx context.Context, systemPrompt, userPrompt string) (string, error) {

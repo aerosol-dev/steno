@@ -666,7 +666,7 @@ func cleanupText(ctx context.Context, text string) (string, error) {
 			key, source = v, "keyring"
 		}
 	}
-	if key == "" {
+	if key == "" && profile.KeyRequired() {
 		return "", fmt.Errorf("no API key for profile %q (open Settings > AI cleanup)", profile.Name)
 	}
 	Logf("cleanup via %s model %s (profile %s, key from %s)", profile.URL, profile.Model, profile.Name, source)

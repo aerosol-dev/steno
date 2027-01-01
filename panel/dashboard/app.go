@@ -721,6 +721,7 @@ type CleanupInput struct {
 	APIKey           string `json:"apiKey"`
 	ClearKey         bool   `json:"clearKey"`
 	GatewayID        string `json:"gatewayId"`
+	KeyOptional      bool   `json:"keyOptional"`
 }
 
 // SaveCleanup persists cleanup settings and the keyring entry. Empty
@@ -769,6 +770,7 @@ func (a *App) SaveCleanup(in CleanupInput) string {
 			cfg.LLM[idx].URL = url
 		}
 		cfg.LLM[idx].Model = model
+		cfg.LLM[idx].KeyOptional = in.KeyOptional
 	} else {
 		if _, exists := cfg.LLMByKey(name); exists {
 			return "Provider name already exists"
@@ -776,7 +778,7 @@ func (a *App) SaveCleanup(in CleanupInput) string {
 		if url == "" {
 			return "Base URL is required for a new provider"
 		}
-		cfg.LLM = append(cfg.LLM, config.LLMProfile{Name: name, URL: url, Model: model})
+		cfg.LLM = append(cfg.LLM, config.LLMProfile{Name: name, URL: url, Model: model, KeyOptional: in.KeyOptional})
 		idx = len(cfg.LLM) - 1
 	}
 	if in.Enabled {

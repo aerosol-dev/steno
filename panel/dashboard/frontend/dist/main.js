@@ -84,8 +84,8 @@ const PROVIDER_PRESETS = [
   { id: 'openrouter', label: 'OpenRouter', url: 'https://openrouter.ai/api/v1', modelPlaceholder: 'openai/gpt-4.1-mini', hint: 'OpenRouter API key. Model IDs use provider/model.' },
   { id: 'groq', label: 'Groq', url: 'https://api.groq.com/openai/v1', modelPlaceholder: 'llama-3.3-70b-versatile', hint: 'Groq API key.' },
   { id: 'mistral', label: 'Mistral', url: 'https://api.mistral.ai/v1', modelPlaceholder: 'mistral-small-latest', hint: 'Mistral API key.' },
-  { id: 'ollama', label: 'Ollama', url: 'http://localhost:11434/v1', modelPlaceholder: 'llama3.2', hint: 'Local Ollama server. API key optional.' },
-  { id: 'lmstudio', label: 'LM Studio', url: 'http://localhost:1234/v1', modelPlaceholder: 'local-model', hint: 'Local LM Studio server. API key optional.' },
+  { id: 'ollama', label: 'Ollama', url: 'http://localhost:11434/v1', modelPlaceholder: 'llama3.2', keyOptional: true, hint: 'Local Ollama server. API key optional.' },
+  { id: 'lmstudio', label: 'LM Studio', url: 'http://localhost:1234/v1', modelPlaceholder: 'local-model', keyOptional: true, hint: 'Local LM Studio server. API key optional.' },
 ];
 
 // ---------------- navigation ----------------
@@ -1720,6 +1720,7 @@ async function saveCleanup(clearKey) {
       apiKey: $('apikey').value,
       clearKey: !!clearKey,
       gatewayId: $('cfGatewayId').value.trim(),
+      keyOptional: !!providerPreset(providerPresetSelect.getValue()).keyOptional,
     });
     if (err) {
       setStatus($('cleanupStatus'), err, 'err');

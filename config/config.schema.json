@@ -68,6 +68,7 @@
         "url": { "type": "string" },
         "model": { "type": "string" },
         "key_env": { "type": "string", "description": "Optional environment variable holding the API key." },
+        "key_optional": { "type": "boolean", "description": "Provider works without an API key, such as local servers." },
         "headers": {
           "type": "object",
           "additionalProperties": { "type": "string" },
